@@ -1,0 +1,2 @@
+pushState() added an entry: true
+Removing the iframe discarded its history entry: true

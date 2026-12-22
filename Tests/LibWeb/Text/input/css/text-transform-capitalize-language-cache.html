@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script src="../include.js"></script>
+<div id="title" style="text-transform: capitalize"></div>
+<script>
+    test(() => {
+        const title = document.getElementById("title");
+        for (const [language, text] of [
+            ["nl", "ijssel"],
+            ["nl", "ijmuiden"],
+            ["tr", "izmir"],
+            ["en", "istanbul"],
+            ["tr", "istanbul"],
+        ]) {
+            title.lang = language;
+            title.textContent = text;
+            println(title.innerText);
+        }
+    });
+</script>

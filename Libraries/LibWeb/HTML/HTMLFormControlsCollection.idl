@@ -1,0 +1,5 @@
+// https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#htmlformcontrolscollection
+[Exposed=Window, ImplementedIn=Rust]
+interface HTMLFormControlsCollection : HTMLCollection {
+    getter (RadioNodeList or Element)? namedItem(DOMString name); // shadows inherited namedItem()
+};

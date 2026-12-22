@@ -1,0 +1,46 @@
+// https://w3c.github.io/pointerevents/#ref-for-dom-pointereventinit-1
+dictionary PointerEventInit : MouseEventInit {
+    long pointerId = 0;
+    double width = 1;
+    double height = 1;
+    float pressure = 0;
+    float tangentialPressure = 0;
+    long tiltX;
+    long tiltY;
+    long twist = 0;
+    double altitudeAngle;
+    double azimuthAngle;
+    DOMString pointerType = "";
+    boolean isPrimary = false;
+    long persistentDeviceId = 0;
+    sequence<PointerEvent> coalescedEvents = [];
+    sequence<PointerEvent> predictedEvents = [];
+};
+
+// https://w3c.github.io/pointerevents/#pointerevent-interface
+[Exposed=Window, ImplementedIn=Rust]
+interface PointerEvent : MouseEvent {
+    constructor(DOMString type, optional PointerEventInit eventInitDict = {});
+    [DirectGetter] readonly attribute long pointerId;
+    [DirectGetter] readonly attribute double width;
+    [DirectGetter] readonly attribute double height;
+    [DirectGetter] readonly attribute float pressure;
+    [DirectGetter] readonly attribute float tangentialPressure;
+    [DirectGetter] readonly attribute long tiltX;
+    [DirectGetter] readonly attribute long tiltY;
+    [DirectGetter] readonly attribute long twist;
+    [DirectGetter] readonly attribute double altitudeAngle;
+    [DirectGetter] readonly attribute double azimuthAngle;
+    readonly attribute [FlyString] DOMString pointerType;
+    [DirectGetter] readonly attribute boolean isPrimary;
+    [DirectGetter] readonly attribute long persistentDeviceId;
+    [SecureContext] sequence<PointerEvent> getCoalescedEvents();
+    sequence<PointerEvent> getPredictedEvents();
+};
+
+// https://w3c.github.io/pointerevents/#extensions-to-the-element-interface
+partial interface Element {
+    [ImplementedIn=Rust] undefined setPointerCapture (long pointerId);
+    [ImplementedIn=Rust] undefined releasePointerCapture (long pointerId);
+    [ImplementedIn=Rust] boolean hasPointerCapture (long pointerId);
+};

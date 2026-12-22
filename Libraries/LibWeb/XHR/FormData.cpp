@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2023-2024, Kenneth Myhra <kennethmyhra@serenityos.org>
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include <LibWeb/FileAPI/File.h>
+#include <LibWeb/XHR/FormData.h>
+
+namespace Web::XHR {
+
+extern "C" {
+
+// Defined in Bindings/Rust/src/xhr/exports.rs.
+void* web_form_data_create(ReadonlySpan<FormDataEntryABI> entries);
+}
+
+void FormDataEntry::visit_edges(GC::Cell::Visitor& visitor) const
+{
+    visitor.visit(value);
+}
+
+FormDataEntryABI form_data_entry_to_abi(FormDataEntry const& entry)
+{
+    FormDataEntryABI abi { .name = Utf16String { entry.name }.into_raw(), .value = { .file = nullptr, .string = 0 } };
+    entry.value.visit(
+        [&](GC::Ref<FileAPI::File> file) { abi.value.file = file.ptr(); },
+        [&](Utf16String const& string) { abi.value.string = Utf16String { string }.into_raw(); });
+    return abi;
+}
+
+FormDataEntry::Value form_data_entry_value_from_abi(FormDataEntryValueABI value)
+{
+    if (value.file)
+        return GC::Ref { *static_cast<FileAPI::File*>(value.file) };
+    return Utf16String::adopt_raw(value.string);
+}
+
+FormDataEntry form_data_entry_from_abi(FormDataEntryABI entry)
+{
+    return { .name = Utf16String::adopt_raw(entry.name), .value = form_data_entry_value_from_abi(entry.value) };
+}
+
+GC::Ref<FormData> FormData::create(GC::RootVector<FormDataEntry> const& entry_list)
+{
+    Vector<FormDataEntryABI> entries;
+    entries.ensure_capacity(entry_list.size());
+    for (auto const& entry : entry_list)
+        entries.unchecked_append(form_data_entry_to_abi(entry));
+    return GC::Ref { *static_cast<FormData*>(web_form_data_create(entries)) };
+}
+
+}

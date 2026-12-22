@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script src="../include.js"></script>
+<script>
+    function run(source, count = 1, options = {}) {
+        return new Promise(resolve => {
+            const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+            const worker = new Worker(url, options);
+            const messages = [];
+            function finish() {
+                worker.terminate();
+                URL.revokeObjectURL(url);
+                resolve(messages.join(" | "));
+            }
+            worker.onmessage = event => {
+                messages.push(String(event.data));
+                if (messages.length === count)
+                    finish();
+            };
+            worker.onerror = event => {
+                event.preventDefault();
+                messages.push("error");
+                finish();
+            };
+        });
+    }
+
+    asyncTest(async done => {
+        // fetch is available in LibJS and deliberately absent from the isolated worker.
+        println(await run('"use jillclimb"; postMessage(typeof fetch); postMessage("日本語 中文"); Promise.resolve(6 * 7).then(n => postMessage(n));', 3));
+        println(await run('postMessage(typeof fetch)'));
+        println(await run('"use jillclimb"; postMessage(typeof fetch)', 1, { type: "module" }));
+        println(await run('"use jillclimb"; postMessage(1); throw 2'));
+        println(await run('"use jillclimb"; let = ;'));
+        println(await run('"use jillclimb"; postMessage(42)'));
+        // Arithmetic in an initialized realm keeps number semantics and observable object coercion.
+        println(await run(`"use jillclimb";
+            let n = 0;
+            for (let i = 1; i <= 20; ++i)
+                n += i;
+            const x = { valueOf() { postMessage("coerced"); return 2; } };
+            postMessage(n + x);
+            postMessage(JSON.stringify([Object.is(-n * 0, -0), n - n === 0, NaN < n, NaN !== NaN]));
+        `, 3));
+        done();
+    });
+</script>

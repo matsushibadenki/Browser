@@ -1,0 +1,12 @@
+ladybird_test_suite(LibCompositing)
+
+set(TEST_SOURCES
+    TestOverlayGeometry.cpp
+    TestPausedDebuggerOverlay.cpp
+    TestPictureInPictureControls.cpp
+    TestUIOverlays.cpp
+    TestVideoFrameHold.cpp
+)
+
+target_sources(TestLibCompositing PRIVATE ${TEST_SOURCES})
+target_link_libraries(TestLibCompositing PRIVATE LibCompositing LibGfx LibIPC)

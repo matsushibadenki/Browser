@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // Updates must reach the canonical entry while the pushed entry still waits for its queued finalization, and from a
+    // currententrychange handler, which runs before pushState() queues it.
+    // The name belongs to the shared document state, while scroll restoration belongs to the entry.
+    const traverse = delta => new Promise(resolve => {
+        window.addEventListener("popstate", resolve, { once: true });
+        history.go(delta);
+    });
+
+    async function testUpdate(when, pushAndSetName) {
+        pushAndSetName(`set-${when}`);
+        history.scrollRestoration = "manual";
+        println(`scroll restoration after update: ${history.scrollRestoration}`);
+        println(`target name after update: ${window.name}`);
+
+        await traverse(-1);
+        await traverse(1);
+        println(`scroll restoration after traversal round trip: ${history.scrollRestoration}`);
+        println(`target name after traversal round trip: ${window.name}`);
+    }
+
+    asyncTest(async done => {
+        await new Promise(resolve => window.addEventListener("load", resolve));
+
+        await testUpdate("after-push", name => {
+            history.pushState({}, "", "#after-push");
+            window.name = name;
+        });
+
+        history.scrollRestoration = "auto";
+        await testUpdate("in-currententrychange", name => {
+            navigation.addEventListener("currententrychange", () => {
+                window.name = name;
+            }, { once: true });
+            history.pushState({}, "", "#in-currententrychange");
+        });
+        done();
+    });
+</script>

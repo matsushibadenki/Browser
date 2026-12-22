@@ -1,0 +1,45 @@
+// https://w3c.github.io/uievents/#idl-keyboardevent
+[Exposed=Window, ImplementedIn=Rust]
+interface KeyboardEvent : UIEvent {
+
+    constructor(DOMString type, optional KeyboardEventInit eventInitDict = {});
+
+    // KeyLocationCode
+    const unsigned long DOM_KEY_LOCATION_STANDARD = 0x00;
+    const unsigned long DOM_KEY_LOCATION_LEFT = 0x01;
+    const unsigned long DOM_KEY_LOCATION_RIGHT = 0x02;
+    const unsigned long DOM_KEY_LOCATION_NUMPAD = 0x03;
+
+    readonly attribute DOMString key;
+    readonly attribute [FlyString] DOMString code;
+    [DirectGetter] readonly attribute unsigned long location;
+
+    [DirectGetter] readonly attribute boolean ctrlKey;
+    [DirectGetter] readonly attribute boolean shiftKey;
+    [DirectGetter] readonly attribute boolean altKey;
+    [DirectGetter] readonly attribute boolean metaKey;
+
+    [DirectGetter] readonly attribute boolean repeat;
+    [DirectGetter] readonly attribute boolean isComposing;
+
+    [DirectGetter] readonly attribute unsigned long charCode;
+    [DirectGetter] readonly attribute unsigned long keyCode;
+
+    boolean getModifierState(DOMString keyArg);
+
+    // https://w3c.github.io/uievents/#dom-keyboardevent-initkeyboardevent
+    // FIXME: Spec issue: We use a WindowProxy instead of a Window: https://github.com/w3c/uievents/issues/388
+    undefined initKeyboardEvent(DOMString typeArg, optional boolean bubblesArg = false, optional boolean cancelableArg = false, optional WindowProxy? viewArg = null, optional DOMString keyArg = "", optional unsigned long locationArg = 0, optional boolean ctrlKey = false, optional boolean altKey = false, optional boolean shiftKey = false, optional boolean metaKey = false);
+
+};
+
+// https://w3c.github.io/uievents/#dictdef-keyboardeventinit
+dictionary KeyboardEventInit : EventModifierInit {
+    DOMString key = "";
+    DOMString code = "";
+    unsigned long location = 0;
+    boolean repeat = false;
+    boolean isComposing = false;
+    unsigned long charCode = 0;
+    unsigned long keyCode = 0;
+};

@@ -1,0 +1,39 @@
+// https://dom.spec.whatwg.org/#event
+[Exposed=*, ImplementedIn=Rust]
+interface Event {
+    constructor(DOMString type, optional EventInit eventInitDict = {});
+
+    readonly attribute [FlyString] DOMString type;
+    [DirectGetter, ReturnsJSValue] readonly attribute EventTarget? target;
+    [DirectGetter=event_target, ReturnsJSValue] readonly attribute EventTarget? srcElement; // legacy
+    [DirectGetter, ReturnsJSValue] readonly attribute EventTarget? currentTarget;
+    [ReturnsJSValue] sequence<EventTarget> composedPath();
+
+    const unsigned short NONE = 0;
+    const unsigned short CAPTURING_PHASE = 1;
+    const unsigned short AT_TARGET = 2;
+    const unsigned short BUBBLING_PHASE = 3;
+    [DirectGetter] readonly attribute unsigned short eventPhase;
+
+    undefined stopPropagation();
+    [DirectGetter] attribute boolean cancelBubble; // legacy alias of .stopPropagation()
+    undefined stopImmediatePropagation();
+
+    [DirectGetter] readonly attribute boolean bubbles;
+    [DirectGetter] readonly attribute boolean cancelable;
+    attribute boolean returnValue;  // legacy
+    undefined preventDefault();
+    [DirectGetter] readonly attribute boolean defaultPrevented;
+    [DirectGetter] readonly attribute boolean composed;
+
+    [LegacyUnforgeable, DirectGetter] readonly attribute boolean isTrusted;
+    readonly attribute DOMHighResTimeStamp timeStamp;
+
+    undefined initEvent([FlyString] DOMString type, optional boolean bubbles = false, optional boolean cancelable = false); // legacy
+};
+
+dictionary EventInit {
+    boolean bubbles = false;
+    boolean cancelable = false;
+    boolean composed = false;
+};
