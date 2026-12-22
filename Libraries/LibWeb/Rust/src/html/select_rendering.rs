@@ -46,7 +46,7 @@ use crate::dom::slots;
 use crate::dom::strings::BorrowedString;
 use crate::html::focus::{self, FocusTrigger, RequestedFocusVisibility, ScrollIntoViewOnFocus};
 use crate::html::form_controls::is_disabled_form_control;
-use crate::html::html_element::set_attribute_value;
+use crate::html::html_element::{remove_attribute, set_attribute_value};
 use crate::html::option;
 use crate::html::popover;
 use crate::html::presentational_hints::has_attribute;
@@ -268,6 +268,7 @@ fn populate_shadow_tree(main_thread: &mut MainThread<'_>, select: NodeRef) {
         ak::fly_string_raw!("popover"),
         ak::Utf16String::from_utf8("auto"),
     );
+    set_picker_display(main_thread, picker, false);
     append(main_thread, shadow_root, picker);
     hooks::set_associated_shadow_host_pseudo_element(main_thread, picker, ShadowHostPseudoElement::Picker);
     let slot = create_element(main_thread, select, CreatedElementName::Slot);
@@ -277,7 +278,7 @@ fn populate_shadow_tree(main_thread: &mut MainThread<'_>, select: NodeRef) {
     clone_selected_option_into_select_button(main_thread, select);
 }
 
-fn base_picker(select: NodeRef) -> Option<NodeRef> {
+pub(crate) fn base_picker(select: NodeRef) -> Option<NodeRef> {
     let core = select_core(&select);
     if element_of(&core.list_box_element).is_some() {
         return None;
@@ -389,7 +390,22 @@ pub(crate) fn picker_contains(picker: NodeRef, node: NodeRef) -> bool {
 
 pub(crate) fn picker_visibility_changed(main_thread: &mut MainThread<'_>, picker: NodeRef, showing: bool) {
     if let Some(select) = select_for_base_picker(picker) {
+        set_picker_display(main_thread, picker, showing);
         set_is_open(main_thread, select, showing);
+    }
+}
+
+fn set_picker_display(main_thread: &mut MainThread<'_>, picker: NodeRef, showing: bool) {
+    // The document's default [popover] rule does not match the element backing this shadow-host pseudo-element.
+    if showing {
+        remove_attribute(main_thread, picker, &ak::fly_string!("style"));
+    } else {
+        set_attribute_value(
+            main_thread,
+            picker,
+            ak::fly_string_raw!("style"),
+            ak::Utf16String::from_utf8("display: none"),
+        );
     }
 }
 

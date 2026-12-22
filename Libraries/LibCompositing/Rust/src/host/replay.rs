@@ -208,6 +208,7 @@ pub enum ImageSourceKind {
 #[repr(C)]
 pub struct FfiImageSource {
     pub kind: ImageSourceKind,
+    pub ignore_color_profile: bool,
     pub image_frame: ImageFrameSource,
     pub canvas_id: CanvasId,
     pub video_sink_handle: VideoSinkHandle,
@@ -538,10 +539,12 @@ fn ffi_image_source(source: &ImageSource) -> FfiImageSource {
         ImageSource::HeldVideoFrame {
             sink_handle,
             generation,
+            ignore_color_profile,
         } => FfiImageSource {
             kind: ImageSourceKind::HeldVideoFrame,
             video_sink_handle: sink_handle,
             generation,
+            ignore_color_profile,
             ..Default::default()
         },
         ImageSource::Surface(surface) => FfiImageSource {

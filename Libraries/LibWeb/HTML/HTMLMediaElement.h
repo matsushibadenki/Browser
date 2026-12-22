@@ -301,6 +301,7 @@ private:
     friend class Web::Internals::Internals;
 
     class ActiveVideoSink;
+    struct PlaybackPositionTracking;
     struct RemoteFetchData;
 
     WebIDL::ExceptionOr<void> load_element();
@@ -317,6 +318,7 @@ private:
     void stop_suspending_the_download_after_a_track_change();
     void run_remote_mode_resource_fetch_steps(u64 first_byte, u32 fetch_generation);
     void process_end_of_remote_media(u64 first_byte, bool response_is_partial);
+    void update_stall_timeout();
 
     void add_current_video_sink(Compositing::VideoSinkHandle);
     void release_active_video_sink();
@@ -354,6 +356,8 @@ private:
     void on_metadata_parsed(SourceType);
     void upon_current_playback_position_possibly_changed();
     void start_or_stop_playback_position_update_timer();
+    void begin_played_range();
+    void finish_played_range();
     void play_element();
     void pause_element();
     void seek_element(double playback_position);
@@ -464,7 +468,7 @@ private:
     OwnPtr<MediaStreamPlayback> m_media_stream_playback;
     GC::Ptr<GC::Function<void(Utf16String)>> m_playback_manager_failure_callback;
 
-    RefPtr<Core::Timer> m_playback_position_update_timer;
+    OwnPtr<PlaybackPositionTracking> m_playback_position_tracking;
     GC::Ptr<VideoTrack> m_selected_video_track;
     OwnPtr<ActiveVideoSink> m_active_video_sink;
     VideoFrameCounts m_frame_counts_of_released_video_sinks;

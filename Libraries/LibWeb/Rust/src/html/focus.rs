@@ -202,6 +202,10 @@ pub(crate) fn is_focusable_area(main_thread: &mut MainThread<'_>, node: NodeRef)
         return false;
     }
 
+    is_focusable_element(main_thread, node)
+}
+
+fn is_focusable_element(main_thread: &mut MainThread<'_>, node: NodeRef) -> bool {
     if node.class_id() == NodeClassId::HTMLOptionElement
         && crate::html::select_rendering::option_is_in_open_base_picker(main_thread, node)
     {
@@ -1892,10 +1896,7 @@ pub(crate) fn run_focus_update_steps(
                     designate_document_viewport_as_focused_area(main_thread, entry);
                 } else if focused_area(document) != Some(entry) {
                     transition.restore_focus_state_for_focusability_check();
-                    if hooks::focus_step(main_thread, entry, FocusStep::IsFocusable).0
-                        || (entry.is_element()
-                            && hooks::focus_step(main_thread, entry, FocusStep::IsFocusableScrollContainer).0)
-                    {
+                    if entry.is_element() && is_focusable_element(main_thread, entry) {
                         set_focus_changed_during_ongoing_navigation(main_thread, entry, true);
 
                         // 2. Designate entry as the focused area of the document.

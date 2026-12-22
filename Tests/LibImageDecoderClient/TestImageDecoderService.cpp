@@ -32,7 +32,7 @@ public:
     bool failed { false };
 
 private:
-    virtual void did_decode_image(i64, bool, u32, Gfx::BitmapSequence, Vector<u32>, Gfx::FloatPoint, Gfx::ColorSpace, i64 session_id, Optional<Gfx::GainMap>, Gfx::IntSize, bool) override
+    virtual void did_decode_image(i64, bool, u32, Gfx::BitmapSequence, Vector<u32>, Gfx::FloatPoint, Gfx::ColorSpace, i64 session_id, Optional<Gfx::GainMap>, Gfx::IntSize, bool, u8) override
     {
         this->session_id = session_id;
     }

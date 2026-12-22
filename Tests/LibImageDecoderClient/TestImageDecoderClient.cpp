@@ -21,7 +21,7 @@ static Gfx::BitmapSequence bitmaps(size_t count)
     return sequence;
 }
 
-static bool reply_is_accepted(Gfx::BitmapSequence sequence, Vector<u32> durations, i64 session_id)
+static bool reply_is_accepted(Gfx::BitmapSequence sequence, Vector<u32> durations, i64 session_id, u8 applied_orientation = 1)
 {
     Core::EventLoop event_loop;
     auto paired = MUST(IPC::Transport::create_paired());
@@ -30,7 +30,7 @@ static bool reply_is_accepted(Gfx::BitmapSequence sequence, Vector<u32> duration
     Array<u8, 1> encoded_data { 0 };
     auto promise = client->decode_image(encoded_data, {}, {});
 
-    (void)MUST(client->handle(make<Messages::ImageDecoderClient::DidDecodeImage>(0, session_id != 0, 0, move(sequence), move(durations), Gfx::FloatPoint { 1, 1 }, Gfx::ColorSpace {}, session_id, Optional<Gfx::GainMap> {}, Gfx::IntSize { 1, 1 }, false)));
+    (void)MUST(client->handle(make<Messages::ImageDecoderClient::DidDecodeImage>(0, session_id != 0, 0, move(sequence), move(durations), Gfx::FloatPoint { 1, 1 }, Gfx::ColorSpace {}, session_id, Optional<Gfx::GainMap> {}, Gfx::IntSize { 1, 1 }, false, applied_orientation)));
 
     VERIFY(promise->is_resolved() || promise->is_rejected());
     return promise->is_resolved();
@@ -43,6 +43,13 @@ TEST_CASE(well_formed_replies_are_accepted)
 
     // A streaming decode sends every frame's duration but only the first batch of bitmaps.
     EXPECT(reply_is_accepted(bitmaps(2), { 10, 20, 30 }, 1));
+}
+
+TEST_CASE(orientation_is_validated)
+{
+    EXPECT(reply_is_accepted(bitmaps(1), { 0 }, 0, 6));
+    EXPECT(!reply_is_accepted(bitmaps(1), { 0 }, 0, 0));
+    EXPECT(!reply_is_accepted(bitmaps(1), { 0 }, 0, 9));
 }
 
 TEST_CASE(a_reply_without_bitmaps_is_refused)

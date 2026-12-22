@@ -105,6 +105,9 @@ public:
 
     virtual Optional<Metadata const&> metadata() { return OptionalNone {}; }
 
+    // The transform already applied to the decoded pixels, numbered as in the TIFF Orientation tag.
+    virtual u8 applied_orientation() { return 1; }
+
     virtual ErrorOr<Optional<Media::CodingIndependentCodePoints>> cicp() { return OptionalNone {}; }
     virtual ErrorOr<Optional<ReadonlyBytes>> icc_data() { return OptionalNone {}; }
 
@@ -134,6 +137,7 @@ public:
     int frame_duration(size_t index) const { return m_plugin->frame_duration(index); }
 
     Optional<Metadata const&> metadata() const { return m_plugin->metadata(); }
+    u8 applied_orientation() const { return m_plugin->applied_orientation(); }
     ErrorOr<ColorSpace> color_space();
     ErrorOr<Optional<ReadonlyBytes>> icc_data() const { return m_plugin->icc_data(); }
 

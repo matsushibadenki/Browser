@@ -505,6 +505,13 @@ Optional<Metadata const&> JPEGImageDecoderPlugin::metadata()
     return *m_context->exif_metadata;
 }
 
+u8 JPEGImageDecoderPlugin::applied_orientation()
+{
+    if (m_context->ensure_header().is_error())
+        return 1;
+    return to_underlying(m_context->orientation());
+}
+
 ErrorOr<Optional<ReadonlyBytes>> JPEGImageDecoderPlugin::icc_data()
 {
     if (m_context->ensure_header().is_error() || m_context->icc_data.is_empty())

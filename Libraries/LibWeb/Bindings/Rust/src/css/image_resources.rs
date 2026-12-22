@@ -499,7 +499,7 @@ impl CssImageResources {
         let on_finish = OnceSteps::new(vm, LoadCaptures { resources: this, id }, |vm, captures| {
             CssImageResources::did_load(captures.resources, vm, captures.id);
         });
-        add_callbacks(vm, request, Some(on_finish), None, None, true);
+        add_callbacks(vm, request, Some(on_finish), None, None, None, true);
         // Only a new request can have run callbacks since the check for a live resource.
         this.for_new_user(vm, id)
     }

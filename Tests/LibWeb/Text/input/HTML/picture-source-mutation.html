@@ -46,5 +46,16 @@
         picture.removeChild(newSource);
         await fourthLoaded;
         println(`re-evaluated on source removal: ${img.currentSrc === BLUE_PNG_DATA_URL}`);
+
+        picture.appendChild(newSource);
+        const movedBefore = new Promise(resolve => img.addEventListener("load", resolve, { once: true }));
+        picture.moveBefore(newSource, source);
+        await movedBefore;
+        println(`re-evaluated when a source moves before img: ${img.currentSrc === RED_PNG_DATA_URL}`);
+
+        const movedAfter = new Promise(resolve => img.addEventListener("load", resolve, { once: true }));
+        picture.moveBefore(newSource, null);
+        await movedAfter;
+        println(`re-evaluated when a source moves after img: ${img.currentSrc === BLUE_PNG_DATA_URL}`);
     });
 </script>

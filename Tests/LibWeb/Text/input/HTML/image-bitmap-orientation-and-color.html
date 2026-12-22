@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<title>ImageBitmap orientation and color space when cropping and resizing</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+    async function imageSource(url, useBlob) {
+        if (useBlob) {
+            const response = await fetch(url);
+            assert_true(response.ok);
+            return response.blob();
+        }
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image;
+    }
+
+    function pixelAt(bitmap, x, y) {
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        return [...context.getImageData(x, y, 1, 1).data];
+    }
+
+    for (const useBlob of [false, true]) {
+        const name = useBlob ? "Blob" : "HTMLImageElement";
+        promise_test(async () => {
+            const source = await imageSource("/html/canvas/element/manual/imagebitmap/resources/squares_6.jpg", useBlob);
+            const oriented = await createImageBitmap(source);
+            assert_array_equals([oriented.width, oriented.height], [320, 160], "Default respects the EXIF rotation");
+            assert_array_approx_equals(pixelAt(oriented, 10, 10), [255, 0, 0, 255], 2);
+
+            const raw = await createImageBitmap(source, { imageOrientation: "none" });
+            assert_array_equals([raw.width, raw.height], [160, 320], "None uses the encoded dimensions");
+            assert_array_approx_equals(pixelAt(raw, 10, 10), [0, 0, 0, 255], 2);
+
+            const cropped = await createImageBitmap(source, 0, 0, 80, 160, {
+                imageOrientation: "flipY",
+                resizeWidth: 40,
+                resizeHeight: 80,
+            });
+            assert_array_equals([cropped.width, cropped.height], [40, 80]);
+            assert_array_approx_equals(pixelAt(cropped, 10, 10), [0, 0, 255, 255], 2);
+            assert_array_approx_equals(pixelAt(cropped, 10, 70), [0, 0, 0, 255], 2);
+        }, `${name} applies EXIF by default and flips the cropped encoded image with flipY`);
+
+        promise_test(async () => {
+            const source = await imageSource("/html/canvas/element/manual/wide-gamut-canvas/resources/Display-P3-BB0000FF.png", useBlob);
+            const size = { resizeWidth: 40, resizeHeight: 40 };
+            const unconverted = await createImageBitmap(source, { ...size, colorSpaceConversion: "none" });
+            const defaultConversion = await createImageBitmap(source, size);
+            const raw = pixelAt(unconverted, 10, 10);
+            const managed = pixelAt(defaultConversion, 10, 10);
+            assert_array_approx_equals(raw, [187, 0, 0, 255], 2);
+            assert_array_approx_equals(managed, [205, 0, 0, 255], 2);
+        }, `${name} preserves unconverted samples through resizing with colorSpaceConversion none`);
+    }
+</script>

@@ -222,6 +222,18 @@ pub(crate) fn absent_natural_size() -> FfiNaturalSize {
     }
 }
 
+fn raster_natural_size(width: i64, height: i64) -> FfiNaturalSize {
+    let width = CssPixels::from_integer(width);
+    let height = CssPixels::from_integer(height);
+    FfiNaturalSize {
+        width: OptionalCssPixels::from(Some(width)),
+        height: OptionalCssPixels::from(Some(height)),
+        has_aspect_ratio: true,
+        aspect_ratio_numerator: width,
+        aspect_ratio_denominator: height,
+    }
+}
+
 /// The natural size of the C++ HTML::DecodedImageData `image_data`.
 ///
 /// # Safety
@@ -231,15 +243,7 @@ pub(crate) unsafe fn natural_size_of_image_data(image_data: NonNull<c_void>) -> 
     // SAFETY: Guaranteed by the caller.
     let facts = unsafe { facts_of(image_data) };
     if facts.kind != DecodedImageKind::Vector {
-        let width = CssPixels::from_integer(facts.natural_width.into());
-        let height = CssPixels::from_integer(facts.natural_height.into());
-        return FfiNaturalSize {
-            width: OptionalCssPixels::from(Some(width)),
-            height: OptionalCssPixels::from(Some(height)),
-            has_aspect_ratio: true,
-            aspect_ratio_numerator: width,
-            aspect_ratio_denominator: height,
-        };
+        return raster_natural_size(facts.natural_width.into(), facts.natural_height.into());
     }
     // SAFETY: Guaranteed by the caller.
     let mut main_thread = unsafe { main_thread() };
@@ -346,12 +350,18 @@ pub(crate) unsafe fn shown_image_of(element: &NodeCell) -> Option<(Option<NonNul
     // SAFETY: Guaranteed by the caller.
     let main_thread = unsafe { main_thread() };
     // SAFETY: Guaranteed by the caller.
-    let (image_data, density) = shown_image_data(unsafe { NodeRef::from_cell(element, &main_thread) })?;
-    let Some(image_data) = image_data else {
+    let element = unsafe { NodeRef::from_cell(element, &main_thread) };
+    let (image_data, density) = shown_image_data(element)?;
+    let mut natural_size = if let Some(image_data) = image_data {
+        // SAFETY: The element keeps its image data alive.
+        unsafe { natural_size_of_image_data(image_data) }
+    } else if element.class_id() == NodeClassId::HTMLImageElement
+        && let Some((width, height)) = crate::html::image::current_partial_dimensions(element)
+    {
+        raster_natural_size(width.into(), height.into())
+    } else {
         return Some((None, absent_natural_size()));
     };
-    // SAFETY: The element keeps its image data alive.
-    let mut natural_size = unsafe { natural_size_of_image_data(image_data) };
     if density != 1.0 {
         // https://html.spec.whatwg.org/multipage/images.html#density-corrected-intrinsic-width-and-height
         // NB: Nothing sets the preferred density-corrected dimensions of the current request, which stay null.
@@ -361,7 +371,7 @@ pub(crate) unsafe fn shown_image_of(element: &NodeCell) -> Option<(Option<NonNul
             }
         }
     }
-    Some((Some(image_data), natural_size))
+    Some((image_data, natural_size))
 }
 
 /// The C++ HTML::DecodedImageData that the element `element` shows in its image box, or null, without the natural size

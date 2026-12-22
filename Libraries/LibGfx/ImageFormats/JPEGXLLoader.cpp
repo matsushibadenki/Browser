@@ -27,6 +27,7 @@ public:
         , m_alpha_type(info.alpha_premultiplied ? Gfx::AlphaType::Premultiplied : Gfx::AlphaType::Unpremultiplied)
         , m_animated(info.is_animated)
         , m_loop_count(info.loop_count)
+        , m_applied_orientation(info.applied_orientation)
     {
     }
 
@@ -68,6 +69,7 @@ public:
 
     bool is_animated() const { return m_animated; }
     u32 loop_count() const { return m_loop_count; }
+    u8 applied_orientation() const { return m_applied_orientation; }
 
 private:
     static bool get_frame_buffer(void* context, u32 duration_ms, u8** buffer, size_t* stride)
@@ -112,6 +114,7 @@ private:
     Gfx::AlphaType m_alpha_type { Gfx::AlphaType::Unpremultiplied };
     bool m_animated { false };
     u32 m_loop_count { 0 };
+    u8 m_applied_orientation { 1 };
 };
 
 JPEGXLImageDecoderPlugin::JPEGXLImageDecoderPlugin(OwnPtr<JPEGXLLoadingContext> context)
@@ -124,6 +127,11 @@ JPEGXLImageDecoderPlugin::~JPEGXLImageDecoderPlugin() = default;
 IntSize JPEGXLImageDecoderPlugin::size()
 {
     return m_context->size();
+}
+
+u8 JPEGXLImageDecoderPlugin::applied_orientation()
+{
+    return m_context->applied_orientation();
 }
 
 bool JPEGXLImageDecoderPlugin::sniff(ReadonlyBytes data)

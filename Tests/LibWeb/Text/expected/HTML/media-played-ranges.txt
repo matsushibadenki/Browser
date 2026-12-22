@@ -1,0 +1,10 @@
+Seeking while paused adds no range: true
+Active playback is included: true
+The seek gap stays unplayed: true
+Disjoint playback adds a second range: true
+The previous snapshot stays fixed: true
+Overlapping playback merges the ranges: true
+A replacement load clears the history: true
+The failed load reports an error: true
+A successful reload clears the error: true
+A MediaStream has one range from zero to currentTime: true

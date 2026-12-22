@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Endian.h>
 #include <LibFetch/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibGC/Heap.h>
 #include <LibGC/Weak.h>
@@ -41,6 +42,7 @@ void web_rust_shared_resource_request_remove_callbacks(SharedResourceRequest*, u
 void web_rust_shared_resource_request_wait_without_callbacks(SharedResourceRequest*);
 void web_rust_shared_resource_request_will_fetch(SharedResourceRequest*);
 void web_rust_shared_resource_request_set_fetch_controller(SharedResourceRequest*, Fetch::Infrastructure::FetchController*);
+void web_rust_shared_resource_request_did_read_dimensions(SharedResourceRequest*, u32 width, u32 height);
 void web_rust_shared_resource_request_did_load(SharedResourceRequest*, DecodedImageData*);
 void web_rust_shared_resource_request_did_fail(SharedResourceRequest*);
 void web_rust_shared_resource_request_did_stop(SharedResourceRequest*);
@@ -129,6 +131,27 @@ void SharedResourceRequest::touch_memory_cache_entry()
     web_rust_shared_resource_request_touch(this);
 }
 
+// A PNG's first chunk is IHDR. Its fixed-size header gives us the dimensions without decoding pixels.
+static constexpr size_t png_header_size = 33;
+
+static Optional<Gfx::IntSize> png_dimensions_from_header(ReadonlyBytes data)
+{
+    constexpr auto png_header = "\x89PNG\r\n\x1a\n\0\0\0\rIHDR"sv;
+    if (data.size() < png_header_size || StringView { data }.substring_view(0, png_header.length()) != png_header)
+        return {};
+
+    BigEndian<u32> width;
+    BigEndian<u32> height;
+    memcpy(&width, data.data() + png_header.length(), sizeof(width));
+    memcpy(&height, data.data() + png_header.length() + sizeof(width), sizeof(height));
+    if (width == 0 || height == 0 || width > UINT16_MAX || height > UINT16_MAX)
+        return {};
+    Gfx::IntSize size { static_cast<int>(width), static_cast<int>(height) };
+    if (Gfx::Bitmap::size_would_overflow(Gfx::BitmapFormat::BGRA8888, size))
+        return {};
+    return size;
+}
+
 void SharedResourceRequest::fetch_resource(NonnullRefPtr<Fetch::Infrastructure::Request> request)
 {
     auto& settings_object = HTML::relevant_settings_object(document());
@@ -152,22 +175,23 @@ void SharedResourceRequest::fetch_resource(NonnullRefPtr<Fetch::Infrastructure::
         //        https://github.com/whatwg/html/issues/9355
         response = response->unsafe_response();
 
-        auto process_body = GC::create_function(GC::Heap::the(), GC::captures(weak_this, request, response, image_data_is_cors_cross_origin), [](auto& weak_this, auto& request, auto& response, auto& image_data_is_cors_cross_origin, ByteBuffer data) {
+        auto extracted_mime_type = Fetch::Infrastructure::extract_mime_type(response->header_list());
+        auto const is_svg_image = extracted_mime_type.has_value()
+            ? extracted_mime_type.value().essence() == "image/svg+xml"sv
+            : request->url().basename().ends_with(".svg"sv);
+        if (extracted_mime_type.has_value())
+            self->facts().resource->image_mime_type = extracted_mime_type->essence();
+
+        auto process_body = GC::create_function(GC::Heap::the(), GC::captures(weak_this, request, response, image_data_is_cors_cross_origin, is_svg_image), [](auto& weak_this, auto& request, auto& response, auto image_data_is_cors_cross_origin, auto is_svg_image, ByteBuffer data) {
             auto self = weak_this.ptr();
-            if (!self)
+            if (!self || !self->is_fetching())
                 return;
 
-            auto extracted_mime_type = Fetch::Infrastructure::extract_mime_type(response->header_list());
-            auto const is_svg_image = extracted_mime_type.has_value()
-                ? extracted_mime_type.value().essence() == "image/svg+xml"sv
-                : request->url().basename().ends_with(".svg"sv);
-            if (extracted_mime_type.has_value())
-                self->facts().resource->image_mime_type = extracted_mime_type->essence();
             self->handle_successful_fetch(response->url().value_or(request->url()), is_svg_image ? IsSVGImage::Yes : IsSVGImage::No, move(data), image_data_is_cors_cross_origin);
         });
         auto process_body_error = GC::create_function(GC::Heap::the(), GC::captures(weak_this), [](auto& weak_this, Streams::StreamError) {
             auto self = weak_this.ptr();
-            if (!self)
+            if (!self || !self->is_fetching())
                 return;
 
             self->handle_failed_fetch();
@@ -178,7 +202,41 @@ void SharedResourceRequest::fetch_resource(NonnullRefPtr<Fetch::Infrastructure::
             return;
         }
 
-        response->body()->fully_read(settings_object, process_body, process_body_error, GC::Ref { settings_object });
+        if (is_svg_image) {
+            response->body()->fully_read(settings_object, process_body, process_body_error, GC::Ref { settings_object });
+            return;
+        }
+
+        // Buffer the body for the image decoder as before, but publish dimensions as soon as the PNG header arrives.
+        auto consume = GC::create_function<void(Optional<ByteBuffer>)>(GC::Heap::the(), GC::captures(weak_this, process_body, ByteBuffer {}), [](auto& weak_this, auto process_body, ByteBuffer& data, Optional<ByteBuffer> chunk) {
+            auto self = weak_this.ptr();
+            if (!self || !self->is_fetching())
+                return;
+            if (!chunk.has_value()) {
+                process_body->function()(move(data));
+                return;
+            }
+
+            auto old_size = data.size();
+            if (old_size == 0) {
+                data = chunk.release_value();
+            } else if (data.try_append(chunk->bytes()).is_error()) {
+                data.clear();
+                self->handle_failed_fetch();
+                return;
+            }
+            if (old_size < png_header_size && data.size() >= png_header_size) {
+                if (auto dimensions = png_dimensions_from_header(data.bytes()); dimensions.has_value())
+                    web_rust_shared_resource_request_did_read_dimensions(self.ptr(), dimensions->width(), dimensions->height());
+            }
+        });
+        auto process_chunk = GC::create_function(GC::Heap::the(), GC::captures(consume), [](auto consume, ByteBuffer chunk) {
+            consume->function()(move(chunk));
+        });
+        auto process_end = GC::create_function(GC::Heap::the(), GC::captures(consume), [](auto consume) {
+            consume->function()({});
+        });
+        response->body()->incrementally_read(settings_object, process_chunk, process_end, process_body_error, GC::Ref { settings_object });
     });
 
     web_rust_shared_resource_request_will_fetch(this);
@@ -286,6 +344,7 @@ void SharedResourceRequest::handle_successful_fetch(URL::URL const& url_string, 
             auto first_frame = TRY(Gfx::DecodedImageFrame::create(*result.frames.first().bitmap, result.color_space, move(result.gain_map)));
             image_data = create_bitmap_decoded_image_data(strong_this->document(), first_frame, result.frames.size(), move(*encoded_data), result.natural_size, may_decode_at_reduced_sizes && result.can_decode_at_reduced_sizes);
         }
+        image_data->set_applied_orientation(result.applied_orientation);
         image_data->set_is_cors_cross_origin(image_data_is_cors_cross_origin);
         web_rust_shared_resource_request_did_load(strong_this.ptr(), image_data.ptr());
         return {};

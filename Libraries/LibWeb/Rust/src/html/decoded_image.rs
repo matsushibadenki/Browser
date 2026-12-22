@@ -48,6 +48,8 @@ pub struct DecodedImageDataFacts {
     pub kind: DecodedImageKind,
     pub is_cors_cross_origin: Cell<bool>,
     pub has_clients: Cell<bool>,
+    /// The transform already applied by the decoder, numbered as in the TIFF Orientation tag.
+    pub applied_orientation: Cell<u8>,
     /// The natural size of a raster image.
     pub natural_width: i32,
     pub natural_height: i32,

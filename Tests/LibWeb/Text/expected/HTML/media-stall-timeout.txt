@@ -1,0 +1,4 @@
+A blocked download stalls while it is still loading: true
+Data resumes before another stall: true
+A second blocked interval stalls once: true
+Download recovers without an error: true

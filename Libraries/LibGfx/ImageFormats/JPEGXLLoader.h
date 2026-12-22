@@ -20,6 +20,7 @@ public:
     virtual ~JPEGXLImageDecoderPlugin() override;
 
     virtual IntSize size() override;
+    virtual u8 applied_orientation() override;
     virtual bool is_animated() override;
     virtual size_t loop_count() override;
     virtual size_t frame_count() override;

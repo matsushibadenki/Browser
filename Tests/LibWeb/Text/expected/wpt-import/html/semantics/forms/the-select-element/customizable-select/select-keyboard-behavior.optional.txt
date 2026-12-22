@@ -1,0 +1,15 @@
+Harness status: OK
+
+Found 10 tests
+
+10 Pass
+Pass	defaultbutton: When the listbox is closed, spacebar should open the listbox.
+Pass	defaultbutton: When the listbox is closed, all arrow keys should open the listbox.
+Pass	defaultbutton: When the listbox is closed, the enter key should not trigger form submission.
+Pass	defaultbutton: When the listbox is open, the enter key should commit the selected option.
+Pass	defaultbutton: When the listbox is open, the tab key should close the listbox.
+Pass	custombutton: When the listbox is closed, spacebar should open the listbox.
+Pass	custombutton: When the listbox is closed, all arrow keys should open the listbox.
+Pass	custombutton: When the listbox is closed, the enter key should not trigger form submission.
+Pass	custombutton: When the listbox is open, the enter key should commit the selected option.
+Pass	custombutton: When the listbox is open, the tab key should close the listbox.

@@ -347,6 +347,7 @@ impl ContextState {
                         destination_rect,
                         source_rect,
                         scaling_mode,
+                        false,
                         compositing,
                     );
                 });

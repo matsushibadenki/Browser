@@ -101,6 +101,7 @@ NonnullRefPtr<Core::Promise<DecodedImage>> RemoteImageCodecPlugin::decode_image(
             decoded_image.gain_map = move(result.gain_map);
             decoded_image.natural_size = result.natural_size;
             decoded_image.can_decode_at_reduced_sizes = result.can_decode_at_reduced_sizes;
+            decoded_image.applied_orientation = result.applied_orientation;
             promise->resolve(move(decoded_image));
             client_may_have_become_idle();
             return {};

@@ -17,7 +17,7 @@ use libweb_rust::dom::bindings::{self as dom_bindings, ReflectedAttribute};
 use libweb_rust::dom::cssom_view::LayoutMetric;
 use libweb_rust::dom::hooks::{IMAGE_CONTINUATION_DELAYS_LOAD_EVENT, ImageContinuation, ImageContinuationState};
 use libweb_rust::dom::node::NodeCell;
-use libweb_rust::html::image::{ImageCore, continue_image};
+use libweb_rust::html::image::{ImageCore, continue_image, fetched_image_dimensions_available};
 
 use crate::bindings::conversions::UsvString;
 use crate::bindings::cpp_cell::CppCell;
@@ -346,7 +346,15 @@ fn wait_for_fetch(vm: &Vm, waiter: DecodeWaiter) {
             .unwrap_or(DecodeError::CurrentRequestBroken);
         waiter.queue_reject_task(vm, error);
     });
-    add_callbacks(vm, shared_resource_request, Some(on_finish), Some(on_fail), None, false);
+    add_callbacks(
+        vm,
+        shared_resource_request,
+        Some(on_finish),
+        Some(on_fail),
+        None,
+        None,
+        false,
+    );
 }
 
 /// Settles a decode() call that waited for the lazy load resumption steps of its img element: if those resumed the
@@ -664,6 +672,7 @@ pub unsafe extern "C" fn web_rust_html_image_queue_continuation(
                 Some(on_finish),
                 Some(on_fail),
                 None,
+                None,
                 true,
             );
             // SAFETY: The img element, the shared resource request and the string are live.
@@ -692,12 +701,29 @@ pub unsafe extern "C" fn web_rust_html_image_queue_continuation(
 /// Adds callbacks for the fetch of the shared resource request of the captures, which continue with FetchFinished,
 /// FetchFailed and FetchStopped, and answers the id that removes them, or 0 where they ran already.
 fn await_the_fetch(vm: &Vm, captures: &ImageContinuationCaptures) -> u64 {
+    let on_dimensions_available = OnceSteps::new(vm, captures.clone(), |_, captures| {
+        let dimensions = captures
+            .shared_resource_request()
+            .dimensions()
+            .expect("the fetch has read the dimensions");
+        // SAFETY: The captures keep the img element and its core alive, and the bindings run on the main thread.
+        unsafe {
+            fetched_image_dimensions_available(
+                OnMainThreadByContract::new(),
+                captures.image.cell(),
+                captures.core.as_ref(),
+                captures.image_request,
+                dimensions,
+            );
+        }
+    });
     add_callbacks(
         vm,
         captures.shared_resource_request(),
         Some(captures.at(ImageContinuation::FetchFinished).once(vm)),
         Some(captures.at(ImageContinuation::FetchFailed).once(vm)),
         Some(captures.at(ImageContinuation::FetchStopped).once(vm)),
+        Some(on_dimensions_available),
         captures.flags & IMAGE_CONTINUATION_DELAYS_LOAD_EVENT != 0,
     )
 }

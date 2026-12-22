@@ -3,3 +3,5 @@ second matches blue: true
 re-evaluated on srcset mutation: true
 re-evaluated on source insertion: true
 re-evaluated on source removal: true
+re-evaluated when a source moves before img: true
+re-evaluated when a source moves after img: true

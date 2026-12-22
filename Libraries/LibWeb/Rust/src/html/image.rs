@@ -138,6 +138,8 @@ pub struct ImageRequest {
     /// https://html.spec.whatwg.org/multipage/images.html#img-req-url
     /// An image request's current URL is initially the empty string.
     current_url: RefCell<ak::Utf16String>,
+    /// Raster dimensions read while the current request's body is still loading, before decoded data is available.
+    partial_dimensions: Cell<Option<(u32, u32)>>,
     // NB: Set when "abort the image request" is performed on this image request. Since our fetches happen through a
     //     SharedResourceRequest that may be used by others, we don't abort the fetch itself; instead, fetch callbacks
     //     use this flag to discard their work for aborted requests.
@@ -219,6 +221,7 @@ fn abort_the_image_request(image_request: Option<&ImageRequest>) {
 
     // 2. Forget image request's image data, if any.
     image_request.set_image_data(core::ptr::null_mut());
+    image_request.partial_dimensions.set(None);
 
     // 3. Set image request's preferred density-corrected dimensions to null.
     // NB: Nothing sets the preferred density-corrected dimensions, which stay null.
@@ -299,6 +302,7 @@ impl ImageCore {
                 state: Cell::new(IMAGE_REQUEST_STATE_UNAVAILABLE),
             },
             current_url: RefCell::new(ak::Utf16String::default()),
+            partial_dimensions: Cell::new(None),
             was_aborted: Cell::new(false),
             shared_resource_request_callbacks_ids: RefCell::new(Vec::new()),
         })
@@ -735,7 +739,7 @@ fn update_the_image_data_once_fully_active(
     //          the meantime.
     if selected_source.is_none() && !uses_srcset_or_picture {
         let current_request = image.current_request();
-        if current_request.state() == IMAGE_REQUEST_STATE_COMPLETELY_AVAILABLE {
+        if current_request.is_available() {
             current_request.set_state(IMAGE_REQUEST_STATE_UNAVAILABLE);
         }
     }
@@ -938,10 +942,13 @@ fn rest_of_update_the_image_data(main_thread: &mut MainThread<'_>, image: Image<
     if url_string == current_request.current_url() && current_request.state() == IMAGE_REQUEST_STATE_PARTIALLY_AVAILABLE
     {
         // 1. Abort the image request for the pending request.
-        abort_the_image_request(image.pending_request().as_deref());
-
-        // 2. Set the pending request to null.
-        image.core.replace_pending_request(None);
+        if let Some(pending_request) = image.pending_request() {
+            abort_the_image_request(Some(&pending_request));
+            image.stop_waiting_for_fetch(main_thread, &pending_request);
+            // 2. Set the pending request to null.
+            image.core.replace_pending_request(None);
+            retire_lazy_load_continuation(main_thread, image);
+        }
 
         // 3. Set the current request's current pixel density to selected pixel density.
         current_request.set_current_pixel_density(pixel_density);
@@ -1421,6 +1428,15 @@ fn react_to_changes_in_the_environment(main_thread: &mut MainThread<'_>, image: 
         return;
     };
 
+    let current_request = image.current_request();
+    if current_request.state() == IMAGE_REQUEST_STATE_PARTIALLY_AVAILABLE && url_string == current_request.current_url()
+    {
+        image.core.set_last_selected_source(Some(&selected_source));
+        current_request.set_current_pixel_density(pixel_density);
+        image.step(main_thread, ImageRequestStep::ImageDataChanged);
+        return;
+    }
+
     // 9. ⌛ Let corsAttributeState be the state of the element's crossorigin content attribute.
     // 10. ⌛ Let origin be the img element's node document's origin.
     // 11. ⌛ Let client be the img element's node document's relevant settings object.
@@ -1842,6 +1858,42 @@ pub(crate) fn current_image_data(img: NodeRef) -> (Option<NonNull<c_void>>, f32)
         NonNull::new(request.image_data.get()),
         if density <= 0.0 { 1.0 } else { density },
     )
+}
+
+pub(crate) fn current_partial_dimensions(img: NodeRef) -> Option<(u32, u32)> {
+    let request = borrow_request(image_of(img).core.current_request.get())?;
+    if request.state() == IMAGE_REQUEST_STATE_PARTIALLY_AVAILABLE {
+        return request.partial_dimensions.get();
+    }
+    None
+}
+
+/// Marks an image's current request partially available once the fetch knows its dimensions.
+/// https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data
+///
+/// # Safety
+///
+/// The img element must be live and the core must be the one it embeds.
+pub unsafe fn fetched_image_dimensions_available(
+    cx: impl OnMainThread,
+    img: &NodeCell,
+    core: &ImageCore,
+    request_serial: u32,
+    dimensions: (u32, u32),
+) {
+    let mut main_thread = MainThread::of(cx);
+    // SAFETY: Guaranteed by the caller.
+    let image = unsafe { image(img, core, &main_thread) };
+    let request = image.current_request();
+    if request.serial() != request_serial
+        || request.was_aborted.get()
+        || request.state() != IMAGE_REQUEST_STATE_UNAVAILABLE
+    {
+        return;
+    }
+    request.partial_dimensions.set(Some(dimensions));
+    request.set_state(IMAGE_REQUEST_STATE_PARTIALLY_AVAILABLE);
+    image.step(&mut main_thread, ImageRequestStep::ImageDataChanged);
 }
 
 /// The state of the crossorigin attribute whose value is `value`, or none for an absent attribute, as C++'s

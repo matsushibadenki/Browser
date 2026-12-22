@@ -324,6 +324,10 @@ impl TapeWriter {
         });
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "records the held video frame and its drawing parameters"
+    )]
     pub fn draw_video_frame(
         &mut self,
         video_sink_handle: u64,
@@ -331,6 +335,7 @@ impl TapeWriter {
         dst_rect: FloatRect,
         src_rect: FloatRect,
         scaling_mode: ScalingMode,
+        ignore_color_profile: bool,
         compositing: &Compositing,
     ) {
         self.append_with_inline_data(|inline_data| Canvas2DDrawVideoFrame {
@@ -339,6 +344,7 @@ impl TapeWriter {
             dst_rect,
             src_rect,
             scaling_mode,
+            ignore_color_profile,
             compositing: inline_data.append_compositing(compositing),
         });
     }

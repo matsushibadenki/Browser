@@ -2,8 +2,7 @@ Harness status: OK
 
 Found 113 tests
 
-111 Pass
-2 Fail
+113 Pass
 Pass	src set
 Pass	src changed
 Pass	src removed
@@ -94,8 +93,8 @@ Pass	ancestor picture has a source inserted
 Pass	ancestor picture has a source removed
 Pass	ancestor picture; previous sibling source inserted
 Pass	ancestor picture; previous sibling source removed
-Fail	parent is picture, following sibling source inserted
-Fail	parent is picture, following sibling source removed
+Pass	parent is picture, following sibling source inserted
+Pass	parent is picture, following sibling source removed
 Pass	parent is picture, following sibling source has srcset set
 Pass	media on img set
 Pass	type on img set

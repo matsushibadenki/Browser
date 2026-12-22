@@ -142,6 +142,7 @@ bool web_canvas_2d_canvas_resolve_filter_reference(void* canvas, FlatPtr url, vo
 Gfx::DecodedImageFrame* web_canvas_2d_image_frame_from_pixels(u8 const* first_row, size_t pitch, i32 width, i32 height, u8 color_space);
 void web_canvas_2d_image_source_facts(void* source, CanvasImageSourceKind, ImageSourceFactsWanted, ImageSourceFacts* out_facts);
 Gfx::DecodedImageFrame* web_canvas_2d_image_source_frame(void* source, CanvasImageSourceKind, i32 raster_width, i32 raster_height, bool* out_rasterized);
+u8 web_canvas_2d_image_source_applied_orientation(void* source, CanvasImageSourceKind);
 bool web_canvas_2d_capture_video_frame(void* source, CapturedVideoFrame* out_frame);
 bool web_canvas_2d_video_transport(void* source, Compositor::CompositorHost::Canvas2DTransport* out_transport);
 }
@@ -441,6 +442,12 @@ Gfx::DecodedImageFrame* web_canvas_2d_image_source_frame(void* source, CanvasIma
     if (!frame.has_value())
         return nullptr;
     return new Gfx::DecodedImageFrame { frame.release_value() };
+}
+
+u8 web_canvas_2d_image_source_applied_orientation(void* source, CanvasImageSourceKind kind)
+{
+    auto image_data = shown_image_data_of(image_element_from(source, kind));
+    return image_data ? image_data->applied_orientation() : 1;
 }
 
 bool web_canvas_2d_capture_video_frame(void* source, CapturedVideoFrame* out_frame)

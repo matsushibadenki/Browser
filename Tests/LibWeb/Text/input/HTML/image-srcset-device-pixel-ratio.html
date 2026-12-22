@@ -25,5 +25,23 @@
         println("At 1x: " + (await selectedSourceAt(1)));
         println("At 2x: " + (await selectedSourceAt(2)));
         println("At 3x: " + (await selectedSourceAt(3)));
+
+        const img = document.createElement("img");
+        const loaded = () => new Promise(resolve => img.addEventListener("load", resolve, { once: true }));
+        try {
+            const initialLoad = loaded();
+            img.srcset = "../../../Assets/120.png?live-density=1 1x, ../../../Assets/120.png?live-density=3 3x";
+            document.body.appendChild(img);
+            await initialLoad;
+            println(`Live image at 3x: ${basename(img.currentSrc)}, ${img.naturalWidth} × ${img.naturalHeight}`);
+
+            const nextLoad = loaded();
+            internals.setDevicePixelRatio(1);
+            await nextLoad;
+            println(`Live image after changing to 1x: ${basename(img.currentSrc)}, ${img.naturalWidth} × ${img.naturalHeight}`);
+        } finally {
+            img.remove();
+            internals.setDevicePixelRatio(1);
+        }
     });
 </script>

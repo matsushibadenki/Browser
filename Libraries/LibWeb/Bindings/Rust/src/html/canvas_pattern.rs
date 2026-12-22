@@ -39,7 +39,11 @@ fn parse_repetition(repetition: &Utf16String) -> Option<Canvas2DPatternRepetitio
 
 /// A copy of the frame of the video at its current playback position, in the color space, which it keeps. A pattern or
 /// an ImageBitmap outlives any one video frame, so it reads the frame back instead of holding it.
-pub(crate) fn read_back_current_video_frame(video: CppInterface, color_space: ColorSpace) -> Option<ImageFrameHandle> {
+pub(crate) fn read_back_current_video_frame(
+    video: CppInterface,
+    color_space: ColorSpace,
+    ignore_color_profile: bool,
+) -> Option<ImageFrameHandle> {
     let captured_frame = capture_video_frame(video)?;
     let transport = video_transport(video)?;
     let mut recorder = Recorder::new(transport);
@@ -73,6 +77,7 @@ pub(crate) fn read_back_current_video_frame(video: CppInterface, color_space: Co
         destination,
         destination,
         ScalingMode::NearestNeighbor,
+        ignore_color_profile,
         &Compositing {
             compositing_and_blending_operator: CompositingAndBlendingOperator::Copy,
             ..Compositing::default()
@@ -145,7 +150,7 @@ impl CanvasPattern {
         let frame = match *image {
             // NB: The frame of a video is read back in the color space of the context, which a draw with the pattern
             //     converts it to anyway.
-            CanvasImageSource::HTMLVideoElement(video) => read_back_current_video_frame(video, color_space),
+            CanvasImageSource::HTMLVideoElement(video) => read_back_current_video_frame(video, color_space, false),
             _ => image.frame(),
         };
         let pattern = Self::create(vm, frame, repetition);

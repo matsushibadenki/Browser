@@ -176,6 +176,7 @@ impl Canvas2DState {
                     let source = ImageSource::HeldVideoFrame {
                         sink_handle: VideoSinkHandle(command.video_sink_handle),
                         generation: command.generation,
+                        ignore_color_profile: command.ignore_color_profile,
                     };
                     let draw = canvas_image_draw(command.dst_rect, command.src_rect, command.scaling_mode);
                     self.draw_image(painter, payload, &source, draw, &command.compositing);

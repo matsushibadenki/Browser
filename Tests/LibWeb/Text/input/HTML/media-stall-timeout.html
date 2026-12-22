@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const server = httpTestServer();
+        const response = await fetch("/media/sound_5.oga");
+        if (!response.ok)
+            throw new Error("Could not load the audio fixture");
+        const audioBytes = new Uint8Array(await response.arrayBuffer());
+        const mediaURL = new URL(await server.createEcho("GET", "/stall-test.oga", {
+            status: 200,
+            headers: { "Content-Type": "audio/ogg", "Cache-Control": "no-store" },
+            body: btoa(String.fromCharCode(...audioBytes)),
+            body_encoding: "base64",
+            ignore_range: true,
+        }));
+        const firstGate = `stall-first-${uniqueID()}`;
+        const secondGate = `stall-second-${uniqueID()}`;
+        mediaURL.search = `?chunks=1024,1024&chunk_unblock_tokens=${firstGate},${secondGate}`;
+        function unblock(gate) {
+            const url = new URL(`/unblock/${gate}`, mediaURL);
+            url.hostname = uniqueLocalhostHostname("media-stall-unblock");
+            return fetch(url);
+        }
+
+        const audio = document.createElement("audio");
+        audio.preload = "auto";
+        function event(name) {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error(`Missing ${name} event`)), 8000);
+                audio.addEventListener(name, () => {
+                    clearTimeout(timer);
+                    resolve();
+                }, { once: true });
+            });
+        }
+        let stalls = 0;
+        audio.addEventListener("stalled", () => ++stalls);
+        document.body.append(audio);
+        try {
+            const firstStall = event("stalled");
+            audio.src = mediaURL;
+            await firstStall;
+            println("A blocked download stalls while it is still loading: " + (audio.networkState === HTMLMediaElement.NETWORK_LOADING));
+
+            const progress = event("progress");
+            const secondStall = event("stalled");
+            await unblock(firstGate);
+            await progress;
+            println("Data resumes before another stall: " + (stalls === 1));
+            await secondStall;
+            println("A second blocked interval stalls once: " + (stalls === 2));
+
+            const loaded = audio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? Promise.resolve() : event("loadeddata");
+            await unblock(secondGate);
+            await loaded;
+            println("Download recovers without an error: " + (audio.error === null && stalls === 2));
+        } finally {
+            audio.removeAttribute("src");
+            audio.load();
+            audio.remove();
+            await Promise.allSettled([unblock(firstGate), unblock(secondGate)]);
+        }
+    });
+</script>

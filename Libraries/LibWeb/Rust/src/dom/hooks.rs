@@ -2230,6 +2230,10 @@ pub enum MediaStep {
     // Starts the timer that updates the current playback position of the element while its playback manager plays,
     // and stops it otherwise.
     StartOrStopPlaybackPositionUpdateTimer,
+    /// Records the playback position where normal playback can start advancing.
+    BeginPlayedRange,
+    /// Records the range reached through normal playback before pausing or seeking.
+    FinishPlayedRange,
     // Tells the media controls of the element, if any, that its seekable ranges changed.
     SeekableRangesChanged,
     // Tells the media controls that show the statistics of the element that its playback manager reported how it

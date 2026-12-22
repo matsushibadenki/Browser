@@ -39,6 +39,8 @@ public:
 
     [[nodiscard]] bool is_cors_cross_origin() const { return facts().is_cors_cross_origin; }
     void set_is_cors_cross_origin(bool);
+    u8 applied_orientation() const { return facts().applied_orientation; }
+    void set_applied_orientation(u8);
 
     Optional<Painting::ImagePaint> image_paint(Painting::ImagePaintRequest const&) const;
 

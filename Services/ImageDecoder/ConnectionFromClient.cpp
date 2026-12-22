@@ -166,6 +166,7 @@ static ErrorOr<ConnectionFromClient::DecodeResult> decode_image_to_details(Core:
         result.can_decode_at_reduced_sizes = true;
     }
     result.bitmaps = Gfx::BitmapSequence { move(bitmaps) };
+    result.applied_orientation = decoder->applied_orientation();
 
     return result;
 }
@@ -208,7 +209,7 @@ NonnullRefPtr<ConnectionFromClient::PendingJob> ConnectionFromClient::start_deco
                     strong_this->m_group->animation_sessions.set(session_id, move(session));
                 }
 
-                strong_this->async_did_decode_image(request_id, result_value.is_animated, result_value.loop_count, move(result_value.bitmaps), move(result_value.durations), result_value.scale, move(result_value.color_profile), session_id, move(result_value.gain_map), result_value.natural_size, result_value.can_decode_at_reduced_sizes);
+                strong_this->async_did_decode_image(request_id, result_value.is_animated, result_value.loop_count, move(result_value.bitmaps), move(result_value.durations), result_value.scale, move(result_value.color_profile), session_id, move(result_value.gain_map), result_value.natural_size, result_value.can_decode_at_reduced_sizes, result_value.applied_orientation);
                 strong_this->m_pending_jobs.remove(request_id);
             });
         });

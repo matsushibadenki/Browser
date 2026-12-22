@@ -81,7 +81,7 @@ ErrorOr<DecodedFirstFrame> Client::decode_first_frame_synchronously(ReadonlyByte
     return DecodedFirstFrame { bitmaps[0].release_nonnull(), response.take_color_profile(), response.take_gain_map() };
 }
 
-void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, Gfx::BitmapSequence bitmap_sequence, Vector<u32> durations, Gfx::FloatPoint scale, Gfx::ColorSpace color_space, i64 session_id, Optional<Gfx::GainMap> gain_map, Gfx::IntSize natural_size, bool can_decode_at_reduced_sizes)
+void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, Gfx::BitmapSequence bitmap_sequence, Vector<u32> durations, Gfx::FloatPoint scale, Gfx::ColorSpace color_space, i64 session_id, Optional<Gfx::GainMap> gain_map, Gfx::IntSize natural_size, bool can_decode_at_reduced_sizes, u8 applied_orientation)
 {
     verify_event_loop();
     auto bitmaps = move(bitmap_sequence.bitmaps);
@@ -109,7 +109,7 @@ void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, 
     // The decoder parses untrusted data, so its replies are checked rather than trusted. Every frame has a duration,
     // even in a streaming decode, which sends the durations of all frames but only the first batch of bitmaps.
     auto has_durations_for_bitmaps = session_id != 0 ? durations.size() >= bitmaps.size() : durations.size() == bitmaps.size();
-    if (bitmaps.is_empty() || !has_durations_for_bitmaps) {
+    if (bitmaps.is_empty() || !has_durations_for_bitmaps || applied_orientation < 1 || applied_orientation > 8) {
         dbgln("ImageDecoderClient: Malformed reply for request {}", request_id);
         reject("Malformed image decoder reply"sv);
         return;
@@ -126,6 +126,7 @@ void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, 
         image.gain_map = move(gain_map);
     image.natural_size = natural_size;
     image.can_decode_at_reduced_sizes = can_decode_at_reduced_sizes;
+    image.applied_orientation = applied_orientation;
 
     if (session_id != 0) {
         // Streaming animated decode: durations contains ALL frame durations,

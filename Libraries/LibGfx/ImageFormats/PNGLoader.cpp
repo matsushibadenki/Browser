@@ -24,6 +24,7 @@ struct PNGLoadingContext {
     Optional<Media::CodingIndependentCodePoints> cicp;
     Optional<ByteBuffer> icc_profile;
     OwnPtr<ExifMetadata> exif_metadata;
+    TIFF::Orientation applied_orientation { TIFF::Orientation::Default };
 
     RefPtr<Bitmap> pending_bitmap;
     int pending_frame_duration { 0 };
@@ -192,6 +193,7 @@ ErrorOr<void> PNGLoadingContext::apply_exif_orientation()
     }
 
     size = ExifOrientedBitmap::oriented_size(size, orientation);
+    applied_orientation = orientation;
 
     return {};
 }
@@ -208,6 +210,11 @@ Optional<Metadata const&> PNGImageDecoderPlugin::metadata()
     if (m_context->exif_metadata)
         return *m_context->exif_metadata;
     return OptionalNone {};
+}
+
+u8 PNGImageDecoderPlugin::applied_orientation()
+{
+    return to_underlying(m_context->applied_orientation);
 }
 
 }

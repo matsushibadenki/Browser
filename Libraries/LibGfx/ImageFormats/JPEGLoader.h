@@ -25,6 +25,7 @@ public:
 
     virtual ErrorOr<Optional<GainMap>> gain_map() override;
     virtual Optional<Metadata const&> metadata() override;
+    virtual u8 applied_orientation() override;
 
     virtual ErrorOr<Optional<ReadonlyBytes>> icc_data() override;
 

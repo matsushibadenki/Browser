@@ -492,6 +492,28 @@ impl FontHandle {
         self.0.shaping.harfbuzz_font.cast()
     }
 
+    /// The horizontal ideographic-under baseline above the glyph origin in pixels.
+    /// Falls back to the negative descent for fonts without the OpenType `ideo` baseline.
+    pub fn ideographic_under_baseline(&self) -> f32 {
+        let mut position = 0;
+        // SAFETY: The immutable HarfBuzz font stays live through the handle, and position is writable.
+        let found = unsafe {
+            harfbuzz::hb_ot_layout_get_baseline(
+                self.harfbuzz_font(),
+                harfbuzz::tag(*b"ideo"),
+                harfbuzz::DIRECTION_LTR,
+                harfbuzz::tag(*b"hani"),
+                harfbuzz::tag(*b"dflt"),
+                &raw mut position,
+            )
+        };
+        if found != 0 {
+            position as f32 / crate::text_shaping::TEXT_SHAPING_RESOLUTION
+        } else {
+            -self.facts().descent
+        }
+    }
+
     #[inline]
     pub(crate) fn math_data_cell(&self) -> &std::sync::OnceLock<Box<MathData>> {
         &self.0.math_data

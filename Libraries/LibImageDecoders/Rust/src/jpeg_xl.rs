@@ -16,6 +16,7 @@ pub struct JPEGXLImageInfo {
     pub height: usize,
     pub is_animated: bool,
     pub alpha_premultiplied: bool,
+    pub applied_orientation: u8,
     pub loop_count: u32,
 }
 
@@ -89,6 +90,8 @@ pub unsafe extern "C" fn jpegxl_rust_decoder_new(
             height: basic_info.size.1,
             is_animated: basic_info.animation.is_some(),
             alpha_premultiplied,
+            // The decoder's adjust_orientation option applies the codestream orientation to the pixels.
+            applied_orientation: basic_info.orientation as u8,
             loop_count: basic_info.animation.as_ref().map_or(0, |animation| animation.num_loops),
         };
         if decoder

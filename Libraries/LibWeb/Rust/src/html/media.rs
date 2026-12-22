@@ -498,6 +498,7 @@ fn set_paused(main_thread: &mut MainThread<'_>, element: NodeRef, paused: bool) 
     );
 
     if paused {
+        step(main_thread, element, MediaStep::FinishPlayedRange);
         media_core(&element).set(MEDIA_HAS_STARTED_PLAYBACK, false);
 
         if let Some(playback_manager) = playback_manager(main_thread, element) {
@@ -538,6 +539,11 @@ fn set_seeking(main_thread: &mut MainThread<'_>, element: NodeRef, seeking: bool
         return;
     }
     core.set(MEDIA_SEEKING, seeking);
+    if seeking {
+        step(main_thread, element, MediaStep::FinishPlayedRange);
+    } else if core.has(MEDIA_HAS_STARTED_PLAYBACK) {
+        step(main_thread, element, MediaStep::BeginPlayedRange);
+    }
     invalidate_style(
         main_thread,
         element,
@@ -637,6 +643,7 @@ fn notify_about_playing(main_thread: &mut MainThread<'_>, element: NodeRef) {
     queue_task(main_thread, element, MediaTask::NotifyAboutPlaying);
 
     if let Some(playback_manager) = playback_manager(main_thread, element) {
+        step(main_thread, element, MediaStep::BeginPlayedRange);
         playback_manager.play();
     }
 
@@ -1362,7 +1369,8 @@ fn load_element(main_thread: &mut MainThread<'_>, element: NodeRef) -> MediaExce
     // https://w3c.github.io/media-playback-quality/#concepts
     // NB: The total and dropped video frame counts are "reset to 0 when the media element load algorithm is invoked".
 
-    // FIXME: 1. Set this element's is currently stalled to false.
+    // 1. Set this element's is currently stalled to false.
+    // NB: The stall timer and flag live with the active remote fetch, which this algorithm cancels below.
 
     // 2. Abort any already-running instance of the resource selection algorithm for this element.
     //    NOTE: All deferred subroutines of the resource selection algorithm will be queued under the media element

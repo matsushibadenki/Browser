@@ -104,6 +104,7 @@ pub enum ImageSource {
     HeldVideoFrame {
         sink_handle: VideoSinkHandle,
         generation: u64,
+        ignore_color_profile: bool,
     },
     /// A surface that holds the frame of another context.
     Surface(*mut c_void),

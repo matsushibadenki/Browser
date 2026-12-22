@@ -1842,6 +1842,7 @@ pub struct Canvas2DDrawVideoFrame {
     pub dst_rect: FloatRect,
     pub src_rect: FloatRect,
     pub scaling_mode: ScalingMode,
+    pub ignore_color_profile: bool,
     pub compositing: Canvas2DCompositing,
 }
 display_list_record_fields!(Canvas2DDrawVideoFrame {
@@ -1850,6 +1851,7 @@ display_list_record_fields!(Canvas2DDrawVideoFrame {
     dst_rect,
     src_rect,
     scaling_mode,
+    ignore_color_profile,
     compositing
 });
 display_list_command_drawing_no_known_rect!(Canvas2DDrawVideoFrame);

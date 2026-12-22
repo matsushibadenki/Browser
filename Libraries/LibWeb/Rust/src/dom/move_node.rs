@@ -274,6 +274,7 @@ pub(crate) fn move_node(
     // NB: The callback does what the move does for the styles it changed, and for an <html> or media element parent,
     //     see hooks::end_move().
     hooks::end_move(main_thread, scope, node, old_parent, new_parent, old_previous_sibling);
+    crate::html::source::notify_old_picture(main_thread, node, old_parent, old_next_sibling);
 
     bump_dom_tree_version(main_thread, old_parent);
     bump_dom_tree_version(main_thread, new_parent);

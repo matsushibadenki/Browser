@@ -178,7 +178,6 @@ pub(crate) fn em_square_ascent_and_descent(font: &FontHandle) -> (f32, f32) {
 /// first font of the cascade, https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-textbaseline
 pub(crate) fn baseline_offset(text_baseline: CanvasTextBaseline, first_font: &FontHandle) -> f32 {
     let ascent = first_font.facts().ascent;
-    let descent = first_font.facts().descent;
     let (em_ascent, em_descent) = em_square_ascent_and_descent(first_font);
     match text_baseline {
         // "The top of the em square"
@@ -187,7 +186,7 @@ pub(crate) fn baseline_offset(text_baseline: CanvasTextBaseline, first_font: &Fo
         // "The middle of the em square"
         CanvasTextBaseline::Middle => (em_ascent - em_descent) / 2.0,
         CanvasTextBaseline::Alphabetic => 0.0,
-        CanvasTextBaseline::Ideographic => -descent,
+        CanvasTextBaseline::Ideographic => first_font.ideographic_under_baseline(),
         // "The bottom of the em square"
         CanvasTextBaseline::Bottom => -em_descent,
     }

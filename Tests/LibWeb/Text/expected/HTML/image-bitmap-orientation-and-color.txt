@@ -1,0 +1,9 @@
+Harness status: OK
+
+Found 4 tests
+
+4 Pass
+Pass	HTMLImageElement applies EXIF by default and flips the cropped encoded image with flipY
+Pass	HTMLImageElement preserves unconverted samples through resizing with colorSpaceConversion none
+Pass	Blob applies EXIF by default and flips the cropped encoded image with flipY
+Pass	Blob preserves unconverted samples through resizing with colorSpaceConversion none

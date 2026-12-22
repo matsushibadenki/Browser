@@ -264,6 +264,7 @@ fn facts(kind: DecodedImageKind, natural_size: (i32, i32), content: *const c_voi
         kind,
         is_cors_cross_origin: Cell::new(false),
         has_clients: Cell::new(false),
+        applied_orientation: Cell::new(1),
         natural_width: natural_size.0,
         natural_height: natural_size.1,
         content,
@@ -803,6 +804,15 @@ pub extern "C" fn web_rust_decoded_image_data_set_is_cors_cross_origin(
 ) {
     let (_, data) = lent(cell);
     data.facts.is_cors_cross_origin.set(value);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn web_rust_decoded_image_data_set_applied_orientation(
+    cell: &EmbedderCell<DecodedImageData>,
+    orientation: u8,
+) {
+    let (_, data) = lent(cell);
+    data.facts.applied_orientation.set(orientation);
 }
 
 /// Registers the element `client` as a client of `image_data` where there is image data, and remembers in `registered`,

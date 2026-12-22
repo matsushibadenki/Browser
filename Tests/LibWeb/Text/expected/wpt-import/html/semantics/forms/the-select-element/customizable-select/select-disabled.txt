@@ -1,0 +1,7 @@
+Harness status: OK
+
+Found 2 tests
+
+2 Pass
+Pass	defaultbutton: <select disabled> should prevent focus and activation with appearance:base-select.
+Pass	custombutton: <select disabled> should prevent focus and activation with appearance:base-select.

@@ -361,6 +361,8 @@ void SkiaPainter::with_image(RustFFI::FfiImageSource const& source, ImageUse ima
         break;
     case RustFFI::ImageSourceKind::HeldVideoFrame:
         image = m_resources.image_of_held_video_frame(source.video_sink_handle, source.generation, found_image.visible_size_of_video);
+        if (image && source.ignore_color_profile)
+            image = image->reinterpretColorSpace(SkColorSpace::MakeSRGB());
         break;
     case RustFFI::ImageSourceKind::Surface:
         image = static_cast<Gfx::PaintingSurface*>(source.surface)->sk_image_snapshot<sk_sp<SkImage>>();

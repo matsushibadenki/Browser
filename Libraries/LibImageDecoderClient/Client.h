@@ -36,6 +36,7 @@ struct DecodedImage {
     // The size of the image, which its frames have unless it can be decoded at reduced sizes.
     Gfx::IntSize natural_size;
     bool can_decode_at_reduced_sizes { false };
+    u8 applied_orientation { 1 };
 };
 
 struct DecodedFirstFrame {
@@ -70,7 +71,7 @@ private:
     void verify_event_loop() const;
     virtual void die() override;
 
-    virtual void did_decode_image(i64 request_id, bool is_animated, u32 loop_count, Gfx::BitmapSequence bitmap_sequence, Vector<u32> durations, Gfx::FloatPoint scale, Gfx::ColorSpace color_space, i64 session_id, Optional<Gfx::GainMap> gain_map, Gfx::IntSize natural_size, bool can_decode_at_reduced_sizes) override;
+    virtual void did_decode_image(i64 request_id, bool is_animated, u32 loop_count, Gfx::BitmapSequence bitmap_sequence, Vector<u32> durations, Gfx::FloatPoint scale, Gfx::ColorSpace color_space, i64 session_id, Optional<Gfx::GainMap> gain_map, Gfx::IntSize natural_size, bool can_decode_at_reduced_sizes, u8 applied_orientation) override;
     virtual void did_fail_to_decode_image(i64 request_id, String error_message) override;
 
     virtual void did_decode_animation_frames(i64 session_id, Gfx::BitmapSequence bitmaps) override;

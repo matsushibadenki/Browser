@@ -44,18 +44,29 @@ fn is_picture(node: NodeRef) -> bool {
     node.class_id().is_a(NodeClassId::HTMLPictureElement)
 }
 
-/// For each child of `picture`, where it is a picture element: if child is an img element, then counts this as a
-/// relevant mutation for child.
-fn count_relevant_mutation_for_images_of(main_thread: &mut MainThread<'_>, picture: Option<NodeRef>, source: NodeRef) {
-    let Some(picture) = picture.filter(|node| is_picture(*node)) else {
-        return;
-    };
-    let mut child = picture.first_child();
-    while let Some(node) = child {
+/// Only the img siblings after a source can select an image from it.
+fn count_relevant_mutation_for_following_images(
+    main_thread: &mut MainThread<'_>,
+    source: NodeRef,
+    mut sibling: Option<NodeRef>,
+) {
+    while let Some(node) = sibling {
         if node.class_id().is_a(NodeClassId::HTMLImageElement) {
             hooks::source_step(main_thread, node, SourceStep::CountRelevantMutationForImage, source);
         }
-        child = node.next_sibling();
+        sibling = node.next_sibling();
+    }
+}
+
+/// Invalidate selection in the old picture after a direct child is removed or moved.
+pub(crate) fn notify_old_picture(
+    main_thread: &mut MainThread<'_>,
+    node: NodeRef,
+    old_parent: NodeRef,
+    old_next_sibling: Option<NodeRef>,
+) {
+    if is_picture(old_parent) && node.class_id() == NodeClassId::HTMLSourceElement {
+        count_relevant_mutation_for_following_images(main_thread, node, old_next_sibling);
     }
 }
 
@@ -78,10 +89,9 @@ pub(crate) fn insertion_steps(main_thread: &mut MainThread<'_>, inserted_node: N
 
     // 3. If parent is a picture element, then for each child of parent's children, if child is an img element, then
     //    count this as a relevant mutation for child.
-    // AD-HOC: The spec counts this however the source joins its parent, even when it's its picture or an ancestor that
-    //         is inserted. Only count it for a source inserted into its picture, which relevant-mutations.html expects.
+    // INTEROP: Only count a source inserted into its picture, and only for images that follow it.
     if parent.is_some_and(is_picture) && !inserted_node.replace_is_source_in_picture(true) {
-        count_relevant_mutation_for_images_of(main_thread, parent, inserted_node);
+        count_relevant_mutation_for_following_images(main_thread, inserted_node, inserted_node.next_sibling());
     }
 }
 
@@ -91,39 +101,35 @@ pub(crate) fn moving_steps(
     main_thread: &mut MainThread<'_>,
     moved_node: NodeRef,
     is_subtree_root: IsSubtreeRoot,
-    old_ancestor: NodeRef,
+    _old_ancestor: NodeRef,
 ) {
     // 1. If movedNode's parent is a media element that has no src attribute and whose networkState has the value
     //    NETWORK_EMPTY, then invoke that media element's resource selection algorithm.
     invoke_resource_selection_of_parent(main_thread, moved_node.parent());
 
-    // 2. If isSubtreeRoot is true and oldAncestor is a picture element, then for each child of oldAncestor's
-    //    children: if child is an img element, then count this as a relevant mutation for child.
+    // NB: The move algorithm calls notify_old_picture() with the old sibling position.
     if is_subtree_root == IsSubtreeRoot::No {
         return;
     }
-    moved_node.replace_is_source_in_picture(moved_node.parent().is_some_and(is_picture));
-    count_relevant_mutation_for_images_of(main_thread, Some(old_ancestor), moved_node);
-
-    // NB: The img element may also have moved into a (new) picture parent; the "picture's children changed" mutation
-    //     covers that for the new ancestor too.
-    count_relevant_mutation_for_images_of(main_thread, moved_node.parent(), moved_node);
+    let is_in_picture = moved_node.parent().is_some_and(is_picture);
+    moved_node.replace_is_source_in_picture(is_in_picture);
+    if is_in_picture {
+        count_relevant_mutation_for_following_images(main_thread, moved_node, moved_node.next_sibling());
+    }
 }
 
 /// The source HTML element removing steps, given removedNode, isSubtreeRoot, and oldAncestor.
 /// https://html.spec.whatwg.org/multipage/embedded-content.html#the-source-element:the-source-element-18
 pub(crate) fn removing_steps(
-    main_thread: &mut MainThread<'_>,
+    _main_thread: &mut MainThread<'_>,
     removed_node: NodeRef,
     is_subtree_root: IsSubtreeRoot,
-    old_ancestor: NodeRef,
+    _old_ancestor: NodeRef,
     _old_root: NodeRef,
 ) {
-    // 1. If isSubtreeRoot is true and oldAncestor is a picture element, then for each child of oldAncestor's
-    //    children: if child is an img element, then count this as a relevant mutation for child.
+    // NB: The remove algorithm calls notify_old_picture() with the old sibling position.
     if is_subtree_root == IsSubtreeRoot::Yes {
         removed_node.replace_is_source_in_picture(false);
-        count_relevant_mutation_for_images_of(main_thread, Some(old_ancestor), removed_node);
     }
 }
 

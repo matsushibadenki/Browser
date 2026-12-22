@@ -39,7 +39,18 @@ Media::ColorMetadata color_metadata_of(VideoFrameView const& frame)
 
 Media::CodingIndependentCodePoints cicp_of(VideoFrameView const& frame)
 {
-    return color_metadata_of(frame).cicp;
+    auto cicp = color_metadata_of(frame).cicp;
+    // Use Rec. 601 for untagged SD video. Tagged video retains its matrix and primaries.
+    if (frame.width <= 720 && frame.height <= 576
+        && cicp.matrix_coefficients() == Media::MatrixCoefficients::Unspecified
+        && cicp.color_primaries() == Media::ColorPrimaries::Unspecified) {
+        cicp.set_matrix_coefficients(Media::MatrixCoefficients::BT601);
+        cicp.set_color_primaries(Media::ColorPrimaries::BT601);
+        // Use the legacy SD reference display's 2.2 gamma when the transfer is unspecified.
+        if (cicp.transfer_characteristics() == Media::TransferCharacteristics::Unspecified)
+            cicp.set_transfer_characteristics(Media::TransferCharacteristics::BT470M);
+    }
+    return cicp;
 }
 
 Optional<Gfx::AlphaType> alpha_type_of(VideoFrameView const& frame)

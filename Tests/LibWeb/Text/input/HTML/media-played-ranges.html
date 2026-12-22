@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.preload = "auto";
+        document.body.append(video);
+        const event = name => new Promise(resolve => video.addEventListener(name, resolve, { once: true }));
+        const source = "../wpt-import/media/movie_5.webm";
+        const loaded = event("canplay");
+        video.src = source;
+        await loaded;
+
+        async function seek(time) {
+            const seeked = event("seeked");
+            video.currentTime = time;
+            await seeked;
+        }
+
+        async function playUntil(time) {
+            await video.play();
+            if (!await waitForCondition(() => video.currentTime >= time))
+                throw new Error("Playback did not reach " + time);
+        }
+
+        await seek(0.5);
+        println("Seeking while paused adds no range: " + (video.played.length === 0));
+
+        await playUntil(0.8);
+        const snapshot = video.played;
+        const snapshotEnd = snapshot.end(0);
+        println("Active playback is included: " + (snapshot.length === 1 && Math.abs(snapshot.start(0) - 0.5) < 0.05 && snapshotEnd >= 0.75));
+        video.pause();
+
+        await seek(2);
+        const afterSeek = video.played;
+        println("The seek gap stays unplayed: " + (afterSeek.length === 1 && afterSeek.end(0) < 2));
+
+        await playUntil(2.25);
+        video.pause();
+        const twoRanges = video.played;
+        println("Disjoint playback adds a second range: " + (twoRanges.length === 2 && Math.abs(twoRanges.start(1) - 2) < 0.05));
+        println("The previous snapshot stays fixed: " + (snapshot.length === 1 && snapshot.end(0) === snapshotEnd));
+
+        await seek(0.5);
+        await playUntil(2.25);
+        video.pause();
+        const merged = video.played;
+        println("Overlapping playback merges the ranges: " + (merged.length === 1 && merged.end(0) >= 2.2));
+
+        const failed = event("error");
+        video.src = "";
+        await failed;
+        println("A replacement load clears the history: " + (video.played.length === 0));
+        println("The failed load reports an error: " + (video.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED));
+
+        const reloaded = event("loadeddata");
+        video.src = source;
+        await reloaded;
+        println("A successful reload clears the error: " + (video.error === null));
+
+        video.srcObject = new MediaStream();
+        const streamRange = video.played;
+        println("A MediaStream has one range from zero to currentTime: " + (streamRange.length === 1 && streamRange.start(0) === 0 && streamRange.end(0) === video.currentTime));
+    });
+</script>

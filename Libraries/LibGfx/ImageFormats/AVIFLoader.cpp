@@ -180,6 +180,11 @@ IntSize AVIFImageDecoderPlugin::size()
     return m_context->size.value();
 }
 
+u8 AVIFImageDecoderPlugin::applied_orientation()
+{
+    return to_underlying(m_context->orientation);
+}
+
 bool AVIFImageDecoderPlugin::sniff(ReadonlyBytes data)
 {
     AVIFLoadingContext context;

@@ -1317,7 +1317,12 @@ fn nearest_inclusive_target_popover(main_thread: &MainThread<'_>, node: NodeRef)
     // 2. While currentNode is not null:
     loop {
         // 1. Let targetPopover be currentNode's popover target element.
-        let target_popover = popover_target_element(main_thread, current_node);
+        let target_popover = if current_node.class_id() == NodeClassId::HTMLSelectElement {
+            // A press can open the select's picker before its pointerup reaches the invoker.
+            crate::html::select_rendering::base_picker(current_node)
+        } else {
+            popover_target_element(main_thread, current_node)
+        };
 
         // 2. If targetPopover is not null and targetPopover's popover attribute is in the Auto state or the Hint state,
         //    and targetPopover's popover visibility state is showing, then return targetPopover.

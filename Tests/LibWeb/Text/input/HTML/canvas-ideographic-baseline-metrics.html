@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<title>Canvas measureText uses the font's ideographic baseline</title>
+<script src="../wpt-import/resources/testharness.js"></script>
+<script src="../wpt-import/resources/testharnessreport.js"></script>
+<style>
+    @font-face {
+        font-family: CanvasTest;
+        src: url("../wpt-import/fonts/CanvasTest.ttf");
+    }
+</style>
+<script>
+    promise_test(async () => {
+        await document.fonts.load("50px CanvasTest");
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = "50px CanvasTest";
+        assert_equals(context.measureText("C").ideographicBaseline, 6.25);
+
+        context.textBaseline = "ideographic";
+        const metrics = context.measureText("C");
+        assert_equals(metrics.ideographicBaseline, 0);
+        assert_equals(metrics.alphabeticBaseline, -6.25);
+    }, "TextMetrics reports distances to the ideographic baseline in the font's BASE table");
+</script>

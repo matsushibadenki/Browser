@@ -250,6 +250,7 @@ impl<T: Transport> Recorder<T> {
         dst_rect: FloatRect,
         src_rect: FloatRect,
         scaling_mode: ScalingMode,
+        ignore_color_profile: bool,
         compositing: &Compositing,
     ) {
         self.record(|tape| {
@@ -259,6 +260,7 @@ impl<T: Transport> Recorder<T> {
                 dst_rect,
                 src_rect,
                 scaling_mode,
+                ignore_color_profile,
                 compositing,
             );
         });
@@ -435,6 +437,7 @@ mod tests {
             dst_rect,
             src_rect,
             ScalingMode::NearestNeighbor,
+            true,
             &Compositing::default(),
         );
         assert_eq!(
@@ -451,6 +454,7 @@ mod tests {
         assert_eq!(image.frame_id, ImageFrameResourceId(9));
         assert_eq!(image.scaling_mode, ScalingMode::BilinearMipmap);
         let video = read_command::<Canvas2DDrawVideoFrame>(&payload_of(&records[1]));
+        assert!(video.ignore_color_profile);
         assert_eq!((video.video_sink_handle, video.generation), (11, 12));
     }
 

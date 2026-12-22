@@ -101,12 +101,12 @@ static Compositor::CompositorHost* compositor_host_for(EnvironmentSettingsObject
 struct DecodedFrameSlot {
     Gfx::DecodedImageFrame* frame { nullptr };
     bool decoded { false };
+    u8 applied_orientation { 1 };
 };
 
 // What Bindings/Rust/src/html/create_image_bitmap.rs asks of LibWeb.
 extern "C" {
 Gfx::DecodedImageFrame* web_html_scale_image_frame(EnvironmentSettingsObject&, Gfx::DecodedImageFrame const&, i32 width, i32 height, u8 scaling_mode, bool flip);
-Gfx::DecodedImageFrame* web_html_image_frame_reinterpreted_in_srgb(Gfx::DecodedImageFrame const&);
 void web_html_begin_image_decode_for_image_bitmap(EnvironmentSettingsObject&, GC::Cell* token);
 void web_html_decode_image_for_image_bitmap(u8 const* data, size_t size, GC::Cell* token, DecodedFrameSlot* slot, GC::Cell* cell, void (*steps)(void*));
 }
@@ -141,11 +141,6 @@ Gfx::DecodedImageFrame* web_html_scale_image_frame(EnvironmentSettingsObject& se
     return new Gfx::DecodedImageFrame { scaled.release_value() };
 }
 
-Gfx::DecodedImageFrame* web_html_image_frame_reinterpreted_in_srgb(Gfx::DecodedImageFrame const& frame)
-{
-    return new Gfx::DecodedImageFrame { frame.with_pixels_reinterpreted_in({}) };
-}
-
 void web_html_begin_image_decode_for_image_bitmap(EnvironmentSettingsObject& settings_object, GC::Cell* token)
 {
     if (!Core::StatsLog::the())
@@ -168,6 +163,7 @@ void web_html_decode_image_for_image_bitmap(u8 const* data, size_t size, GC::Cel
         if (Core::StatsLog::the())
             end_rendering_pending_operation(token);
         slot->decoded = true;
+        slot->applied_orientation = result.applied_orientation;
         if (auto frame = Gfx::DecodedImageFrame::create(*result.frames.take_first().bitmap, result.color_space); !frame.is_error())
             slot->frame = new Gfx::DecodedImageFrame { frame.release_value() };
         steps(cell.ptr());

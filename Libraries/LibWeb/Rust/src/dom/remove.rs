@@ -34,6 +34,7 @@ use super::tree_version::dom_tree_version;
 use crate::html::custom_element_reactions::enqueue_a_custom_element_callback_reaction;
 use crate::html::custom_element_registry::LifecycleCallback;
 use crate::html::named_properties;
+use crate::html::source;
 use crate::stage::MainThread;
 
 crate::stage::main_thread_ffi_entries!(without_host);
@@ -77,6 +78,7 @@ pub(crate) fn remove(main_thread: &mut MainThread<'_>, node: NodeRef, suppress_o
         facts.was_tracked_by_style_engine,
         DescendantRemoval::RunSteps,
     );
+    source::notify_old_picture(main_thread, node, parent, old_next_sibling);
 
     // 15. Add transient registered observers given node and parent.
     add_transient_registered_observers(main_thread, node, parent);

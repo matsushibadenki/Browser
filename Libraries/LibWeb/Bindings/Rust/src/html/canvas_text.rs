@@ -306,7 +306,7 @@ impl<K: CanvasKind> RenderingContext2D<K> {
             // attribute to the ideographic-under baseline of the inline box, in CSS pixels; positive numbers
             // indicating that the given baseline is below the ideographic-under baseline. (Zero if the given baseline
             // is the ideographic-under baseline.)
-            ideographic_baseline: f64::from(-descent - baseline_offset),
+            ideographic_baseline: f64::from(first_font.ideographic_under_baseline() - baseline_offset),
         };
 
         Ok(TextMetrics::create(

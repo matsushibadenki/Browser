@@ -58,9 +58,8 @@ unsafe extern "C" {
         flip: bool,
     ) -> *mut c_void;
 
-    /// A frame that shares the pixels of the frame, reinterpreted in sRGB, or null if there is no memory for it. The
-    /// frame is a Gfx::DecodedImageFrame allocated with new.
-    fn web_html_image_frame_reinterpreted_in_srgb(frame: *const c_void) -> *mut c_void;
+    /// The TIFF orientation already applied to the image element's decoded pixels.
+    fn web_canvas_2d_image_source_applied_orientation(source: *mut c_void, kind: CanvasImageSourceKind) -> u8;
 
     /// Begins the pending image decode of the rendering stats of the window of the settings object, if it is one,
     /// which the decode that web_html_decode_image_for_image_bitmap() runs with the token ends.
@@ -85,6 +84,7 @@ unsafe extern "C" {
 struct DecodedFrameSlot {
     frame: Cell<*mut c_void>,
     decoded: Cell<bool>,
+    applied_orientation: Cell<u8>,
 }
 
 impl DecodedFrameSlot {
@@ -249,9 +249,15 @@ fn create_image_bitmap_steps(
             //    resource's natural width and natural height (i.e., after any aspect-ratio correction has been
             //    applied), cropped to the source rectangle with formatting.
             // AD-HOC: Reject promise with an "InvalidStateError" DOMException if the video has no frame to copy.
-            // NB: The colors of a video can be outside the gamut of sRGB, so the frame is read back in the widest color
-            //     space of a canvas.
-            let Some(frame) = read_back_current_video_frame(video, ColorSpace::DisplayP3) else {
+            // NB: Keep wide-gamut colors by default. With "none", interpret the decoded RGB samples as sRGB
+            //     without first converting from the video's color space.
+            let ignore_color_profile = options.color_space_conversion == ColorSpaceConversion::None;
+            let color_space = if ignore_color_profile {
+                ColorSpace::Srgb
+            } else {
+                ColorSpace::DisplayP3
+            };
+            let Some(frame) = read_back_current_video_frame(video, color_space, ignore_color_profile) else {
                 reject(invalid_state_error("Video has no frame"));
                 return;
             };
@@ -317,6 +323,7 @@ fn create_image_bitmap_steps(
                 slot: Rc::new(DecodedFrameSlot {
                     frame: Cell::new(core::ptr::null_mut()),
                     decoded: Cell::new(false),
+                    applied_orientation: Cell::new(1),
                 }),
             };
             // NB: The pending image decode of the rendering stats begins before the decode is deferred, so that the
@@ -427,14 +434,16 @@ fn image_element_bitmap(
         p.reject_with_exception(vm, invalid_state_error("Image could not be rendered"));
         return;
     };
-    let bitmap_data = crop_to_the_source_rectangle_with_formatting(
-        vm,
-        p,
-        &PixelView::of_frame(&frame),
-        source_rectangle,
-        &options,
-        true,
-    );
+    let input = PixelView::of_frame(&frame);
+    let input = if options.image_orientation == ImageOrientation::FromImage {
+        input
+    } else {
+        // SAFETY: The element is live and is an img or an SVG image element, as its kind says.
+        let applied_orientation =
+            unsafe { web_canvas_2d_image_source_applied_orientation(element.cell_ptr().as_ptr(), kind) };
+        input.without_orientation(applied_orientation)
+    };
+    let bitmap_data = crop_to_the_source_rectangle_with_formatting(vm, p, &input, source_rectangle, &options, true);
 
     // 4. If image is not origin-clean, then set the origin-clean flag of imageBitmap's bitmap to false.
     let origin_clean = !kind.is_not_origin_clean(element);
@@ -527,10 +536,16 @@ fn decoded_blob(vm: &Vm, decode: BlobDecode) {
     //    animated image, imageBitmap's bitmap data must only be taken from the default image of the animation (the one
     //    that the format defines is to be used when animation is not supported or is disabled), or, if there is no
     //    such image, the first frame of the animation.
+    let input = PixelView::of_frame(&frame);
+    let input = if decode.options.image_orientation == ImageOrientation::FromImage {
+        input
+    } else {
+        input.without_orientation(decode.slot.applied_orientation.get())
+    };
     let bitmap_data = crop_to_the_source_rectangle_with_formatting(
         vm,
         decode.p,
-        &PixelView::of_frame(&frame),
+        &input,
         decode.source_rectangle,
         &decode.options,
         true,
@@ -738,13 +753,10 @@ fn crop_to_the_source_rectangle_with_formatting(
     //       display device color profile.
     let in_srgb = image_is_image_element_or_blob && options.color_space_conversion == ColorSpaceConversion::None;
 
-    // OPTIMIZATION: Output is flipped and put in sRGB as it is copied, unless step 7 scales it.
+    // Strip profile metadata from unconverted pixels when copying them, so any later resizing uses the same
+    // interpretation. The flip can also happen during the copy unless step 7 scales the output.
     let is_scaled = (output_width, output_height) != (source_rectangle.2, source_rectangle.3);
-    let mut output = if is_scaled {
-        copy_of_pixels(realm, input, source_rectangle, false, false)?
-    } else {
-        copy_of_pixels(realm, input, source_rectangle, flip, in_srgb)?
-    };
+    let mut output = copy_of_pixels(realm, input, source_rectangle, flip && !is_scaled, in_srgb)?;
 
     // 7. Scale output to the size specified by outputWidth and outputHeight. The user agent should use the value of the
     //    resizeQuality option to guide the choice of scaling algorithm.
@@ -810,14 +822,6 @@ fn crop_to_the_source_rectangle_with_formatting(
             )
         };
         output = (!scaled.is_null()).then(|| unsafe { ImageFrameHandle::adopt(scaled) })?;
-    }
-
-    // NB: Steps 8 and 9 are above. Output is scaled if and only if a pass ran, which flipped it.
-    if is_scaled && in_srgb {
-        // OPTIMIZATION: The scaled pixels are only relabeled as sRGB, not copied.
-        // SAFETY: The handle keeps the frame live, and LibWeb hands over a frame it allocated with new, or null.
-        let relabeled = unsafe { web_html_image_frame_reinterpreted_in_srgb(output.as_raw()) };
-        output = (!relabeled.is_null()).then(|| unsafe { ImageFrameHandle::adopt(relabeled) })?;
     }
 
     // FIXME: 10. Let val be the value of premultiplyAlpha member of options, and then run these substeps:

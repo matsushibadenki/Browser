@@ -51,6 +51,7 @@ public:
         // The size of the image, which its frames have unless it can be decoded at reduced sizes.
         Gfx::IntSize natural_size;
         bool can_decode_at_reduced_sizes = false;
+        u8 applied_orientation { 1 };
 
         // Non-null for streaming animated sessions:
         RefPtr<Gfx::ImageDecoder> decoder;

@@ -571,6 +571,7 @@ fn validate_command_fields(
         }
         T::Canvas2DDrawVideoFrame => {
             p.enum_at::<ScalingMode>(offset_of!(Canvas2DDrawVideoFrame, scaling_mode))?;
+            p.bool_at(offset_of!(Canvas2DDrawVideoFrame, ignore_color_profile))?;
             validate_canvas_2d_compositing(p, offset_of!(Canvas2DDrawVideoFrame, compositing))?;
         }
         T::Canvas2DClipPath => {

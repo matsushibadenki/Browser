@@ -94,6 +94,7 @@ struct Callbacks {
     on_finish: Option<FetchSteps>,
     on_fail: Option<FetchSteps>,
     on_stop: Option<FetchSteps>,
+    on_dimensions_available: Option<OnceSteps>,
 }
 
 #[repr(C)]
@@ -102,6 +103,7 @@ pub(crate) struct SharedResourceRequest {
     facts: SharedResourceRequestFacts,
     fetch_controller: GcRefCell<Option<CppCell>>,
     callbacks: GcRefCell<Vec<Callbacks>>,
+    dimensions: Cell<Option<(u32, u32)>>,
     next_callbacks_id: Cell<u64>,
     /// Set once a user waits for the fetch without callbacks.
     fetch_has_user_without_callbacks: Cell<bool>,
@@ -190,6 +192,7 @@ impl SharedResourceRequest {
         on_finish: Option<FetchSteps>,
         on_fail: Option<FetchSteps>,
         on_stop: Option<FetchSteps>,
+        on_dimensions_available: Option<OnceSteps>,
         delays_load_event: bool,
     ) -> u64 {
         let steps = match self.state() {
@@ -197,6 +200,7 @@ impl SharedResourceRequest {
             State::Failed => on_fail,
             State::Stopped => on_stop,
             State::New | State::Fetching => {
+                let dimensions_already_available = self.dimensions.get().is_some();
                 let id = self.next_callbacks_id.get();
                 self.next_callbacks_id.set(id + 1);
                 self.callbacks.borrow_mut(vm).push(Callbacks {
@@ -205,12 +209,20 @@ impl SharedResourceRequest {
                     on_finish,
                     on_fail,
                     on_stop,
+                    on_dimensions_available: if dimensions_already_available {
+                        None
+                    } else {
+                        on_dimensions_available.clone()
+                    },
                 });
 
                 // NB: The fetch may have stopped delaying the load event because nothing waited for it, but now
                 //     something does.
                 if self.state() == State::Fetching && delays_load_event {
                     self.delay_load_event();
+                }
+                if dimensions_already_available && let Some(steps) = on_dimensions_available {
+                    steps.run(vm);
                 }
                 return id;
             }
@@ -221,8 +233,12 @@ impl SharedResourceRequest {
         0
     }
 
+    pub(crate) fn dimensions(&self) -> Option<(u32, u32)> {
+        self.dimensions.get()
+    }
+
     fn remove_callbacks(&self, vm: &Vm, id: u64) {
-        // NB: The callbacks are only invoked once the request is no longer new or fetching. A callback that is being
+        // NB: The completion callbacks run once the request is no longer new or fetching. A callback that is being
         //     invoked can get here, and the invocation goes on over the callbacks, so then only mark the entry as no
         //     longer waiting, and skip it when invoking the callbacks.
         {
@@ -328,6 +344,7 @@ pub(crate) fn add_callbacks(
     on_finish: Option<OnceSteps>,
     on_fail: Option<OnceSteps>,
     on_stop: Option<OnceSteps>,
+    on_dimensions_available: Option<OnceSteps>,
     delays_load_event: bool,
 ) -> u64 {
     request.add_callbacks(
@@ -335,6 +352,7 @@ pub(crate) fn add_callbacks(
         on_finish.map(FetchSteps::Rust),
         on_fail.map(FetchSteps::Rust),
         on_stop.map(FetchSteps::Rust),
+        on_dimensions_available,
         delays_load_event,
     )
 }
@@ -363,6 +381,7 @@ pub unsafe extern "C" fn web_rust_shared_resource_request_create(
         },
         fetch_controller: GcRefCell::new(None),
         callbacks: GcRefCell::new(Vec::new()),
+        dimensions: Cell::new(None),
         next_callbacks_id: Cell::new(1),
         fetch_has_user_without_callbacks: Cell::new(false),
         load_event_delayer: core::cell::RefCell::new(None),
@@ -396,7 +415,30 @@ pub extern "C" fn web_rust_shared_resource_request_add_callbacks(
 ) -> u64 {
     let (vm, request) = lent(request);
     let (on_finish, on_fail, on_stop) = (steps(on_finish), steps(on_fail), steps(on_stop));
-    request.add_callbacks(vm, on_finish, on_fail, on_stop, delays_load_event)
+    request.add_callbacks(vm, on_finish, on_fail, on_stop, None, delays_load_event)
+}
+
+/// Publishes the first known dimensions to the users still waiting for the resource.
+#[unsafe(no_mangle)]
+pub extern "C" fn web_rust_shared_resource_request_did_read_dimensions(
+    request: &EmbedderCell<SharedResourceRequest>,
+    width: u32,
+    height: u32,
+) {
+    let (vm, request) = lent(request);
+    if request.state() != State::Fetching || request.dimensions.get().is_some() {
+        return;
+    }
+    request.dimensions.set(Some((width, height)));
+
+    // These callbacks update intrinsic dimensions without running script.
+    let count = request.callbacks.borrow().len();
+    for index in 0..count {
+        let steps = request.callbacks.borrow_mut(vm)[index].on_dimensions_available.take();
+        if let Some(steps) = steps {
+            steps.run(vm);
+        }
+    }
 }
 
 /// Removes the callbacks with the id, after which the fetch no longer delays the load event for them.

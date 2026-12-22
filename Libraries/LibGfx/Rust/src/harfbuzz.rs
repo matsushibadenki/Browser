@@ -321,6 +321,14 @@ mod ffi {
             italics_correction: *mut i32,
         ) -> c_uint;
         pub fn hb_ot_metrics_get_position(font: *mut HbFont, metrics_tag: u32, position: *mut i32) -> c_int;
+        pub fn hb_ot_layout_get_baseline(
+            font: *mut HbFont,
+            baseline_tag: u32,
+            direction: u32,
+            script_tag: u32,
+            language_tag: u32,
+            position: *mut i32,
+        ) -> c_int;
 
         pub fn hb_unicode_funcs_get_default() -> *mut HbUnicodeFuncs;
         pub fn hb_unicode_script(unicode_funcs: *mut HbUnicodeFuncs, code_point: u32) -> u32;

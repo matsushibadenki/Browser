@@ -464,6 +464,7 @@ pub(crate) struct PixelView<'a> {
     format: i32,
     alpha_type: i32,
     color_space: FrameColorSpace,
+    applied_orientation: u8,
 }
 
 impl<'a> PixelView<'a> {
@@ -478,6 +479,7 @@ impl<'a> PixelView<'a> {
             format: frame.bitmap_format_value(),
             alpha_type: frame.alpha_type_value(),
             color_space: frame_color_space(frame),
+            applied_orientation: 1,
         }
     }
 
@@ -512,6 +514,7 @@ impl<'a> PixelView<'a> {
             format: BITMAP_FORMAT_RGBA8888,
             alpha_type: ALPHA_TYPE_UNPREMULTIPLIED,
             color_space,
+            applied_orientation: 1,
         }
     }
 
@@ -521,6 +524,32 @@ impl<'a> PixelView<'a> {
 
     pub(crate) fn height(&self) -> i32 {
         self.height
+    }
+
+    /// Views the pixels in encoded order before the decoder's TIFF orientation transform.
+    pub(crate) fn without_orientation(mut self, applied_orientation: u8) -> Self {
+        self.applied_orientation = applied_orientation;
+        if (5..=8).contains(&applied_orientation) {
+            core::mem::swap(&mut self.width, &mut self.height);
+        }
+        self
+    }
+
+    /// Maps coordinates in encoded order into the decoded frame.
+    fn decoded_pixel_offset(&self, x: i64, y: i64) -> usize {
+        let right = i64::from(self.width) - 1 - x;
+        let bottom = i64::from(self.height) - 1 - y;
+        let (column, row) = match self.applied_orientation {
+            2 => (right, y),
+            3 => (right, bottom),
+            4 => (x, bottom),
+            5 => (y, x),
+            6 => (bottom, x),
+            7 => (bottom, right),
+            8 => (y, right),
+            _ => (x, y),
+        };
+        row as usize * self.pitch + column as usize * BYTES_PER_PIXEL
     }
 }
 
@@ -554,11 +583,20 @@ pub(crate) fn copy_of_pixels(
             continue;
         }
         let destination_row = if flip { i64::from(height) - 1 - row } else { row };
-        let source_start = source_row as usize * source.pitch + left as usize * BYTES_PER_PIXEL;
-        let length = (right - left) as usize * BYTES_PER_PIXEL;
         let destination_start = destination_row as usize * row_size + (left - i64::from(x)) as usize * BYTES_PER_PIXEL;
-        bytes[destination_start..destination_start + length]
-            .copy_from_slice(&source.bytes[source_start..source_start + length]);
+        if source.applied_orientation == 1 {
+            let source_start = source.decoded_pixel_offset(left, source_row);
+            let length = (right - left) as usize * BYTES_PER_PIXEL;
+            bytes[destination_start..destination_start + length]
+                .copy_from_slice(&source.bytes[source_start..source_start + length]);
+        } else {
+            for column in left..right {
+                let source_start = source.decoded_pixel_offset(column, source_row);
+                let destination = destination_start + (column - left) as usize * BYTES_PER_PIXEL;
+                bytes[destination..destination + BYTES_PER_PIXEL]
+                    .copy_from_slice(&source.bytes[source_start..source_start + BYTES_PER_PIXEL]);
+            }
+        }
     }
 
     let pixels = FramePixels {
