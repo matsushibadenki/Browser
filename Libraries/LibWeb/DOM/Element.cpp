@@ -84,6 +84,7 @@
 #include <LibWeb/HTML/HTMLDialogElement.h>
 #include <LibWeb/HTML/HTMLFieldSetElement.h>
 #include <LibWeb/HTML/HTMLFrameSetElement.h>
+#include <LibWeb/HTML/HTMLHeadElement.h>
 #include <LibWeb/HTML/HTMLHtmlElement.h>
 #include <LibWeb/HTML/HTMLIFrameElement.h>
 #include <LibWeb/HTML/HTMLImageElement.h>
@@ -4436,6 +4437,19 @@ bool RustFFI::web_dom_element_is_render_blocking(Node* element)
 void RustFFI::web_dom_element_block_rendering(Node* element)
 {
     as<Element>(*element).block_rendering();
+}
+
+void RustFFI::web_dom_element_block_rendering_on_pending_parser_script(Node* node)
+{
+    auto& element = as<Element>(*node);
+    auto& document = element.document();
+    // A microtask before script preparation can insert a body while the parser is still in the head.
+    // Keep the synchronous head script in the blocking set until execution or disconnection.
+    auto const* head = document.head();
+    if (head && element.parent() == head && document.content_type() == u"text/html"sv && !document.has_reported_first_paint())
+        document.add_render_blocking_element(element);
+    else
+        element.block_rendering();
 }
 
 void RustFFI::web_dom_element_unblock_rendering(Node* element)

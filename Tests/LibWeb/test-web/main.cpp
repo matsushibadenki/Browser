@@ -63,6 +63,7 @@ static RefPtr<Core::Promise<Empty>> s_all_tests_complete;
 static Vector<ByteString> s_skipped_tests;
 static Vector<ByteString> s_loaded_from_http_server;
 static Vector<ByteString> s_loaded_from_https_server;
+static Vector<ByteString> s_loaded_from_wpt_root;
 static Vector<ByteString> s_frame_rate_capped;
 static Vector<ByteString> s_loaded_from_insecure_origin;
 static Vector<ByteString> s_loaded_under_shared_domain;
@@ -156,6 +157,8 @@ static ErrorOr<void> load_test_config(StringView test_root_path)
             TRY(add_config_paths(test_root_path, config->keys(group), s_loaded_from_http_server));
         } else if (group == "LoadFromHttpsServer"sv) {
             TRY(add_config_paths(test_root_path, config->keys(group), s_loaded_from_https_server));
+        } else if (group == "LoadFromWptRoot"sv) {
+            TRY(add_config_paths(test_root_path, config->keys(group), s_loaded_from_wpt_root));
         } else if (group == "CapFrameRate"sv) {
             TRY(add_config_paths(test_root_path, config->keys(group), s_frame_rate_capped));
         } else if (group == "LoadFromInsecureOrigin"sv) {
@@ -1076,7 +1079,8 @@ static void run_test(TestWebView& view, TestRunContext& context, size_t test_ind
             Optional<URL::URL> url;
             auto is_loaded_from_insecure_origin = s_loaded_from_insecure_origin.contains_slow(test.input_path);
             auto is_loaded_over_https = s_loaded_from_https_server.contains_slow(test.input_path);
-            if (FileSystem::exists(headers_path) || is_loaded_from_insecure_origin || is_loaded_over_https || s_loaded_from_http_server.contains_slow(test.input_path)) {
+            auto is_loaded_from_wpt_root = s_loaded_from_wpt_root.contains_slow(test.input_path);
+            if (FileSystem::exists(headers_path) || is_loaded_from_insecure_origin || is_loaded_over_https || is_loaded_from_wpt_root || s_loaded_from_http_server.contains_slow(test.input_path)) {
                 // Some tests need to be served via the echo server so, for example, HTTP headers from .headers
                 // files are sent, or so that the resulting HTML document has a HTTP based origin (e.g for testing
                 // cookies), or one that is not potentially trustworthy.
@@ -1092,7 +1096,15 @@ static void run_test(TestWebView& view, TestRunContext& context, size_t test_ind
                     domain = is_loaded_from_insecure_origin ? "shared.test"sv : "shared.localhost"sv;
                 auto hostname = unique_hostname_within(domain, "test-web"sv);
                 view.set_echo_server_hostname(hostname);
-                url = URL::Parser::basic_parse(ByteString::formatted("{}://{}:{}/static/{}", is_loaded_over_https ? "https"sv : "http"sv, hostname, echo_server_port.value(), relative_path.value())).release_value();
+                auto prefix = "static/"sv;
+                auto request_path = relative_path->view();
+                if (is_loaded_from_wpt_root) {
+                    constexpr auto import_root = "Text/input/wpt-import/"sv;
+                    VERIFY(request_path.starts_with(import_root));
+                    request_path = request_path.substring_view(import_root.length());
+                    prefix = ""sv;
+                }
+                url = URL::Parser::basic_parse(ByteString::formatted("{}://{}:{}/{}{}", is_loaded_over_https ? "https"sv : "http"sv, hostname, echo_server_port.value(), prefix, request_path)).release_value();
             } else {
                 view.set_echo_server_hostname(unique_hostname_within("localhost"sv, "test-web"sv));
                 url = URL::create_with_file_scheme(real_path).release_value();

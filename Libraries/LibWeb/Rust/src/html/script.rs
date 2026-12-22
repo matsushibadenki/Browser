@@ -147,6 +147,7 @@ unsafe extern "C" {
     pub(crate) fn web_dom_element_is_render_blocking(element: NonNull<NodeCell>) -> bool;
     /// https://html.spec.whatwg.org/multipage/dom.html#block-rendering
     pub(crate) fn web_dom_element_block_rendering(element: NonNull<NodeCell>);
+    fn web_dom_element_block_rendering_on_pending_parser_script(element: NonNull<NodeCell>);
     /// https://html.spec.whatwg.org/multipage/dom.html#unblock-rendering
     pub(crate) fn web_dom_element_unblock_rendering(element: NonNull<NodeCell>);
 
@@ -1702,7 +1703,7 @@ pub(crate) fn prepare_script(main_thread: &mut MainThread<'_>, element: NodeRef)
 
             // 2. Block rendering on el.
             // SAFETY: The element is live.
-            unsafe { web_dom_element_block_rendering(element.cell().into()) };
+            unsafe { web_dom_element_block_rendering_on_pending_parser_script(element.cell().into()) };
 
             // 3. Set el's steps to run when the result is ready to the following: set el's ready to be
             //    parser-executed to true. (The parser will handle executing the script.)

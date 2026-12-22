@@ -461,6 +461,15 @@ impl IntersectionObserver {
     /// Invokes [[callback]] with the queue as the first argument, the observer as the second argument, and the
     /// observer as the callback this value, reporting the exception that it throws.
     pub(crate) fn invoke_callback(this: Ref<Self>, vm: &Vm, queue: &MarkedVec<'_, Ref<IntersectionObserverEntry>>) {
+        // The root document can still deliver a pending observation after the callback's iframe is removed or
+        // navigated. Its queue has already been drained, so discard the delivery when the callback's document is inactive.
+        let global_object = this.callback.callback_realm().global_object();
+        if window_from_global_object(global_object)
+            .is_some_and(|window| !window.associated_document().is_fully_active())
+        {
+            return;
+        }
+
         // NOTE: This does not follow the spec as written precisely, but this is the
         // same thing we do elsewhere and there is a WPT test that relies on this.
         this.callback.invoke_and_report(vm, this, (queue, this));

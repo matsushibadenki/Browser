@@ -8,7 +8,7 @@
 | 🟢 [Done] | Run Number arithmetic and comparisons directly even after the jillclimb heap is initialized. | jillclimb のヒープ初期化後も Number の演算と比較を直接実行。 | jillclimb 堆初始化后直接执行 Number 运算与比较。 |
 | 🟢 [Done] | Establish a Speedometer 3.1 baseline across five macOS browsers. | macOS 上の5ブラウザで Speedometer 3.1 の基準値を測定。 | 测量五款 macOS 浏览器的 Speedometer 3.1 基准成绩。 |
 | 🟢 [Done] | Profile Perf Dashboard and TodoMVC-Vue, reuse ICU word iterators, and remove the JIT's liveness seed sort. | 2スイートの実行をプロファイルし、ICU の単語境界イテレータを再利用。JIT の生存解析で開始点のソートを省略。 | 分析两个项目的运行，复用 ICU 单词边界迭代器，并省去 JIT 活跃性分析起点的排序。 |
-| 🟠 [Next] | Investigate callbacks targeting inactive documents during the full Speedometer run. | Speedometer の全スイート実行中に、非アクティブな文書へのコールバックが発生する経路を調べる。 | 排查完整运行 Speedometer 时发生的非活动文档回调。 |
+| 🟢 [Done] | Skip pending IntersectionObserver deliveries when the callback’s document has become inactive. On macOS, the full Speedometer 3.1 run completed all 20 suites over 10 iterations. Inactive-document callback exceptions fell from 11 to 0. | コールバック先の文書が非アクティブになった場合、保留中の IntersectionObserver 通知の配信を取り消す。macOS の Speedometer 3.1 で全20スイートを10反復して完走し、該当する例外は11件から0件になった。 | 当回调所在文档已不再处于活动状态时，取消待处理的 IntersectionObserver 通知。在 macOS 上，Speedometer 3.1 的全部 20 个项目完成 10 次迭代，此类回调异常从 11 次降为 0 次。 |
 | 🟠 [Next] | Measure jillclimb compilation, realm startup and bytecode execution separately on arithmetic, object and promise workloads. | 数値演算、オブジェクト操作、Promise で、コンパイル・実行環境の初期化・実行を個別に計測する。 | 对算术、对象操作与 Promise 分别测量编译、运行环境初始化和执行耗时。 |
 
 ### Speedometer 3.1
