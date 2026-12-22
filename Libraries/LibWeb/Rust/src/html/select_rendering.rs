@@ -28,6 +28,7 @@ use crate::dom::hooks::IsSubtreeRoot;
 use crate::dom::hooks::SelectPickerItem;
 use crate::dom::hooks::SelectPickerItemKind;
 use crate::dom::hooks::SelectStep;
+use crate::dom::hooks::ShadowHostPseudoElement;
 use crate::dom::node::NodeCell;
 use crate::dom::node_class::NodeClassId;
 use crate::dom::node_core::NodeMember;
@@ -37,18 +38,22 @@ use crate::dom::node_objects::create_text;
 use crate::dom::node_ref::NodeRef;
 use crate::dom::pre_insert::PreInsertValidity;
 use crate::dom::pre_insert::pre_insert;
+use crate::dom::queries::flat_tree_parent;
 use crate::dom::remove::remove;
 use crate::dom::remove::remove_all_children;
 use crate::dom::rooted_nodes::with_rooted_nodes;
 use crate::dom::slots;
 use crate::dom::strings::BorrowedString;
+use crate::html::focus::{self, FocusTrigger, RequestedFocusVisibility, ScrollIntoViewOnFocus};
 use crate::html::form_controls::is_disabled_form_control;
 use crate::html::html_element::set_attribute_value;
 use crate::html::option;
+use crate::html::popover;
 use crate::html::presentational_hints::has_attribute;
 use crate::html::scroll_into_view::{ScrollIntoViewAlignment, ScrollIntoViewMode, scroll_element_into_view};
 use crate::html::select;
 use crate::html::select::NO_LIST_BOX_INDEX;
+use crate::html::select::SELECT_BASE_APPEARANCE;
 use crate::html::select::SELECT_CHEVRON_ICON_HIDDEN;
 use crate::html::select::SELECT_IS_OPEN;
 use crate::html::select::SELECT_LIST_BOX_UPDATE_QUEUED;
@@ -179,10 +184,12 @@ fn populate_shadow_tree(main_thread: &mut MainThread<'_>, select: NodeRef) {
     );
     set_member(&core.inner_text_element, Some(inner_text));
 
+    let button_slot = create_element(main_thread, select, CreatedElementName::Slot);
+    append(main_thread, inner_text, button_slot);
     let selected_label = append_div(
         main_thread,
         select,
-        inner_text,
+        button_slot,
         "overflow: clip; text-overflow: inherit;",
     );
     set_member(&core.selected_label_element, Some(selected_label));
@@ -253,7 +260,137 @@ fn populate_shadow_tree(main_thread: &mut MainThread<'_>, select: NodeRef) {
 
     append(main_thread, border, chevron_icon);
 
+    // The picker is an in-document popover when the control and ::picker(select) opt in to base appearance.
+    let picker = create_element(main_thread, select, CreatedElementName::Div);
+    set_attribute_value(
+        main_thread,
+        picker,
+        ak::fly_string_raw!("popover"),
+        ak::Utf16String::from_utf8("auto"),
+    );
+    append(main_thread, shadow_root, picker);
+    hooks::set_associated_shadow_host_pseudo_element(main_thread, picker, ShadowHostPseudoElement::Picker);
+    let slot = create_element(main_thread, select, CreatedElementName::Slot);
+    append(main_thread, picker, slot);
+    set_member(&core.list_box_slot, Some(slot));
+
     clone_selected_option_into_select_button(main_thread, select);
+}
+
+fn base_picker(select: NodeRef) -> Option<NodeRef> {
+    let core = select_core(&select);
+    if element_of(&core.list_box_element).is_some() {
+        return None;
+    }
+    element_of(&core.list_box_slot)?.parent()
+}
+
+pub(crate) fn uses_base_picker(main_thread: &mut MainThread<'_>, select: NodeRef) -> bool {
+    base_picker(select).is_some_and(|picker| {
+        hooks::select_step(main_thread, select, SelectStep::UsesBaseSelectAppearance, Some(picker))
+    })
+}
+
+fn update_base_picker_options(main_thread: &mut MainThread<'_>, select: NodeRef) {
+    let slot = element_of(&select_core(&select).list_box_slot).expect("a picker has an options slot");
+    let select_button = first_button_child(select);
+    with_rooted_nodes(main_thread, |main_thread, assigned| {
+        for child in select.children() {
+            if Some(child) != select_button && (child.is_element() || child.class_id() == NodeClassId::Text) {
+                assigned.push(child);
+            }
+        }
+        slots::assign(main_thread, slot, assigned.as_slice());
+    });
+}
+
+fn first_button_child(select: NodeRef) -> Option<NodeRef> {
+    select
+        .children()
+        .find(|child| child.is_element())
+        .filter(|child| child.class_id() == NodeClassId::HTMLButtonElement)
+}
+
+pub(crate) fn is_select_button(button: NodeRef) -> bool {
+    button.parent().is_some_and(|select| {
+        select.class_id() == NodeClassId::HTMLSelectElement
+            && select::has_flag(select, SELECT_BASE_APPEARANCE)
+            && first_button_child(select) == Some(button)
+    })
+}
+
+fn update_button_slot(main_thread: &mut MainThread<'_>, select: NodeRef) {
+    let Some(slot) = element_of(&select_core(&select).selected_label_element).and_then(NodeRef::parent) else {
+        return;
+    };
+    if let Some(button) = first_button_child(select).filter(|_| select::has_flag(select, SELECT_BASE_APPEARANCE)) {
+        slots::assign(main_thread, slot, &[button]);
+    } else {
+        slots::assign(main_thread, slot, &[]);
+    }
+}
+
+fn picker_option_is_enabled(main_thread: &mut MainThread<'_>, select: NodeRef, option: NodeRef) -> bool {
+    is_mutable(main_thread, select) && !option::is_disabled(main_thread, option)
+}
+
+pub(crate) fn option_is_in_open_base_picker(main_thread: &mut MainThread<'_>, option: NodeRef) -> bool {
+    option::cached_nearest_ancestor_select(option).is_some_and(|select| {
+        base_picker(select).is_some_and(popover::is_showing) && picker_option_is_enabled(main_thread, select, option)
+    })
+}
+
+fn focus_picker_option(main_thread: &mut MainThread<'_>, option: NodeRef, trigger: FocusTrigger) {
+    focus::run_focusing_steps(
+        main_thread,
+        Some(option),
+        None,
+        trigger,
+        ScrollIntoViewOnFocus::Yes,
+        RequestedFocusVisibility::Unspecified,
+    );
+}
+
+fn show_base_picker(main_thread: &mut MainThread<'_>, select: NodeRef, picker: NodeRef, trigger: FocusTrigger) {
+    update_base_picker_options(main_thread, select);
+    popover::show_popover_from(main_thread, picker, select);
+    if !popover::is_showing(picker) {
+        return;
+    }
+    with_rooted_nodes(main_thread, |main_thread, options| {
+        for option in select::list_of_options(select) {
+            options.push(option);
+        }
+        let mut eligible = options.as_slice().iter().copied().filter(|&option| {
+            picker_option_is_enabled(main_thread, select, option) && has_client_rects(main_thread, option)
+        });
+        let first = eligible.next();
+        if let Some(option) = first
+            .filter(|&option| option::selectedness(option))
+            .or_else(|| eligible.find(|&option| option::selectedness(option)))
+            .or(first)
+        {
+            focus_picker_option(main_thread, option, trigger);
+        }
+    });
+}
+
+pub(crate) fn select_for_base_picker(picker: NodeRef) -> Option<NodeRef> {
+    picker
+        .parent()
+        .filter(|parent| parent.is_shadow_root())
+        .and_then(NodeRef::host)
+        .filter(|&select| select.class_id() == NodeClassId::HTMLSelectElement && base_picker(select) == Some(picker))
+}
+
+pub(crate) fn picker_contains(picker: NodeRef, node: NodeRef) -> bool {
+    std::iter::successors(Some(node), |&node| flat_tree_parent(node)).any(|node| node == picker)
+}
+
+pub(crate) fn picker_visibility_changed(main_thread: &mut MainThread<'_>, picker: NodeRef, showing: bool) {
+    if let Some(select) = select_for_base_picker(picker) {
+        set_is_open(main_thread, select, showing);
+    }
 }
 
 /// https://html.spec.whatwg.org/multipage/form-elements.html#clone-selected-option-into-select-button
@@ -287,7 +424,19 @@ pub(crate) fn clone_selected_option_into_select_button(main_thread: &mut MainThr
 }
 
 /// Has the button of `select` show its chevron icon, or hide it where the appearance of `select` is now none.
-fn appearance_changed(main_thread: &mut MainThread<'_>, select: NodeRef, appearance_is_none: bool) {
+fn appearance_changed(
+    main_thread: &mut MainThread<'_>,
+    select: NodeRef,
+    appearance_is_none: bool,
+    base_appearance: bool,
+) {
+    if base_appearance != select::has_flag(select, SELECT_BASE_APPEARANCE) {
+        select::set_flag(select, SELECT_BASE_APPEARANCE, base_appearance);
+        update_button_slot(main_thread, select);
+        if !base_appearance && base_picker(select).is_some_and(popover::is_showing) {
+            options_did_change(main_thread, select);
+        }
+    }
     let core = select_core(&select);
     let (Some(chevron_icon), Some(inner_text)) = (
         element_of(&core.chevron_icon_element),
@@ -345,6 +494,7 @@ pub(crate) fn size_or_multiple_attribute_changed(
         return;
     }
 
+    close_the_picker(main_thread, select);
     // The removed slot and the options manually assigned to it would otherwise keep each other alive.
     if let Some(slot) = element_of(&core.list_box_slot) {
         slots::assign(main_thread, slot, &[]);
@@ -368,6 +518,7 @@ pub(crate) fn size_or_multiple_attribute_changed(
         set_member(member, None);
     }
     select::set_flag(select, SELECT_CHEVRON_ICON_HIDDEN, false);
+    select::set_flag(select, SELECT_BASE_APPEARANCE, false);
     // NB: Removing the shadow root of an option allocates, which can move the options, so the list is rooted.
     with_rooted_nodes(main_thread, |main_thread, options| {
         for option in select::list_of_options(select) {
@@ -639,7 +790,7 @@ fn set_is_open(main_thread: &mut MainThread<'_>, select: NodeRef, open: bool) {
 }
 
 /// https://html.spec.whatwg.org/multipage/input.html#show-the-picker,-if-applicable
-fn show_the_picker_if_applicable(main_thread: &mut MainThread<'_>, select: NodeRef) {
+fn show_the_picker_if_applicable(main_thread: &mut MainThread<'_>, select: NodeRef, trigger: FocusTrigger) {
     // To show the picker, if applicable for a select element element:
 
     // 1. If element's relevant global object does not have transient activation, then return.
@@ -670,6 +821,15 @@ fn show_the_picker_if_applicable(main_thread: &mut MainThread<'_>, select: NodeR
     //    This step can have side effects, such as closing other pickers that were previously shown by this algorithm.
     //    (If this closes a file selection picker, then per the above that will lead to firing either input and change
     //    events, or a cancel event.)
+
+    if let Some(picker) = base_picker(select)
+        && uses_base_picker(main_thread, select)
+    {
+        if !popover::is_showing(picker) {
+            show_base_picker(main_thread, select, picker, trigger);
+        }
+        return;
+    }
 
     // NB: An open picker keeps the IDs of the items it shows, so a choice among them still picks the same option.
     if !select::has_flag(select, SELECT_IS_OPEN) {
@@ -752,6 +912,10 @@ fn close_the_picker(main_thread: &mut MainThread<'_>, select: NodeRef) {
     if !select::has_flag(select, SELECT_IS_OPEN) {
         return;
     }
+    if let Some(picker) = base_picker(select).filter(|&picker| popover::is_showing(picker)) {
+        popover::hide_popover_from(main_thread, picker, select);
+        return;
+    }
     set_is_open(main_thread, select, false);
     select_core(&select).picker_options.clear();
     hooks::select_step(main_thread, select, SelectStep::ClosePicker, None);
@@ -826,16 +990,24 @@ pub(crate) fn show_picker(main_thread: &mut MainThread<'_>, select: NodeRef) -> 
     }
 
     // 5. Show the picker, if applicable, for this.
-    show_the_picker_if_applicable(main_thread, select);
+    show_the_picker_if_applicable(main_thread, select, FocusTrigger::Other);
     Ok(())
 }
 
-pub(crate) fn handle_dropdown_mousedown(main_thread: &mut MainThread<'_>, select: NodeRef) {
-    if !select::renders_as_list_box(main_thread, select)
-        && !select::has_flag(select, SELECT_IS_OPEN)
-        && meets_focusable_area_rendering_requirements(main_thread, select)
+pub(crate) fn handle_dropdown_mousedown(main_thread: &mut MainThread<'_>, select: NodeRef, target: NodeRef) {
+    if select::renders_as_list_box(main_thread, select)
+        || !meets_focusable_area_rendering_requirements(main_thread, select)
     {
-        show_the_picker_if_applicable(main_thread, select);
+        return;
+    }
+    if let Some(picker) = base_picker(select).filter(|&picker| popover::is_showing(picker)) {
+        if !picker_contains(picker, target) {
+            close_the_picker(main_thread, select);
+        }
+        return;
+    }
+    if !select::has_flag(select, SELECT_IS_OPEN) {
+        show_the_picker_if_applicable(main_thread, select, FocusTrigger::Click);
     }
 }
 
@@ -846,7 +1018,7 @@ pub(crate) fn activation_behavior(main_thread: &mut MainThread<'_>, select: Node
         return;
     }
     if event.is_trusted() && !crate::dom::dispatch::is_mouse_pointer_event(main_thread, event) {
-        show_the_picker_if_applicable(main_thread, select);
+        show_the_picker_if_applicable(main_thread, select, FocusTrigger::Other);
     }
 }
 
@@ -866,6 +1038,10 @@ fn did_select_item(main_thread: &mut MainThread<'_>, select: NodeRef, id: Option
         return;
     };
 
+    pick_option(main_thread, select, chosen_option);
+}
+
+fn pick_option(main_thread: &mut MainThread<'_>, select: NodeRef, chosen_option: NodeRef) {
     // NB: Setting the selectedness of an option can run script, which can remove later options, so the list is rooted.
     let chosen = with_rooted_nodes(main_thread, |main_thread, options| {
         options.push(chosen_option);
@@ -890,6 +1066,59 @@ fn did_select_item(main_thread: &mut MainThread<'_>, select: NodeRef, id: Option
 
     clone_selected_option_into_select_button(main_thread, select);
     send_select_update_notifications(main_thread, select);
+}
+
+/// Commits a choice in the document picker after a trusted option activation.
+pub(crate) fn option_activation_behavior(main_thread: &mut MainThread<'_>, option: NodeRef, event: EventRef, _: bool) {
+    if event.is_trusted() && option_is_in_open_base_picker(main_thread, option) {
+        commit_base_picker_option(main_thread, option);
+    }
+}
+
+pub(crate) fn commit_base_picker_option(main_thread: &mut MainThread<'_>, option: NodeRef) {
+    let Some(select) = option::cached_nearest_ancestor_select(option) else {
+        return;
+    };
+    with_rooted_nodes(main_thread, |main_thread, pins| {
+        pins.push(select);
+        pins.push(option);
+        if !option::selectedness(option) {
+            pick_option(main_thread, select, option);
+        }
+        close_the_picker(main_thread, select);
+    });
+}
+
+pub(crate) fn move_base_picker_focus(main_thread: &mut MainThread<'_>, option: NodeRef, forward: bool) {
+    let Some(select) = option::cached_nearest_ancestor_select(option) else {
+        return;
+    };
+    with_rooted_nodes(main_thread, |main_thread, options| {
+        let list = select::list_of_options(select);
+        let Some(index) = list.iter().position(|&candidate| candidate == option) else {
+            return;
+        };
+        if forward {
+            for &candidate in &list[index + 1..] {
+                options.push(candidate);
+            }
+        } else {
+            for &candidate in list[..index].iter().rev() {
+                options.push(candidate);
+            }
+        }
+        if let Some(candidate) = options.as_slice().iter().copied().find(|&candidate| {
+            picker_option_is_enabled(main_thread, select, candidate) && has_client_rects(main_thread, candidate)
+        }) {
+            focus_picker_option(main_thread, candidate, FocusTrigger::Key);
+        }
+    });
+}
+
+pub(crate) fn dismiss_base_picker_for_tab(main_thread: &mut MainThread<'_>, option: NodeRef) {
+    if let Some(select) = option::cached_nearest_ancestor_select(option) {
+        close_the_picker(main_thread, select);
+    }
 }
 
 /// Sets the selectedness of `option` to `selected` and its dirtiness to true, without asking for a reset.
@@ -1175,7 +1404,7 @@ pub(crate) fn handle_dropdown_key(main_thread: &mut MainThread<'_>, select: Node
         return false;
     }
     if key == DropDownKey::Open {
-        show_the_picker_if_applicable(main_thread, select);
+        show_the_picker_if_applicable(main_thread, select, FocusTrigger::Key);
         return true;
     }
 
@@ -1310,7 +1539,15 @@ pub unsafe extern "C" fn rust_html_select_update_picker(select: &NodeCell) {
         close_the_picker(&mut main_thread, select);
         return;
     }
-    request_the_picker(&mut main_thread, select);
+    if base_picker(select).is_some_and(popover::is_showing) {
+        if !is_mutable(&mut main_thread, select) || !uses_base_picker(&mut main_thread, select) {
+            close_the_picker(&mut main_thread, select);
+        } else {
+            update_base_picker_options(&mut main_thread, select);
+        }
+    } else {
+        request_the_picker(&mut main_thread, select);
+    }
 }
 
 /// Chooses the option of the item whose id is `id` of the drop-down box of `select`, which the page closed, where
@@ -1332,10 +1569,14 @@ pub unsafe extern "C" fn rust_html_select_did_select_item(select: &NodeCell, has
 ///
 /// The element must be a live select element, and the call must be made on the main thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn rust_html_select_appearance_changed(select: &NodeCell, appearance_is_none: bool) {
+pub unsafe extern "C" fn rust_html_select_appearance_changed(
+    select: &NodeCell,
+    appearance_is_none: bool,
+    base_appearance: bool,
+) {
     // SAFETY: Guaranteed by the caller.
     let (mut main_thread, select) = unsafe { main_thread_and_node(select) };
-    appearance_changed(&mut main_thread, select, appearance_is_none);
+    appearance_changed(&mut main_thread, select, appearance_is_none, base_appearance);
 }
 
 /// Has the rendering of the select elements of `option` show its label, as text below one of its descendants changed.
@@ -1361,6 +1602,9 @@ pub(crate) fn children_changed_steps(
     //     of an option tell its select elements of a change to the text of its label.
     if kind == ChildrenChangeKind::Mutation {
         return;
+    }
+    if select::has_flag(select, SELECT_BASE_APPEARANCE) {
+        update_button_slot(main_thread, select);
     }
 
     // NB: The insertion, removing and moving steps of each option run the selectedness setting algorithm when the list

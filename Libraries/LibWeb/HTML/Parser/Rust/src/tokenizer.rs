@@ -106,6 +106,11 @@ pub enum State {
     HexadecimalCharacterReference,
     DecimalCharacterReference,
     NumericCharacterReferenceEnd,
+    ProcessingInstructionOpen,
+    ProcessingInstructionTarget,
+    AfterProcessingInstructionTarget,
+    ProcessingInstructionData,
+    ProcessingInstructionQuestionable,
 }
 
 impl State {
@@ -205,6 +210,11 @@ impl State {
             value if value == Self::HexadecimalCharacterReference as u8 => Self::HexadecimalCharacterReference,
             value if value == Self::DecimalCharacterReference as u8 => Self::DecimalCharacterReference,
             value if value == Self::NumericCharacterReferenceEnd as u8 => Self::NumericCharacterReferenceEnd,
+            value if value == Self::ProcessingInstructionOpen as u8 => Self::ProcessingInstructionOpen,
+            value if value == Self::ProcessingInstructionTarget as u8 => Self::ProcessingInstructionTarget,
+            value if value == Self::AfterProcessingInstructionTarget as u8 => Self::AfterProcessingInstructionTarget,
+            value if value == Self::ProcessingInstructionData as u8 => Self::ProcessingInstructionData,
+            value if value == Self::ProcessingInstructionQuestionable as u8 => Self::ProcessingInstructionQuestionable,
             _ => return None,
         })
     }
@@ -1032,6 +1042,27 @@ impl HtmlTokenizer {
         };
     }
 
+    fn reconsume_invalid_processing_instruction_as_comment(&mut self) {
+        let target = self.consume_current_builder();
+        self.current_builder.push_ascii(b'?');
+        for code_unit in target.as_slice().code_units() {
+            self.current_builder.push_ascii(code_unit as u8);
+        }
+        self.current_token.token_type = TokenType::Comment;
+        self.current_token.payload = TokenPayload::Comment(CodeUnits::new());
+        self.reconsume(State::BogusComment);
+    }
+
+    fn emit_processing_instruction(&mut self, out: &mut Token) -> bool {
+        let data = self.consume_current_builder();
+        let TokenPayload::ProcessingInstruction { data: token_data, .. } = &mut self.current_token.payload else {
+            unreachable!("processing instruction data without a target");
+        };
+        *token_data = data;
+        self.state = State::Data;
+        self.emit_current_token_direct(out)
+    }
+
     fn current_end_tag_token_is_appropriate(&self) -> bool {
         if self.current_token.token_type != TokenType::EndTag {
             return false;
@@ -1403,12 +1434,10 @@ impl HtmlTokenizer {
                         continue;
                     }
                     Some(0x3F) => {
-                        // FIXME: Set the temporary buffer to the empty string. Switch to the processing instruction open state.
-                        // NB: Until processing instructions are supported, retain the bogus-comment fallback.
-                        self.create_new_token(TokenType::Comment);
-                        // NB: The comment starts at the "<" of the "<?" that was just consumed.
+                        self.create_new_token(TokenType::ProcessingInstruction);
                         self.current_token.start_offset = SourceOffset::new(self.current_offset - 2);
-                        self.reconsume(State::BogusComment);
+                        self.current_builder.clear();
+                        self.state = State::ProcessingInstructionOpen;
                         continue;
                     }
                     None => {
@@ -1812,6 +1841,82 @@ impl HtmlTokenizer {
                         continue;
                     }
                 },
+
+                // https://html.spec.whatwg.org/multipage/parsing.html#processing-instruction-open-state
+                State::ProcessingInstructionOpen => match current_input_character {
+                    Some(cp) if is_ascii_alpha(cp) || cp == u32::from(b'_') => {
+                        self.reconsume(State::ProcessingInstructionTarget);
+                        continue;
+                    }
+                    None => {
+                        self.emit_eof();
+                        return self.take_queued_token(out);
+                    }
+                    Some(_) => {
+                        self.reconsume_invalid_processing_instruction_as_comment();
+                        continue;
+                    }
+                },
+
+                State::ProcessingInstructionTarget => match current_input_character {
+                    Some(cp) if is_whitespace(cp) || matches!(cp, 0x3F | 0x3E) => {
+                        let target = self.current_builder.as_slice();
+                        if target.eq_ignore_ascii_case("xml") || target.eq_ignore_ascii_case("xml-stylesheet") {
+                            self.reconsume_invalid_processing_instruction_as_comment();
+                        } else {
+                            self.current_token.payload = TokenPayload::ProcessingInstruction {
+                                target: self.consume_current_builder(),
+                                data: CodeUnits::new(),
+                            };
+                            self.reconsume(State::AfterProcessingInstructionTarget);
+                        }
+                        continue;
+                    }
+                    Some(cp) if is_ascii_alphanumeric(cp) || matches!(cp, 0x2D | 0x5F) => {
+                        self.current_builder.push_ascii(cp as u8);
+                        continue;
+                    }
+                    None => {
+                        self.current_builder.clear();
+                        self.emit_eof();
+                        return self.take_queued_token(out);
+                    }
+                    Some(_) => {
+                        self.reconsume_invalid_processing_instruction_as_comment();
+                        continue;
+                    }
+                },
+
+                State::AfterProcessingInstructionTarget => {
+                    if !current_input_character.is_some_and(is_whitespace) {
+                        self.reconsume(State::ProcessingInstructionData);
+                    }
+                    continue;
+                }
+
+                State::ProcessingInstructionData | State::ProcessingInstructionQuestionable => {
+                    match current_input_character {
+                        Some(0x3E) => return self.emit_processing_instruction(out),
+                        None => {
+                            self.current_builder.clear();
+                            self.emit_eof();
+                            return self.take_queued_token(out);
+                        }
+                        Some(_) if self.state == State::ProcessingInstructionQuestionable => {
+                            self.current_builder.push_ascii(b'?');
+                            self.reconsume(State::ProcessingInstructionData);
+                            continue;
+                        }
+                        Some(0x3F) => {
+                            self.state = State::ProcessingInstructionQuestionable;
+                            continue;
+                        }
+                        Some(cp) => {
+                            self.current_builder.push_code_point(if cp == 0 { 0xFFFD } else { cp });
+                            continue;
+                        }
+                    }
+                }
 
                 // 13.2.5.41 Bogus comment state
                 State::BogusComment => match current_input_character {

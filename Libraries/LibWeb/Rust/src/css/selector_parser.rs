@@ -1097,6 +1097,14 @@ impl<'a> SelectorParser<'a> {
         let mut stream = values;
         stream.discard_whitespace();
         match parameter_type {
+            PseudoElementParameterType::Select => {
+                let name = stream.next().and_then(|argument| argument.ident()).ok_or(())?;
+                stream.discard_whitespace();
+                if !ascii_eq(&name, "select") || !stream.is_empty() {
+                    return Err(());
+                }
+                Ok(PseudoElementValue::Identifiers(Box::new([name.as_slice().into()])))
+            }
             PseudoElementParameterType::None => {
                 if !stream.is_empty() {
                     return Err(());

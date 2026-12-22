@@ -954,8 +954,11 @@ void HTMLElement::computed_properties_changed()
         auto style = computed_style();
         VERIFY(style);
         bool hide_chevron_icon = style->appearance() == CSS::Appearance::None;
-        if (hide_chevron_icon != static_cast<bool>(select_core(*select).flags & DOM::RustFFI::SELECT_CHEVRON_ICON_HIDDEN))
-            DOM::RustFFI::rust_html_select_appearance_changed(this, hide_chevron_icon);
+        bool base_appearance = style->appearance() == CSS::Appearance::BaseSelect;
+        auto flags = select_core(*select).flags;
+        if (hide_chevron_icon != static_cast<bool>(flags & DOM::RustFFI::SELECT_CHEVRON_ICON_HIDDEN)
+            || base_appearance != static_cast<bool>(flags & DOM::RustFFI::SELECT_BASE_APPEARANCE))
+            DOM::RustFFI::rust_html_select_appearance_changed(this, hide_chevron_icon, base_appearance);
         return;
     }
 

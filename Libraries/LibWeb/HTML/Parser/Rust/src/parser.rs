@@ -124,6 +124,9 @@ pub struct TreeHost {
         system_id: RustFfiHtmlUtf16View,
     ) -> usize,
     pub create_comment: unsafe extern "C" fn(parser: *mut c_void, data: RustFfiHtmlUtf16View) -> usize,
+    /// Returns zero if the parser sanitizer configuration removes this target.
+    pub create_processing_instruction:
+        unsafe extern "C" fn(parser: *mut c_void, target: RustFfiHtmlUtf16View, data: RustFfiHtmlUtf16View) -> usize,
     pub insert_text: unsafe extern "C" fn(parent: usize, offset: usize, text: RustFfiHtmlUtf16View, is_ascii: bool),
     pub add_missing_attribute:
         unsafe extern "C" fn(parser: *mut c_void, element: usize, local_name: usize, value: RustFfiHtmlUtf16View),
@@ -871,10 +874,10 @@ impl TreeBuilder {
             return;
         }
 
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
             let document = self.document_node();
-            self.append_comment_to_node(document, token.comment_data());
+            self.append_comment_or_processing_instruction(document, token);
             return;
         }
 
@@ -947,9 +950,9 @@ impl TreeBuilder {
             return;
         }
 
-        if token.token_type == TokenType::Comment {
+        if token.is_comment_or_processing_instruction() {
             let document = self.document_node();
-            self.append_comment_to_node(document, token.comment_data());
+            self.append_comment_or_processing_instruction(document, token);
             return;
         }
 
@@ -1002,8 +1005,8 @@ impl TreeBuilder {
             return;
         }
 
-        if token.token_type == TokenType::Comment {
-            self.insert_comment(token.comment_data(), None);
+        if token.is_comment_or_processing_instruction() {
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -1044,10 +1047,10 @@ impl TreeBuilder {
             return;
         }
 
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment.
-            self.insert_comment(token.comment_data(), None);
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction.
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -1224,7 +1227,7 @@ impl TreeBuilder {
         }
 
         if token.is_parser_whitespace()
-            || token.token_type == TokenType::Comment
+            || token.is_comment_or_processing_instruction()
             || token.is_start_tag_one_of(tag_set!["basefont", "bgsound", "link", "meta", "noframes", "style"])
         {
             self.process_using_the_rules_for(InsertionMode::InHead, token);
@@ -1257,8 +1260,8 @@ impl TreeBuilder {
             return;
         }
 
-        if token.token_type == TokenType::Comment {
-            self.insert_comment(token.comment_data(), None);
+        if token.is_comment_or_processing_instruction() {
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -1359,8 +1362,8 @@ impl TreeBuilder {
             return;
         }
 
-        if token.token_type == TokenType::Comment {
-            self.insert_comment(token.comment_data(), None);
+        if token.is_comment_or_processing_instruction() {
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -2080,10 +2083,10 @@ impl TreeBuilder {
             return;
         }
 
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment.
-            self.insert_comment(token.comment_data(), None);
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction.
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -2174,10 +2177,10 @@ impl TreeBuilder {
             return;
         }
 
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment.
-            self.insert_comment(token.comment_data(), None);
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction.
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -2243,8 +2246,8 @@ impl TreeBuilder {
             return;
         }
 
-        if token.token_type == TokenType::Comment {
-            self.insert_comment(token.comment_data(), None);
+        if token.is_comment_or_processing_instruction() {
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -2418,8 +2421,8 @@ impl TreeBuilder {
             return;
         }
 
-        if token.token_type == TokenType::Comment {
-            self.insert_comment(token.comment_data(), None);
+        if token.is_comment_or_processing_instruction() {
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -2798,10 +2801,10 @@ impl TreeBuilder {
     // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-intemplate
     fn handle_in_template(&mut self, token: &mut Token) {
         // -> A character token
-        // -> A comment token
+        // -> A comment or processing instruction token
         // -> A DOCTYPE token
         if token.token_type == TokenType::Character
-            || token.token_type == TokenType::Comment
+            || token.is_comment_or_processing_instruction()
             || token.token_type == TokenType::Doctype
         {
             // Process the token using the rules for the "in body" insertion mode.
@@ -2926,11 +2929,11 @@ impl TreeBuilder {
             return;
         }
 
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment as the last child of the first element in the stack of open elements (the html element).
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction as the last child of the first element in the stack of open elements (the html element).
             if let Some(html) = self.stack_of_open_elements.first() {
-                self.append_comment_to_node(html.handle, token.comment_data());
+                self.append_comment_or_processing_instruction(html.handle, token);
             }
             return;
         }
@@ -2982,11 +2985,11 @@ impl TreeBuilder {
 
     // https://html.spec.whatwg.org/multipage/parsing.html#the-after-after-body-insertion-mode
     fn handle_after_after_body(&mut self, token: &mut Token) {
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment as the last child of the Document object.
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction as the last child of the Document object.
             let document = self.document_node();
-            self.append_comment_to_node(document, token.comment_data());
+            self.append_comment_or_processing_instruction(document, token);
             return;
         }
 
@@ -3020,11 +3023,11 @@ impl TreeBuilder {
 
     // https://html.spec.whatwg.org/multipage/parsing.html#the-after-after-frameset-insertion-mode
     fn handle_after_after_frameset(&mut self, token: &mut Token) {
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment as the last child of the Document object.
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction as the last child of the Document object.
             let document = self.document_node();
-            self.append_comment_to_node(document, token.comment_data());
+            self.append_comment_or_processing_instruction(document, token);
             return;
         }
 
@@ -3086,10 +3089,10 @@ impl TreeBuilder {
             return;
         }
 
-        // -> A comment token
-        if token.token_type == TokenType::Comment {
-            // Insert a comment.
-            self.insert_comment(token.comment_data(), None);
+        // -> A comment or processing instruction token
+        if token.is_comment_or_processing_instruction() {
+            // Insert the comment or processing instruction.
+            self.insert_comment_or_processing_instruction(token, None);
             return;
         }
 
@@ -3592,10 +3595,6 @@ impl TreeBuilder {
         unsafe { (self.dom.create_document_type)(self.host, name.into(), public_id.into(), system_id.into()) }
     }
 
-    fn create_comment(&mut self, data: Utf16View<'_>) -> usize {
-        unsafe { (self.dom.create_comment)(self.host, data.into()) }
-    }
-
     fn append_child(&mut self, parent: usize, child: usize) {
         unsafe { (self.dom.append_child)(parent, child) }
     }
@@ -4003,33 +4002,37 @@ impl TreeBuilder {
     }
 
     // https://html.spec.whatwg.org/multipage/parsing.html#insert-a-comment
-    fn insert_comment(&mut self, data: Utf16View<'_>, insertion_location: Option<AdjustedInsertionLocation>) {
-        // 1. If the parser's parser sanitizer configuration is non-null and the parser's parser sanitizer configuration
-        //    does not allow comments, then return.
-        if self.sanitizing && !self.sanitizer_allows_comments {
+    // https://html.spec.whatwg.org/multipage/parsing.html#insert-a-processing-instruction
+    fn insert_comment_or_processing_instruction(
+        &mut self,
+        token: &Token,
+        insertion_location: Option<AdjustedInsertionLocation>,
+    ) {
+        if token.token_type == TokenType::Comment && self.sanitizing && !self.sanitizer_allows_comments {
             return;
         }
-
-        // 2. Let data be the data given in the comment token being processed.
         self.flush_character_insertions();
-
-        // 3. Let (targetParent, referenceChild) be the adjusted insertion location given insertionLocation.
         let insertion_location = self.limit_nesting_depth(self.adjusted_insertion_location(insertion_location));
 
-        // 4. Let comment be the result of creating a comment node given targetParent's node document and data.
-        // NB: The host creates the comment in the parser document; insertion adopts it into targetParent's document.
-        let comment = self.create_comment(data);
-
-        // 5. Insert comment into targetParent before referenceChild.
-        self.insert_node_at_insertion_location(insertion_location, comment);
+        // The host creates the node in the parser document. Insertion adopts it into the target parent's document.
+        let node = match &token.payload {
+            TokenPayload::Comment(data) => unsafe { (self.dom.create_comment)(self.host, data.as_slice().into()) },
+            TokenPayload::ProcessingInstruction { target, data } => unsafe {
+                (self.dom.create_processing_instruction)(self.host, target.as_slice().into(), data.as_slice().into())
+            },
+            _ => unreachable!("expected a comment or processing instruction token"),
+        };
+        if node != 0 {
+            self.insert_node_at_insertion_location(insertion_location, node);
+        }
     }
 
-    fn append_comment_to_node(&mut self, parent: usize, data: Utf16View<'_>) {
+    fn append_comment_or_processing_instruction(&mut self, parent: usize, token: &Token) {
         let insertion_location = AdjustedInsertionLocation {
             parent,
             offset: APPEND_CHILD_OFFSET,
         };
-        self.insert_comment(data, Some(insertion_location));
+        self.insert_comment_or_processing_instruction(token, Some(insertion_location));
     }
 
     // https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character
@@ -5784,7 +5787,7 @@ trait TokenExt {
     fn is_start_tag_one_of(&self, names: &TagSet) -> bool;
     fn is_end_tag_one_of(&self, names: &TagSet) -> bool;
     fn is_parser_whitespace(&self) -> bool;
-    fn comment_data(&self) -> Utf16View<'_>;
+    fn is_comment_or_processing_instruction(&self) -> bool;
     fn doctype_data(&self) -> &crate::token::DoctypeData;
     fn attribute(&self, name: KnownName) -> Option<Utf16View<'_>>;
     fn has_attribute(&self, name: KnownName) -> bool;
@@ -5826,11 +5829,8 @@ impl TokenExt for Token {
         matches!(self.code_point, 0x09 | 0x0a | 0x0c | 0x0d | 0x20)
     }
 
-    fn comment_data(&self) -> Utf16View<'_> {
-        let TokenPayload::Comment(data) = &self.payload else {
-            return Utf16View::Latin1(&[]);
-        };
-        data.as_slice()
+    fn is_comment_or_processing_instruction(&self) -> bool {
+        matches!(self.token_type, TokenType::Comment | TokenType::ProcessingInstruction)
     }
 
     fn doctype_data(&self) -> &crate::token::DoctypeData {

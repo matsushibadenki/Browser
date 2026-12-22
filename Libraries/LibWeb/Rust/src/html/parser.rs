@@ -113,6 +113,7 @@ use crate::html::sanitizer_configuration::SanitizerConfiguration;
 use crate::html::sanitizer_configuration::sanitizer_action_for_element_name;
 use crate::html::sanitizer_configuration::sanitizer_config_allows_attribute;
 use crate::html::sanitizer_configuration::sanitizer_config_allows_comments;
+use crate::html::sanitizer_configuration::sanitizer_config_allows_processing_instruction;
 use crate::html::script;
 use crate::html::script::with_parser_changing_children;
 use crate::html::speculative_html_parser::SpeculativeHtmlParser;
@@ -777,6 +778,33 @@ unsafe extern "C" fn create_comment(parser: *mut c_void, data: RustFfiHtmlUtf16V
     )))
 }
 
+unsafe extern "C" fn create_processing_instruction(
+    parser: *mut c_void,
+    target: RustFfiHtmlUtf16View,
+    data: RustFfiHtmlUtf16View,
+) -> usize {
+    // SAFETY: Tree construction calls this on the main thread with the parser and strings valid for the call.
+    let (parser, mut main_thread, target, data) = unsafe {
+        (
+            parser_from_tree_construction(parser),
+            main_thread(),
+            string_from_ffi(target),
+            string_from_ffi(data),
+        )
+    };
+    if let Some(config) = parser.sanitizer_configuration.get()
+        && !sanitizer_config_allows_processing_instruction(&target, config)
+    {
+        return 0;
+    }
+    handle_of(Some(node_objects::create_processing_instruction(
+        &mut main_thread,
+        parser.document(),
+        data,
+        ak::Utf16FlyString::from_utf16_string(&target),
+    )))
+}
+
 unsafe extern "C" fn append_child(parent: usize, child: usize) {
     // SAFETY: Tree construction calls this on the main thread, and holds no borrow of DOM state across the call.
     let mut main_thread = unsafe { main_thread() };
@@ -1194,6 +1222,7 @@ static DOCUMENT_TREE_HOST: TreeHost = TreeHost {
     visit_node,
     create_document_type,
     create_comment,
+    create_processing_instruction,
     insert_text,
     add_missing_attribute,
     remove_node,

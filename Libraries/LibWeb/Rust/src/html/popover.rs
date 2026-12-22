@@ -312,7 +312,7 @@ pub(crate) fn trigger_of_showing_popover(element: NodeRef) -> Option<NodeRef> {
 }
 
 /// Sets the popover visibility state of `element` to showing, where `showing` says so, and to hidden otherwise.
-fn set_popover_visibility_state(element: NodeRef, showing: bool) {
+fn set_popover_visibility_state(main_thread: &mut MainThread<'_>, element: NodeRef, showing: bool) {
     let prefix = element.html_element_prefix().expect("a popover is an HTML element");
     if prefix.popover_is_showing() == showing {
         return;
@@ -320,6 +320,7 @@ fn set_popover_visibility_state(element: NodeRef, showing: bool) {
     prefix.set_popover_is_showing(showing);
     // NB: :popover-open is a fact about the element, which the style engine is told.
     record_element_state_changed(element, FfiStateFact::PopoverOpen, showing);
+    crate::html::select_rendering::picker_visibility_changed(main_thread, element, showing);
 }
 
 /// The popover showing or hiding flag of `element`.
@@ -696,7 +697,7 @@ pub(crate) fn show_popover(
     }
 
     // 20. Set element's popover visibility state to showing.
-    set_popover_visibility_state(element, true);
+    set_popover_visibility_state(main_thread, element, true);
 
     // 21. Set element's popover trigger to source.
     extras.trigger.set(source.map(NodeRef::pointer));
@@ -958,7 +959,7 @@ pub(crate) fn hide_popover(
     extras.opened_in_popover_mode.set(None);
 
     // 16. Set element's popover visibility state to hidden.
-    set_popover_visibility_state(element, false);
+    set_popover_visibility_state(main_thread, element, false);
 
     // 17. If element is document's hint stack parent, or document's showing hint popover list is empty, then set
     //     document's hint stack parent to null.
@@ -974,22 +975,21 @@ pub(crate) fn hide_popover(
     // 19. Let previouslyFocusedElement be element's previously focused element.
     // SAFETY: The element keeps its previously focused element alive.
     let previously_focused_element = unsafe { NodeRef::from_member(&extras.previously_focused_element) };
+    extras.previously_focused_element.set(None);
 
-    // 20. If previouslyFocusedElement is not null:
-    if let Some(previously_focused_element) = previously_focused_element {
-        // 1. Set element's previously focused element to null.
-        extras.previously_focused_element.set(None);
-
-        // 2. If focusPreviousElement is true and document's focused area of the document's DOM anchor is a
-        //    shadow-including inclusive descendant of element, then run the focusing steps for
-        //    previouslyFocusedElement; the viewport should not be scrolled by doing this step.
-        let focused_element = focus::focused_area(document);
-        if focus_previous_element == FocusPreviousElement::Yes
-            && focused_element.is_some_and(|focused| is_shadow_including_inclusive_descendant_of(focused, element))
-        {
+    // 20. Restore focus without scrolling. Picker options are slotted, so their focus returns to the select itself.
+    if focus_previous_element == FocusPreviousElement::Yes
+        && let Some(focused_element) = focus::focused_area(document)
+    {
+        let picker_invoker = crate::html::select_rendering::select_for_base_picker(element)
+            .filter(|_| crate::html::select_rendering::picker_contains(element, focused_element));
+        let target = picker_invoker.or_else(|| {
+            previously_focused_element.filter(|_| is_shadow_including_inclusive_descendant_of(focused_element, element))
+        });
+        if let Some(target) = target {
             focus::run_focusing_steps(
                 main_thread,
-                Some(previously_focused_element),
+                Some(target),
                 None,
                 FocusTrigger::Other,
                 ScrollIntoViewOnFocus::No,

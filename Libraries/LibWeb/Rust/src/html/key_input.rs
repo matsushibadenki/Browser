@@ -2502,16 +2502,46 @@ impl KeyInput<'_, '_> {
         };
         let focused_area = self.state.focused_area();
 
+        if let Some(option) = focused_area.filter(|node| node.class_id() == NodeClassId::HTMLOptionElement)
+            && Some(option) == focused_area_before_keydown
+            && select_rendering::option_is_in_open_base_picker(self.main_thread, option)
+        {
+            let option_modifiers = modifiers & !MOD_KEYPAD;
+            if option_modifiers == 0 {
+                if is_key(key, KeyCode::Key_Return) {
+                    select_rendering::commit_base_picker_option(self.main_thread, option);
+                    return EventResult::Handled;
+                }
+                let down = is_key(key, KeyCode::Key_Down);
+                if down || is_key(key, KeyCode::Key_Up) {
+                    select_rendering::move_base_picker_focus(self.main_thread, option, down);
+                    return EventResult::Handled;
+                }
+            }
+            if is_key(key, KeyCode::Key_Tab) && (option_modifiers == 0 || option_modifiers == MOD_SHIFT) {
+                select_rendering::dismiss_base_picker_for_tab(self.main_thread, option);
+            }
+        }
+
         if let Some(select) = focused_area.filter(|node| node.class_id().is_a(NodeClassId::HTMLSelectElement)) {
             // A drop-down box takes the keys that open it, and those that move through its options.
             let dropdown_modifiers = modifiers & !MOD_KEYPAD;
             let is_vertical_arrow = is_key(key, KeyCode::Key_Down) || is_key(key, KeyCode::Key_Up);
+            let is_horizontal_arrow = is_key(key, KeyCode::Key_Left) || is_key(key, KeyCode::Key_Right);
+            let is_enter = is_key(key, KeyCode::Key_Return);
+            let base_picker = dropdown_modifiers == 0
+                && (is_vertical_arrow || is_horizontal_arrow || is_enter)
+                && select_rendering::uses_base_picker(self.main_thread, select);
+            if base_picker && is_enter && cfg!(target_os = "macos") && Some(select) == focused_area_before_keydown {
+                return EventResult::Handled;
+            }
             // A space that continues a type-ahead search is part of the search.
             let opens_the_picker = (is_key(key, KeyCode::Key_Space)
                 && dropdown_modifiers == 0
                 && !hooks::select_step(self.main_thread, select, SelectStep::TypeAheadIsSearching, None))
                 || (is_vertical_arrow && dropdown_modifiers == MOD_ALT)
-                || (cfg!(target_os = "macos") && is_vertical_arrow && dropdown_modifiers == 0);
+                || (cfg!(target_os = "macos") && is_vertical_arrow && dropdown_modifiers == 0)
+                || base_picker;
             let dropdown_key = match key {
                 _ if opens_the_picker => Some(DropDownKey::Open),
                 _ if dropdown_modifiers != 0 => None,

@@ -142,6 +142,7 @@ pub(crate) enum PseudoElementParameterType {
     HighlightNameSelector,
     IdentList,
     PTNameAndClassSelector,
+    Select,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1296,6 +1296,7 @@ pub enum ShadowHostPseudoElement {
     SliderThumb,
     FileSelectorButton,
     DetailsContent,
+    Picker,
 }
 
 /// Makes `element`, an element of the internal shadow tree of its shadow host, the element of `pseudo_element` of that
@@ -2571,6 +2572,8 @@ pub enum SelectStep {
     /// Answers whether the element meets the rendering requirements of a focusable area, which treats an element
     /// outside a display: none subtree as being rendered, without forcing layout.
     MeetsFocusableAreaRenderingRequirements,
+    /// Whether the select and its picker both opt in to base appearance.
+    UsesBaseSelectAppearance,
     /// Has the box of the element built again, as it switched between rendering as a drop-down box and as a list box,
     /// which its construction facts record.
     RebuildBox,

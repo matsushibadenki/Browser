@@ -3679,6 +3679,7 @@ public:
             element.document().page().close_select_dropdown_of(element);
             return false;
         case RustFFI::SelectStep::RebuildBox:
+            element.clear_element_reference_pseudo_elements();
             element.set_needs_layout_tree_update(true, DOM::SetNeedsLayoutTreeUpdateReason::StyleChange);
             return false;
         case RustFFI::SelectStep::ListenForListBoxMousedown: {
@@ -3706,6 +3707,16 @@ public:
             VERIFY_NOT_REACHED();
         case RustFFI::SelectStep::MeetsFocusableAreaRenderingRequirements:
             return element.meets_focusable_area_rendering_requirements();
+        case RustFFI::SelectStep::UsesBaseSelectAppearance: {
+            auto const* picker = as_if<Element>(other);
+            if (!picker)
+                return false;
+            element.document().update_style();
+            auto style = element.computed_style();
+            auto picker_style = picker->computed_style();
+            return style && style->appearance() == CSS::Appearance::BaseSelect
+                && picker_style && picker_style->appearance() == CSS::Appearance::BaseSelect;
+        }
         }
         VERIFY_NOT_REACHED();
     }

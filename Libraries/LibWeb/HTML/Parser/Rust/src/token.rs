@@ -495,6 +495,7 @@ pub enum TokenType {
     Comment = 4,
     Character = 5,
     EndOfFile = 6,
+    ProcessingInstruction = 7,
 }
 
 /// Type-specific data for an HTML token.
@@ -512,6 +513,10 @@ pub enum TokenPayload {
         attributes: AttributeList,
     },
     Comment(CodeUnits),
+    ProcessingInstruction {
+        target: CodeUnits,
+        data: CodeUnits,
+    },
     Doctype(Box<DoctypeData>),
 }
 

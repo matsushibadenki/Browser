@@ -223,15 +223,16 @@ pub enum FfiDemandedPseudoElement {
     SliderFill = 17,
     SliderThumb = 18,
     SliderTrack = 19,
-    Highlight = 20,
-    ViewTransitionGroup = 23,
-    ViewTransitionImagePair = 24,
-    ViewTransitionNew = 25,
-    ViewTransitionOld = 26,
+    Picker = 20,
+    Highlight = 21,
+    ViewTransitionGroup = 24,
+    ViewTransitionImagePair = 25,
+    ViewTransitionNew = 26,
+    ViewTransitionOld = 27,
 }
 
 impl FfiDemandedPseudoElement {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 26] = [
         Self::After,
         Self::Backdrop,
         Self::Before,
@@ -252,6 +253,7 @@ impl FfiDemandedPseudoElement {
         Self::SliderFill,
         Self::SliderThumb,
         Self::SliderTrack,
+        Self::Picker,
         Self::Highlight,
         Self::ViewTransitionGroup,
         Self::ViewTransitionImagePair,

@@ -29,6 +29,7 @@ pub(super) enum FakeNodeKind {
     Element(RustFfiHtmlNamespace),
     Text(String),
     Comment,
+    ProcessingInstruction,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -229,6 +230,7 @@ pub(super) static TEST_HOST: TreeHost = TreeHost {
     visit_node: TestHost::visit_node,
     create_document_type: TestHost::create_document_type,
     create_comment: TestHost::create_comment,
+    create_processing_instruction: TestHost::create_processing_instruction,
     insert_text: TestHost::insert_text,
     add_missing_attribute: TestHost::add_missing_attribute,
     remove_node: TestHost::remove_node,
@@ -298,6 +300,14 @@ impl TestHost {
 
     unsafe extern "C" fn create_comment(_parser: *mut c_void, _data: RustFfiHtmlUtf16View) -> usize {
         with_fake_dom(|dom| dom.create_node(FakeNodeKind::Comment))
+    }
+
+    unsafe extern "C" fn create_processing_instruction(
+        _parser: *mut c_void,
+        _target: RustFfiHtmlUtf16View,
+        _data: RustFfiHtmlUtf16View,
+    ) -> usize {
+        with_fake_dom(|dom| dom.create_node(FakeNodeKind::ProcessingInstruction))
     }
 
     unsafe extern "C" fn insert_text(parent: usize, offset: usize, text: RustFfiHtmlUtf16View, is_ascii: bool) {

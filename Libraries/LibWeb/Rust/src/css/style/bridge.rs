@@ -651,7 +651,7 @@ pub struct FfiElementArrival {
 }
 
 pub const FIRST_ELEMENT_REFERENCE_PSEUDO_ELEMENT_KIND: u8 = 11;
-pub const LAST_ELEMENT_REFERENCE_PSEUDO_ELEMENT_KIND: u8 = 19;
+pub const LAST_ELEMENT_REFERENCE_PSEUDO_ELEMENT_KIND: u8 = 20;
 
 /// The element facts the style computation's box-type transformation and element style
 /// adjustments read. C++ `ElementStyleAdjustmentFact` mirrors those it publishes, and

@@ -239,5 +239,13 @@
     "spec": "https://drafts.csswg.org/css-view-transitions-1/#selectordef-view-transition-old",
     "type": "function",
     "function-syntax": "<pt-name-and-class-selector>"
+  },
+  "picker": {
+    "spec": "https://drafts.csswg.org/css-forms-1/#selectordef-picker",
+    "type": "function",
+    "function-syntax": "select",
+    "implementation": "element-reference",
+    "is-element-backed": true,
+    "has-fixed-element-reference": true
   }
 }

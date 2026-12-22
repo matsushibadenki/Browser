@@ -110,7 +110,8 @@
     "slider-horizontal",
     "square-button",
     "textarea",
-    "textfield"
+    "textfield",
+    "base-select"
   ],
   "axis": [
     "block",

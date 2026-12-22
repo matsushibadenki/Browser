@@ -202,6 +202,16 @@ pub(crate) fn is_focusable_area(main_thread: &mut MainThread<'_>, node: NodeRef)
         return false;
     }
 
+    if node.class_id() == NodeClassId::HTMLOptionElement
+        && crate::html::select_rendering::option_is_in_open_base_picker(main_thread, node)
+    {
+        return hooks::focus_step(main_thread, node, FocusStep::MeetsFocusableAreaRenderingRequirements).0;
+    }
+
+    if node.class_id() == NodeClassId::HTMLButtonElement && crate::html::select_rendering::is_select_button(node) {
+        return false;
+    }
+
     hooks::focus_step(main_thread, node, FocusStep::IsFocusable).0
         || hooks::focus_step(main_thread, node, FocusStep::IsFocusableScrollContainer).0
 }

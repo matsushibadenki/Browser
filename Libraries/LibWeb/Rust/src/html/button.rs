@@ -289,7 +289,7 @@ pub(crate) fn activation_behavior(main_thread: &mut MainThread<'_>, element: Nod
     // A button element element's activation behavior given event is:
 
     // 1. If element is disabled, then return.
-    if is_disabled_form_control(main_thread, element) {
+    if is_disabled_form_control(main_thread, element) || crate::html::select_rendering::is_select_button(element) {
         return;
     }
 

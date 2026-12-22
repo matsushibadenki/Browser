@@ -75,6 +75,20 @@ pub(crate) fn sanitizer_config_allows_comments(configuration: &SanitizerConfigur
     configuration.comments == Some(true)
 }
 
+/// https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#sanitizer-config-allows-processing-instruction-target
+pub(crate) fn sanitizer_config_allows_processing_instruction(
+    target: &Utf16String,
+    configuration: &SanitizerConfiguration,
+) -> bool {
+    if let Some(allowed) = &configuration.processing_instructions {
+        return allowed.contains(target);
+    }
+    configuration
+        .remove_processing_instructions
+        .as_ref()
+        .is_none_or(|removed| !removed.contains(target))
+}
+
 /// https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#get-the-sanitizer-action-for-an-element-name
 pub(crate) fn sanitizer_action_for_element_name(
     local_name: &Utf16FlyString,

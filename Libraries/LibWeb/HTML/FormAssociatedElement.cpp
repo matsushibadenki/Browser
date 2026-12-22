@@ -407,6 +407,8 @@ void set_associated_shadow_host_pseudo_element(DOM::Node* element, DOM::RustFFI:
             return CSS::PseudoElement::FileSelectorButton;
         case DOM::RustFFI::ShadowHostPseudoElement::DetailsContent:
             return CSS::PseudoElement::DetailsContent;
+        case DOM::RustFFI::ShadowHostPseudoElement::Picker:
+            return CSS::PseudoElement::Picker;
         }
         VERIFY_NOT_REACHED();
     }();

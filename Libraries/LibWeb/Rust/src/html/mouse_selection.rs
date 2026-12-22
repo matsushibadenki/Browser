@@ -971,14 +971,15 @@ impl<'a, 'm> MouseSelector<'a, 'm> {
 
     fn press(&mut self, input: &MouseSelectionInput) -> bool {
         let point = CssPixelPoint::from(input.point);
-        let pressed_select = Option::<NodeRef>::from(input.pressed_node).and_then(select_for_press);
+        let pressed_node = Option::<NodeRef>::from(input.pressed_node);
         let previous_focus = focused_area(self.document);
         let caret = self.prepare_mouse_selection(point);
-        if let Some(select) = pressed_select
+        if let Some(target) = pressed_node
+            && let Some(select) = select_for_press(target)
             && select.document() == self.document
             && self.is_active()
         {
-            crate::html::select_rendering::handle_dropdown_mousedown(self.main_thread, select);
+            crate::html::select_rendering::handle_dropdown_mousedown(self.main_thread, select, target);
         }
         let Some(caret) = caret else {
             return false;

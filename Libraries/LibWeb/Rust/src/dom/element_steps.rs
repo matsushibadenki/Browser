@@ -693,6 +693,7 @@ const LISTED_CLASSES: &[(NodeClassId, ElementSteps)] = &[
             .with_removing_steps(option::removing_steps)
             .with_moving_steps(option::moving_steps)
             .with_children_changed_steps(option::children_changed_steps)
+            .with_activation_behavior(select_rendering::option_activation_behavior)
             .with_form_value(option::form_value),
     ),
     (

@@ -221,6 +221,23 @@ option, optgroup {
     display: block;
 }
 
+::picker(select) {
+    appearance: auto;
+    box-sizing: border-box;
+    inset: auto;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block;
+    min-inline-size: 4em;
+    max-block-size: 50vh;
+    margin: 0;
+    border: 1px solid ButtonBorder;
+}
+
+select:open option:focus {
+    background-color: Highlight;
+    color: HighlightText;
+}
+
 html|select:is([multiple], [size]:not([size="0"], [size="1"])) {
     & option, & optgroup::before {
         min-block-size: 1.2em;

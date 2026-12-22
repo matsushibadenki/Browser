@@ -445,7 +445,12 @@ fn ordered_pseudo_element_names(
         if object.contains_key("alias-for") {
             continue;
         }
-        if object.get("type").and_then(|value| value.as_str()) == Some("function") {
+        if object.get("type").and_then(|value| value.as_str()) == Some("function")
+            && object
+                .get("has-fixed-element-reference")
+                .and_then(|value| value.as_bool())
+                != Some(true)
+        {
             functional.push(name.clone());
             continue;
         }
@@ -675,6 +680,7 @@ fn generate_selector_pseudo_types(manifest_dir: &Path, out_dir: &Path) -> Result
             Some("<highlight-name-selector>") => "HighlightNameSelector",
             Some("<ident>+") => "IdentList",
             Some("<pt-name-and-class-selector>") => "PTNameAndClassSelector",
+            Some("select") => "Select",
             Some(argument) => return Err(format!("unsupported pseudo-element parameter type {argument}").into()),
         };
         writeln!(

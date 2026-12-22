@@ -29,7 +29,7 @@ def categorize_pseudo_elements(pseudo_elements_data: dict) -> tuple[list, list, 
         if is_alias(pseudo_element):
             continue
 
-        if pseudo_element.get("type") == "function":
+        if pseudo_element.get("type") == "function" and not pseudo_element.get("has-fixed-element-reference"):
             functional_pseudo_elements.append(name)
             continue
 

@@ -148,7 +148,9 @@ pub fn highlight_regions(input: CodeUnits, mut append: impl FnMut(&RustFfiHtmlHi
         }
 
         match &token.token.payload {
-            TokenPayload::Comment(_) => append(&region(RustFfiHtmlHighlightKind::Comment, token.start, token.end)),
+            TokenPayload::Comment(_) | TokenPayload::ProcessingInstruction { .. } => {
+                append(&region(RustFfiHtmlHighlightKind::Comment, token.start, token.end));
+            }
             TokenPayload::Tag { tag_name, .. } => {
                 let kind = if token_type == TokenType::StartTag {
                     RustFfiHtmlHighlightKind::OpenTag
