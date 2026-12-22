@@ -36,6 +36,7 @@ If you have any questions that are not answered here or in the [FAQ](FAQ.md), yo
 * [LibWeb: From Loading to Painting](LibWebFromLoadingToPainting.md)
 * [LibWeb: Browsing Contexts and Navigables](BrowsingContextsAndNavigables.md)
 * [How to Add a CSS Property](CSSProperties.md)
+* [Web Standards Implementation Plan](WebStandardsImplementationPlan.md)
 * [How to Add an IDL File](AddNewIDLFile.md)
 * [LibWeb Code Style & Patterns](LibWebPatterns.md)
 * [Investigating Websites with WebDriver](WebDriver.md)

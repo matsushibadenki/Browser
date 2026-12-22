@@ -2,5 +2,5 @@ Harness status: OK
 
 Found 1 tests
 
-1 Fail
-Fail	<template> tag should be ignored in "in frameset" insertion mode
+1 Pass
+Pass	<template> tag should be ignored in "in frameset" insertion mode

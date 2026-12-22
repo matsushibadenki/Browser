@@ -2,15 +2,14 @@ Harness status: OK
 
 Found 221 tests
 
-218 Pass
-3 Fail
+221 Pass
 Pass	Test ownerDocument property of the element in a template. Current DOCUMENT has no browsing context. Test template element inside the div
 Pass	Test ownerDocument property of the element in a template. Current DOCUMENT has no browsing context. Test template element in the root of the body
 Pass	Test ownerDocument property of the element in a template. Current DOCUMENT has no browsing context. Test template element in the root of the head
 Pass	Test ownerDocument property of the element in a nested template
-Fail	Test ownerDocument property of the element in a template. Load HTML document from a file, current DOCUMENT has browsing context
-Fail	Test ownerDocument property of the element in a nested template. Load HTML document from a file, current DOCUMENT has browsing context
-Fail	Test ownerDocument property of two elements in a template. Load HTML document from a file, current DOCUMENT has browsing context
+Pass	Test ownerDocument property of the element in a template. Load HTML document from a file, current DOCUMENT has browsing context
+Pass	Test ownerDocument property of the element in a nested template. Load HTML document from a file, current DOCUMENT has browsing context
+Pass	Test ownerDocument property of two elements in a template. Load HTML document from a file, current DOCUMENT has browsing context
 Pass	Test ownerDocument for the element a in the template
 Pass	Test ownerDocument for the element abbr in the template
 Pass	Test ownerDocument for the element address in the template

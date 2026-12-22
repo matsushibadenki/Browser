@@ -606,6 +606,10 @@ pub(crate) fn attribute_change_steps(
         b"disabled" | b"hidden" => {
             // NB: The list box of the select element shows which of its options are disabled or hidden.
             if let Some(select) = cached_nearest_ancestor_select(option) {
+                // Enabling an option can supply the first selectable entry of a drop-down with no selection.
+                if local_name == b"disabled" && old_value.is_some() && !is_disabled(main_thread, option) {
+                    select::reset_selectedness(main_thread, select, false);
+                }
                 select::options_changed(main_thread, select);
             }
         }

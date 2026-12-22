@@ -6,12 +6,14 @@
 
 //! The attribute change steps of the HTML elements whose classes have them in Rust, see dom/element_steps.rs.
 
+use crate::dom::element::as_element;
 use crate::dom::hooks;
 use crate::dom::node_class::NodeClassId;
 use crate::dom::node_ref::NodeRef;
 use crate::dom::qualified_name::QualifiedNameImpl;
 use crate::dom::strings::BorrowedString;
-use crate::html::select_rendering;
+use crate::html::presentational_hints::has_attribute;
+use crate::html::select;
 use crate::stage::MainThread;
 
 /// The attribute change steps of an li element.
@@ -33,7 +35,7 @@ pub(crate) fn optgroup(
     main_thread: &mut MainThread<'_>,
     element: NodeRef,
     name: &QualifiedNameImpl,
-    _old_value: Option<BorrowedString>,
+    old_value: Option<BorrowedString>,
     value_changed: bool,
 ) {
     // NB: The rows of a list box show the label of the group, leave out a hidden group, and gray out the options of a
@@ -51,6 +53,12 @@ pub(crate) fn optgroup(
         .parent()
         .filter(|parent| parent.class_id().is_a(NodeClassId::HTMLSelectElement))
     {
-        select_rendering::options_did_change(main_thread, select);
+        if name.local_name().raw_identity() == ak::fly_string_raw!("disabled")
+            && old_value.is_some()
+            && !has_attribute(as_element(main_thread, element), ak::fly_string_raw!("disabled"))
+        {
+            select::reset_selectedness(main_thread, select, false);
+        }
+        select::options_changed(main_thread, select);
     }
 }

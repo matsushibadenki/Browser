@@ -105,6 +105,61 @@ Before and after timing records are in `Build/speedometer-targeted-before.jsonl`
 | 🔴 [Later] | Stream generated HLS files to disk and support tab recording. | HLS のディスクへのストリーミング保存とタブ録画に対応。 | 支持将 HLS 流式写入磁盘和录制标签页。 |
 | 🔴 [Later] | Port WebShield’s site-specific repair tools and filter update UI. | WebShield のサイト別の修復ツールとフィルター更新画面を移植。 | 移植 WebShield 的网站修复工具和筛选列表更新界面。 |
 
+## Built-in security and privacy · ブラウザー本体のセキュリティとプライバシー · 浏览器内置安全与隐私
+
+**English** · Use Brave Desktop’s default protections and Chromium’s site isolation design as references. Start on macOS and compare each defense under the same conditions. The target covers hostile web pages and downloads, phishing, cross-site tracking, and limiting the privileges of a renderer even if it is compromised. [Brave Shields](https://brave.com/shields/) · [Brave’s privacy policy](https://brave.com/privacy/browser/) · [Chromium site isolation](https://www.chromium.org/developers/design-documents/site-isolation/)
+
+**日本語** · Brave デスクトップ版の標準保護と Chromium のサイト分離設計を参照し、まず macOS で保護項目ごとに同じ条件で比較する。悪意あるページやダウンロード、フィッシング、サイト横断追跡に備え、レンダラーが侵害された場合も権限をそのプロセスに閉じ込める。 [Brave Shields](https://brave.com/shields/) · [Brave のプライバシーポリシー](https://brave.com/privacy/browser/) · [Chromium のサイト分離](https://www.chromium.org/developers/design-documents/site-isolation/)
+
+**简体中文** · 以 Brave 桌面版的默认保护和 Chromium 的站点隔离设计为参考，优先在 macOS 上逐项对照验证。目标涵盖恶意网页和下载、网络钓鱼、跨站跟踪，并在渲染进程被攻陷时限制其权限。 [Brave Shields](https://brave.com/shields/) · [Brave 隐私政策](https://brave.com/privacy/browser/) · [Chromium 站点隔离](https://www.chromium.org/developers/design-documents/site-isolation/)
+
+### Trust boundaries · 信頼境界 · 信任边界
+
+**English** · The browser’s Hub derives the profile, top-level site, and document origin from its own navigation state. It binds that context to the request, storage access, or permission grant. RequestServer enforces transport policy and rechecks redirected destinations before sending data. Renderers, extensions, and content-processing helpers run within their assigned permissions. Browser-controlled warnings identify the destination or initiating origin. An extension or a filter exception cannot grant permission to cross these boundaries.
+
+**日本語** · Hub は自身が管理するナビゲーション状態からプロファイル、最上位サイト、文書のオリジンを確定し、通信・保存領域・権限の判断に使う。RequestServer は送信前に通信ポリシーを適用し、転送先も再判定する。レンダラー、拡張機能、コンテンツ処理用の補助プロセスは割り当てられた権限内で動作する。警告には接続先や要求元のオリジンを表示し、拡張機能やフィルターの例外から保護境界を越える許可は付与できない設計とする。
+
+**简体中文** · 浏览器的 Hub 根据自身管理的导航状态确定用户配置、顶层站点和文档来源，并将该上下文用于网络请求、存储访问和权限授予。RequestServer 在发送数据前执行传输策略，并重新检查重定向目标。渲染进程、扩展和内容处理辅助进程仅使用分配给它们的权限。浏览器控制的警告明确显示目标或请求来源，扩展和过滤规则例外均无法越过这些边界授予权限。
+
+**English** · Apply the core policy with or without WebShield enabled. Allow temporary, site-specific exceptions for compatibility-sensitive features. Keep sandboxing, HSTS, certificate verification, and update signatures mandatory. Favor temporary partitioned storage to preserve embedded sign-in. Measure compatibility against blocking third-party storage outright.
+
+**日本語** · WebShield の有効・無効にかかわらず本体の保護を適用する。互換性のための例外はサイト単位かつ一時的に許可し、サンドボックス、HSTS、証明書検証、更新署名の検証は必須とする。埋め込みログインを維持できるよう一時的な分離ストレージを採用し、第三者ストレージを全面遮断する場合との互換性を比較する。
+
+**简体中文** · 核心策略始终生效，无论 WebShield 是否启用。兼容性例外按站点临时授予，沙盒、HSTS、证书验证和更新签名验证始终强制执行。优先采用临时分区存储以维持嵌入式登录，并与完全阻止第三方存储的方案比较兼容性。
+
+**English** · Verify the IPC boundary and signed update path first. Build HTTPS-first navigation and threat checks on that boundary while auditing storage and network state.
+
+**日本語** · 最初に IPC の権限境界と署名付き更新の経路を検証する。その上で HTTPS 優先と脅威照合を実装し、並行して保存領域とネットワーク状態の共有範囲を点検する。
+
+**简体中文** · 优先验证 IPC 权限边界与签名更新流程。在此基础上实现 HTTPS 优先和威胁检查，同时审查存储和网络状态的共享范围。
+
+| Status | English | 日本語 | 简体中文 |
+| --- | --- | --- | --- |
+| 🟢 [Done] | The current tree has WebShield filtering, renderer and helper sandbox policies, and site isolation with per-origin process placement by default. | 現行コードには WebShield の遮断、レンダラーと補助プロセスのサンドボックス設定、既定でオリジン単位にプロセスを配置するサイト分離がある。 | 当前代码已实现 WebShield 拦截、渲染进程和辅助进程的沙盒策略，以及默认按来源分配进程的站点隔离。 |
+| 🟢 [Done] | HSTS and its preload lookup, partition keys for the HTTP disk cache, one-time permission decisions, and macOS download quarantine are implemented. | HSTS と事前登録リストの照合、HTTP ディスクキャッシュの分離キー、一時的な権限許可、macOS のダウンロード隔離属性が実装済み。 | 已实现 HSTS 及其预加载列表查询、HTTP 磁盘缓存分区键、一次性权限决定和 macOS 下载隔离标记。 |
+| 🟠 [Next] | **Process and IPC isolation.** Keep site isolation on in release defaults. Validate document ownership and origin in the Hub on access to storage, credentials, devices, clipboard, and files. Give each helper only the handles and routes it needs. Cover workers, iframes, process reuse, and restoration. | **プロセスと IPC の分離。** 配布版の既定でサイト分離を有効にする。Hub が文書の所属とオリジンを確認してから、保存領域、認証情報、デバイス、クリップボード、ファイルへのアクセスを許可する。補助プロセスには必要なハンドルと通信経路だけを渡し、Worker・iframe・プロセス再利用・復元も検証する。 | **进程与 IPC 隔离。** 发布版默认启用站点隔离。Hub 确认文档归属及来源后，才允许访问存储、凭据、设备、剪贴板或文件。辅助进程仅获得必需的句柄和通信通道，并覆盖 Worker、iframe、进程复用和恢复场景。 |
+| 🟠 [Next] | **HTTPS-first navigation.** Attempt HTTPS before a public-site navigation can use plaintext. Keep HSTS mandatory and never retry certificate failures over HTTP. Require confirmation before fallback, withhold credentials and form data on fallback, and offer HTTPS-only mode. Apply the policy to redirects and downloads too. | **HTTPS 優先の接続。** 公開サイトへの平文通信に先立ち HTTPS を試す。HSTS を強制し、証明書エラー時の HTTP への自動切り替えを禁止する。HTTP への切り替えは確認を求め、切り替え時に認証情報やフォームデータを送信しない。HTTPS 専用モードを用意し、転送とダウンロードにも通信ポリシーを適用する。 | **优先使用 HTTPS。** 访问公共站点时，先尝试 HTTPS 再考虑明文通信。强制执行 HSTS，证书验证失败时禁止自动回退到 HTTP。回退前须征求确认，回退时不发送凭据或表单数据。提供仅 HTTPS 模式，并将传输策略应用于重定向和下载。 |
+| 🟠 [Next] | **State partitioning.** Isolate third-party state by profile, browsing session, and top-level site. Keep the usual origin boundaries for DOM storage, IndexedDB, and service workers, and domain and path rules for cookies within each partition. Make third-party storage temporary by default. Audit DNS, connection pools, and HTTP authentication for shared state. Use scoped, revocable storage grants for sign-in flows. | **ブラウザー状態の分離。** 第三者の状態をプロファイル・閲覧セッション・最上位サイトで分離する。各分離領域でも、DOM ストレージ、IndexedDB、Service Worker のオリジン境界と、Cookie のドメイン・パス規則を維持する。第三者の保存領域は既定で一時的にし、DNS・接続プール・HTTP 認証の共有状態を点検する。ログインには対象を限定し、取り消せるストレージ許可を使う。 | **浏览器状态分区。** 按用户配置、浏览会话和顶层站点隔离第三方状态。各分区内保留 DOM 存储、IndexedDB 和 Service Worker 的来源边界，以及 Cookie 的域名和路径规则。第三方存储默认采用临时存储，检查 DNS、连接池和 HTTP 身份验证的共享状态。登录流程使用范围受限、可撤销的存储访问授权。 |
+| 🟠 [Next] | **Phishing and download protection.** Check top-level destinations and redirect chains against local threat data. Require any remote lookup to minimize disclosed data, with no full URLs or file contents sent by default. Keep risky files quarantined through completion, resume, and launch confirmation. Show when threat data is stale. | **フィッシングとダウンロードの保護。** 最上位の接続先と転送先を端末内の脅威データと照合する。外部照会が必要な場合は送るデータを最小限にし、完全な URL やファイルの内容は既定で送信しない。危険性のあるファイルの隔離を、保存完了・再開・起動確認の各段階で維持する。脅威データが古い場合は状態を表示する。 | **钓鱼与下载防护。** 使用本机威胁数据检查顶层访问目标及重定向链。确需远程查询时最小化披露范围，默认不发送完整网址或文件内容。在下载完成、续传和启动确认各阶段维持高风险文件的隔离，并显示威胁数据已过期的状态。 |
+| 🟠 [Next] | **Updates and release integrity.** Verify signed app and component updates before activation. Reject unauthorized downgrades and keep the last verified filter set if a component update fails. Track upstream fixes and exercise a macOS emergency release with the existing Sparkle integration. | **更新と配布の完全性。** アプリ本体とコンポーネントの署名を適用前に検証する。未承認のダウングレードを拒否し、リストの更新に失敗した場合は直近の検証済み版を維持する。上流の修正を追跡し、既存の Sparkle 連携で macOS の緊急配布を訓練する。 | **更新与发布完整性。** 激活前验证应用与组件更新的签名。拒绝未经授权的降级，过滤列表更新失败时保留上一份已验证的版本。跟踪上游修复，并使用现有 Sparkle 集成演练 macOS 紧急发布。 |
+| 🔴 [Later] | **Fingerprinting and bounce tracking.** Reduce identifiable signals in Canvas, audio, WebGL, fonts, and device APIs. Keep any site-specific protections consistent across a document and its workers. Evaluate temporary state for known tracking redirects and scoped parameter filtering with sign-in and payments tests. | **フィンガープリントとリダイレクト追跡。** Canvas・音声・WebGL・フォント・デバイス API から得られる識別情報を減らす。サイト単位の保護は文書と Worker で一貫させる。既知の追跡用転送への一時保存領域と、対象を限定したパラメーター除去をログイン・決済で検証する。 | **指纹识别与跳转跟踪。** 减少 Canvas、音频、WebGL、字体和设备 API 暴露的可识别信息。站点级防护在文档和 Worker 间保持一致。结合登录和支付测试，评估对已知跟踪跳转使用临时存储及限定范围的参数清理。 |
+| 🔴 [Later] | **Permission and extension boundaries.** Extend revocable grants to sensitive device and local-network access. Separate public-web permissions from extension permissions, require confirmation for increases in extension privileges, and keep developer exceptions separate from release defaults. | **権限と拡張機能の境界。** 機密性の高いデバイスとローカルネットワークへのアクセスに、取り消せる許可を適用する。公開サイトと拡張機能の権限を分け、拡張機能の権限が増える更新では確認を求める。開発用の例外は配布版の既定設定に含めない。 | **权限与扩展边界。** 将可撤销授权扩展至敏感设备和本地网络访问。分别管理公开网站与扩展的权限，扩展升级扩大权限时要求确认。开发例外独立于发布版默认设置。 |
+| ⭕️ [Pending] | Verify production signing and update delivery, managed-device behavior, and equivalent isolation on Linux and Windows on representative systems. | 本番署名と更新配信、管理対象端末での挙動、Linux・Windows での保護境界を対象環境で検証する。 | 在具有代表性的环境中验证正式签名与更新交付、受管理设备上的行为，以及 Linux 和 Windows 上相应的隔离边界。 |
+
+### Release criteria · リリース判定 · 发布标准
+
+**English** · Extend the existing sandbox, HSTS, permissions, download, and WebDriver tests with local fixtures. Require successful cross-site navigation and rejection of cross-site data access, separation between ordinary and private profiles, no automatic downgrade after certificate failure, quarantine across resume, and rejection of invalid or outdated updates. Verify these checks with WebShield enabled and disabled. Compare Brave and Browser on the same macOS device with default settings and fresh profiles. Record build versions, results per defense, sign-in, payments, video playback, intranet compatibility, navigation latency, and renderer memory.
+
+**日本語** · 既存のサンドボックス・HSTS・権限・ダウンロード・WebDriver テストをローカルの試験データで拡張する。サイト間の正常な遷移とデータ参照の拒否、通常・プライベート間の分離、証明書エラー時の自動ダウングレードの禁止、ダウンロード再開時の隔離維持、無効または古い更新の拒否を、WebShield の有効時と無効時の両方で確認する。同一の macOS 端末で、Brave と Browser のバージョンを記録し、既定設定と新規プロファイルで比較する。保護項目別の結果に加え、ログイン・決済・動画・イントラネットの互換性、遷移時間、レンダラーのメモリ使用量を記録する。
+
+**简体中文** · 以本地测试数据扩充现有的沙盒、HSTS、权限、下载和 WebDriver 测试。分别在启用与关闭 WebShield 时验证跨站导航正常且跨站数据访问被拒绝、普通模式和无痕模式相互隔离、证书错误时不会自动降级、续传保留下载隔离，以及无效或过期更新被拒绝。在同一 macOS 设备上记录 Brave 与 Browser 版本，并使用默认设置和全新用户配置对照测试。逐项记录防护结果，并测量登录、支付、视频、内网兼容性、导航延迟与渲染进程内存。
+
+**Implementation references · 実装根拠 · 实现依据**
+
+- WebShield and isolation · WebShield とサイト分離 · WebShield 与站点隔离. [Settings](../Libraries/LibWebView/Settings.cpp) · [Renderer sandbox policy](../Services/RendererSandboxPolicy.h) · [Navigation placement](../Libraries/LibWebView/CanonicalNavigable.cpp) · [Sandbox tests](../Tests/LibSandbox/TestHelperSandboxes.cpp)
+- Transport and partitioning · 通信と分離 · 传输与分区. [Fetch and HSTS](../Libraries/LibWebView/FetchController.cpp) · [Network isolation key](../Libraries/LibHTTP/NetworkIsolationKey.h) · [DOM storage key](../Libraries/LibWebCommon/StorageAPI/StorageKey.h) · [Brave HTTPS by Default](https://brave.com/privacy-updates/22-https-by-default/) · [Brave network-state partitioning](https://brave.com/privacy-updates/14-partitioning-network-state/)
+- Permissions, files and updates · 権限・ファイル・更新 · 权限、文件与更新. [Permission manager](../Libraries/LibWebView/PermissionManager.cpp) · [Downloader and quarantine](../Libraries/LibWebView/FileDownloader.cpp) · [macOS updater](../UI/Qt/SoftwareUpdaterMac.mm) · [Brave release notes](https://brave.com/latest/)
+
 ## Interface languages · 表示言語 · 界面语言
 
 | Status | English | 日本語 | 简体中文 |

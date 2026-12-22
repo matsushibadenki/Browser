@@ -3272,10 +3272,11 @@ impl TreeBuilder {
         {
             return RustFfiHtmlQuirksMode::Yes;
         }
-        if doctype.missing_system_identifier
-            && (public_identifier.starts_with_ignore_ascii_case("-//W3C//DTD HTML 4.01 Frameset//")
-                || public_identifier.starts_with_ignore_ascii_case("-//W3C//DTD HTML 4.01 Transitional//"))
-        {
+        let html_4_01_transitional_or_frameset = public_identifier
+            .starts_with_ignore_ascii_case("-//W3C//DTD HTML 4.01 Frameset//")
+            || public_identifier.starts_with_ignore_ascii_case("-//W3C//DTD HTML 4.01 Transitional//");
+        let has_nonempty_system_identifier = !doctype.missing_system_identifier && !system_identifier.is_empty();
+        if html_4_01_transitional_or_frameset && !has_nonempty_system_identifier {
             return RustFfiHtmlQuirksMode::Yes;
         }
         if public_identifier.starts_with_ignore_ascii_case("-//W3C//DTD XHTML 1.0 Frameset//")
@@ -3283,10 +3284,7 @@ impl TreeBuilder {
         {
             return RustFfiHtmlQuirksMode::Limited;
         }
-        if !doctype.missing_system_identifier
-            && (public_identifier.starts_with_ignore_ascii_case("-//W3C//DTD HTML 4.01 Frameset//")
-                || public_identifier.starts_with_ignore_ascii_case("-//W3C//DTD HTML 4.01 Transitional//"))
-        {
+        if html_4_01_transitional_or_frameset {
             return RustFfiHtmlQuirksMode::Limited;
         }
         RustFfiHtmlQuirksMode::No
