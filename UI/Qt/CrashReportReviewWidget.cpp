@@ -74,7 +74,7 @@ CrashReportReviewWidget::CrashReportReviewWidget(QString exit_text, QWidget* par
 
     auto* contents = new QWidget(m_review_page);
     auto* contents_layout = create_group_layout(contents);
-    auto* contents_summary = create_label(tr("Includes technical crash details, your " BROWSER_NAME " version and the kind of system it runs on."), contents);
+    auto* contents_summary = create_label(tr("Includes technical crash details, your %1 version and the kind of system it runs on.").arg(QStringLiteral(BROWSER_NAME)), contents);
     contents_summary->setForegroundRole(QPalette::PlaceholderText);
     contents_layout->addWidget(contents_summary);
     m_details = create_details_panel(contents);
@@ -263,7 +263,7 @@ void CrashReportReviewWidget::send()
         url = m_url->bytes_as_string_view();
     // Checked before anything changes on screen, as the review checks the same when it sends.
     if (auto error = WebView::CrashReportReview::validate(m_description, url); error.has_value()) {
-        m_validation->setText(qstring_from_ak_string(*error));
+        m_validation->setText(translate_browser_message(*error));
         m_validation->show();
         return;
     }
@@ -337,7 +337,7 @@ void CrashReportReviewWidget::show_retry(String const& reason, u32 retry_number,
 void CrashReportReviewWidget::show_sent()
 {
     m_progress->setValue(100);
-    show_outcome(tr("Report sent"), tr("Thank you for helping " BROWSER_NAME "."));
+    show_outcome(tr("Report sent"), tr("Thank you for helping %1.").arg(QStringLiteral(BROWSER_NAME)));
 }
 
 void CrashReportReviewWidget::show_declined()
@@ -352,11 +352,11 @@ void CrashReportReviewWidget::show_failure(WebView::ReportSubmission::Failure fa
 
     // Only sending can succeed on another attempt. A report that could not be prepared would fail the same way again.
     if (failure == WebView::ReportSubmission::Failure::Sending) {
-        show_status(tr("Couldn’t send report"), qstring_from_ak_string(reason), { m_retry_button, m_cancel_button },
+        show_status(tr("Couldn’t send report"), translate_browser_message(reason), { m_retry_button, m_cancel_button },
             m_retry_button);
         return;
     }
-    show_outcome(tr("Couldn’t send report"), qstring_from_ak_string(reason));
+    show_outcome(tr("Couldn’t send report"), translate_browser_message(reason));
 }
 
 void CrashReportReviewWidget::show_outcome(QString const& title, QString const& message)

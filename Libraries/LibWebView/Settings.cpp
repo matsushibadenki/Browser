@@ -19,6 +19,7 @@
 #include <LibUnicode/IDNA.h>
 #include <LibUnicode/Locale.h>
 #include <LibWebCommon/Loader/ContentBlocking.h>
+#include <LibWebCommon/Loader/InterfaceLocale.h>
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowsingSession.h>
@@ -32,6 +33,7 @@ static constexpr auto NEW_TAB_PAGE_URL_KEY = "newTabPageURL"sv;
 static constexpr auto RESTORE_PREVIOUS_SESSION_KEY = "restorePreviousSession"sv;
 
 static constexpr auto LANGUAGES_KEY = "languages"sv;
+static constexpr auto INTERFACE_LANGUAGE_KEY = "interfaceLanguage"sv;
 static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefersHigherQuality"sv;
 
 static constexpr auto APPEARANCE_KEY = "appearance"sv;
@@ -528,6 +530,8 @@ void Settings::load_from_json(JsonValue const& json_value)
 
     if (auto languages = json.get(LANGUAGES_KEY); languages.has_value())
         m_languages = parse_json_languages(*languages);
+    if (auto language = json.get_string(INTERFACE_LANGUAGE_KEY); language.has_value() && Web::is_interface_language_setting(*language))
+        m_interface_language = language.release_value();
 
     m_translation_prefers_higher_quality = json.get_bool(TRANSLATION_PREFERS_HIGHER_QUALITY_KEY).value_or(false);
 
@@ -866,6 +870,8 @@ void Settings::reset_to_defaults()
         m_content_blocker_lists.append({ MUST(String::from_utf8(identifier)), MUST(String::from_utf8(name)),
             URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
     };
+    m_content_blocker_lists.append({ "webShield"_string, "WebShield"_string, {}, true, true, false,
+        "Blocks third-party ads and trackers with a bundled list."_string });
     add_list("easyList"sv, "EasyList"sv, "Blocks advertising on English-language websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
     add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
     add_list("easyListCookie"sv, "EasyList Cookie List"sv, "Blocks cookie banners and other cookie notices."sv, "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"sv);
@@ -922,6 +928,7 @@ JsonValue Settings::serialize_json() const
     for (auto const& language : m_languages)
         languages.must_append(language);
     settings.set(LANGUAGES_KEY, move(languages));
+    settings.set(INTERFACE_LANGUAGE_KEY, m_interface_language);
     settings.set(TRANSLATION_PREFERS_HIGHER_QUALITY_KEY, m_translation_prefers_higher_quality);
 
     JsonObject appearance;
@@ -1240,6 +1247,14 @@ void Settings::set_languages(Vector<String> languages)
 
     for (auto& observer : m_observers)
         observer.languages_changed();
+}
+
+void Settings::set_interface_language(String language)
+{
+    if (!Web::is_interface_language_setting(language) || m_interface_language == language)
+        return;
+    m_interface_language = move(language);
+    persist_settings();
 }
 
 void Settings::set_translation_prefers_higher_quality(bool translation_prefers_higher_quality)

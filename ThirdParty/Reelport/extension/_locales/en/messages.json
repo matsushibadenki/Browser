@@ -1,0 +1,569 @@
+{
+  "appName": {
+    "message": "Reelport Video Downloader"
+  },
+  "appDescription": {
+    "message": "Find videos in the current tab, save clear HLS streams, and record the tab to WebM."
+  },
+  "downloads": {
+    "message": "Chrome downloads"
+  },
+  "networkControl": {
+    "message": "Network detection"
+  },
+  "networkOff": {
+    "message": "Enable network detection for video requests"
+  },
+  "networkOn": {
+    "message": "Disable network detection"
+  },
+  "networkEnabled": {
+    "message": "Play the video or reload the page to detect new video requests."
+  },
+  "refresh": {
+    "message": "Scan this tab again"
+  },
+  "mediaHeading": {
+    "message": "Videos in this tab"
+  },
+  "searching": {
+    "message": "Looking for videos…"
+  },
+  "noMedia": {
+    "message": "No videos found"
+  },
+  "tryPlaying": {
+    "message": "Play the video, then scan again."
+  },
+  "tryNetwork": {
+    "message": "Play the video and scan again, or enable network detection."
+  },
+  "browserPage": {
+    "message": "Browser page"
+  },
+  "pageUnavailable": {
+    "message": "This page can’t be scanned"
+  },
+  "pageUnavailableHint": {
+    "message": "Open a webpage with a video to scan it."
+  },
+  "download": {
+    "message": "Download file"
+  },
+  "downloadError": {
+    "message": "The download couldn’t start. Play the video and try again."
+  },
+  "openHls": {
+    "message": "Open HLS download"
+  },
+  "hlsTitle": {
+    "message": "Save HLS video"
+  },
+  "recordTab": {
+    "message": "Record this tab"
+  },
+  "openRecording": {
+    "message": "Open recorder"
+  },
+  "recordingTitle": {
+    "message": "Tab recording"
+  },
+  "recordStarting": {
+    "message": "Starting tab capture…"
+  },
+  "recordFinalizing": {
+    "message": "Finalizing recording…"
+  },
+  "recordInProgress": {
+    "message": "Recording · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "recordReady": {
+    "message": "Ready to save · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "recordIdle": {
+    "message": "Start a recording from the Reelport toolbar button on the tab you want to capture."
+  },
+  "recordError": {
+    "message": "Recording failed. Return to the video tab and try again."
+  },
+  "confirmDiscard": {
+    "message": "Discard this recording?"
+  },
+  "discard": {
+    "message": "Discard recording"
+  },
+  "clear": {
+    "message": "Clear"
+  },
+  "stop": {
+    "message": "Stop recording"
+  },
+  "help": {
+    "message": "Save video files and HLS streams. Use tab recording for other video Chrome can capture."
+  },
+  "browserHelp": {
+    "message": "Save video files and unencrypted HLS. Open Browser’s Downloads to check saved files."
+  },
+  "hlsBufferLimit": {
+    "message": "This browser can save HLS files up to 64 MiB."
+  },
+  "quality": {
+    "message": "Quality"
+  },
+  "progress": {
+    "message": "Save progress"
+  },
+  "variant": {
+    "message": "Variant $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsPermissionHint": {
+    "message": "Allow website access to read the playlist and its video segments from their hosts."
+  },
+  "allowAndLoad": {
+    "message": "Allow access"
+  },
+  "taskExpired": {
+    "message": "Open this video again from the Reelport popup."
+  },
+  "loadingPlaylist": {
+    "message": "Reading playlist…"
+  },
+  "hlsReady": {
+    "message": "$COUNT$ segments · $FORMAT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "format": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsInvalid": {
+    "message": "The server did not return a valid HLS video."
+  },
+  "hlsUnsupported": {
+    "message": "This HLS format isn’t supported. Choose another quality or video."
+  },
+  "hlsNetwork": {
+    "message": "Couldn’t fetch the video data. Check your connection and site access."
+  },
+  "saveFile": {
+    "message": "Choose where to save"
+  },
+  "saving": {
+    "message": "Saving the video…"
+  },
+  "fileSaved": {
+    "message": "Saved $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "saveCanceled": {
+    "message": "Save canceled."
+  },
+  "saveError": {
+    "message": "The video couldn’t be saved. Check the destination and try again."
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "retry": {
+    "message": "Try again"
+  },
+  "genericError": {
+    "message": "Something went wrong. Try again."
+  },
+  "sizeLimit": {
+    "message": "Minimum file size"
+  },
+  "sizeUnlimited": {
+    "message": "No limit"
+  },
+  "sizeLimitValue": {
+    "message": "At least $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "sizeReset": {
+    "message": "Clear the size limit"
+  },
+  "sizeFilterHelp": {
+    "message": "With a minimum size, only videos with a known size at or above that value are shown."
+  },
+  "sizeFilterEmpty": {
+    "message": "No videos meet this minimum"
+  },
+  "sizeFilterEmptyHint": {
+    "message": "Lower the minimum or clear the filter."
+  },
+  "unknownFormat": {
+    "message": "Format unknown"
+  },
+  "unknownSize": {
+    "message": "Size unknown"
+  },
+  "unknownSizeHelp": {
+    "message": "The file size could not be determined."
+  },
+  "hlsSizeHelp": {
+    "message": "HLS file size depends on the selected quality and segments."
+  },
+  "sizeResultCount": {
+    "message": "$SHOWN$ of $TOTAL$ videos shown",
+    "placeholders": {
+      "shown": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsLiveBadge": {
+    "message": "LIVE"
+  },
+  "hlsLiveReady": {
+    "message": "Live stream · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSaveLive": {
+    "message": "Choose where to record"
+  },
+  "hlsLiveSaving": {
+    "message": "Recording the live stream…"
+  },
+  "hlsLiveFinishing": {
+    "message": "Finishing the current segment…"
+  },
+  "hlsStopAndSave": {
+    "message": "Stop and save"
+  },
+  "hlsLiveProgress": {
+    "message": "$COUNT$ segments · $SIZE$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "size": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsNoSegments": {
+    "message": "No complete video segments were received."
+  },
+  "hlsMissingSegment": {
+    "message": "Some live segments are no longer available."
+  },
+  "hlsPartialSaved": {
+    "message": "Recording was interrupted. Saved the completed portion as $VALUE$.",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRangeResponse": {
+    "message": "The server didn’t return the requested video byte range."
+  },
+  "hlsOutputFormat": {
+    "message": "Output format"
+  },
+  "hlsOutputFormatInfo": {
+    "message": "MP4 repackages H.264 video and AAC audio without re-encoding. MPEG-TS keeps the source format."
+  },
+  "hlsMp4Unsupported": {
+    "message": "This stream’s tracks could not be converted to MP4. Choose MPEG-TS to save the original stream."
+  },
+  "hlsMp4SegmentTooLarge": {
+    "message": "A segment is too large for MP4 conversion. Choose MPEG-TS to save the original stream."
+  },
+  "hlsMp4Failed": {
+    "message": "The MP4 converter could not be loaded. Reload Reelport and try again."
+  },
+  "hlsAnalyze": {
+    "message": "Analyze m3u8"
+  },
+  "hlsImportFile": {
+    "message": "m3u8 file"
+  },
+  "hlsImportUrl": {
+    "message": "m3u8 URL or base URL"
+  },
+  "hlsInputMissing": {
+    "message": "Select an m3u8 file or enter a valid HTTP(S) URL."
+  },
+  "hlsBaseRequired": {
+    "message": "Enter the playlist’s original URL to resolve relative paths."
+  },
+  "hlsSnapshot": {
+    "message": "Live snapshot · $COUNT$ segments · $FORMAT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "format": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsSelectLargest": {
+    "message": "Select largest quality"
+  },
+  "hlsAnalyzingSizes": {
+    "message": "Checking sizes · $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsNoSizeComparison": {
+    "message": "Video sizes could not be compared."
+  },
+  "hlsSources": {
+    "message": "Download sources"
+  },
+  "hlsMeasure": {
+    "message": "Check file sizes"
+  },
+  "hlsSourceExport": {
+    "message": "Save URL list"
+  },
+  "hlsMoreSources": {
+    "message": "Show more"
+  },
+  "hlsEstimate": {
+    "message": "About $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSourceTotal": {
+    "message": "Source total $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSourceCount": {
+    "message": "$VALUE$ source URLs",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsCopySource": {
+    "message": "Copy URL"
+  },
+  "hlsSourceCopied": {
+    "message": "URL copied."
+  },
+  "hlsSomeUnknown": {
+    "message": "Some servers did not report a file size."
+  },
+  "fileTypeTabs": {
+    "message": "File types"
+  },
+  "allFileTypes": {
+    "message": "All"
+  },
+  "checkingMediaSizes": {
+    "message": "Checking file sizes…"
+  },
+  "noEligibleMedia": {
+    "message": "No videos to show"
+  },
+  "mp4DisplayRule": {
+    "message": "MP4 files are shown above 1 MB. A player source or download link can also appear with an unknown size."
+  },
+  "hlsHttpError": {
+    "message": "$ORIGIN$ returned HTTP $STATUS$.",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      },
+      "origin": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsStaleUrl": {
+    "message": "$ORIGIN$ returned HTTP $STATUS$. Play the video again and select the latest HLS entry.",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      },
+      "origin": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsRetrySignedIn": {
+    "message": "Retry with site login"
+  },
+  "hlsHtmlResponse": {
+    "message": "A web page was returned in place of an m3u8 playlist."
+  },
+  "hlsLoginPage": {
+    "message": "A web page was returned. If the stream requires an account, sign in to $ORIGIN$ and retry.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsEncrypted": {
+    "message": "This playlist uses encrypted segments."
+  },
+  "mediaSelection": {
+    "message": "Filter media candidates"
+  },
+  "mediaSelectionHelp": {
+    "message": "Prioritize player sources and hide small auxiliary files, duplicates, and HLS fragments. Click to switch."
+  },
+  "selectionEmpty": {
+    "message": "No primary media found"
+  },
+  "selectionEmptyHint": {
+    "message": "Turn off media filtering to see the other candidates."
+  },
+  "confirmSaveLocation": {
+    "message": "Ask where to save each video"
+  },
+  "downloadComplete": {
+    "message": "Saved $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadInProgress": {
+    "message": "Downloading $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadPaused": {
+    "message": "Paused · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadCanceled": {
+    "message": "Canceled · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadNoSpace": {
+    "message": "Not enough disk space · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadAccessDenied": {
+    "message": "Cannot write to the destination · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadNetwork": {
+    "message": "Connection interrupted · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadInterrupted": {
+    "message": "Download interrupted · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRecordSource": {
+    "message": "Record the original tab"
+  },
+  "hlsRecordSourceInfo": {
+    "message": "Record the original tab · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRecordingSourceGone": {
+    "message": "The original tab was closed or has moved to another page."
+  },
+  "hlsRecordingBusy": {
+    "message": "Finish the recording in the other tab, then try again."
+  },
+  "hlsRecordingOpenSource": {
+    "message": "Open the original tab and start recording from Reelport there."
+  },
+  "hlsOpenSource": {
+    "message": "Open the original tab"
+  },
+  "hlsAudio": {
+    "message": "Audio"
+  },
+  "hlsAudioDefault": {
+    "message": "Default"
+  },
+  "hlsSeparateAudioLive": {
+    "message": "Separate audio can be saved when both playlists have ended."
+  },
+  "hlsSeparateAudioFormat": {
+    "message": "This separate audio format cannot be combined into an MP4."
+  },
+  "hlsSeparateAudioTiming": {
+    "message": "The video and audio timelines cannot be matched."
+  }
+}

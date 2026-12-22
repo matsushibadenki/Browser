@@ -6,10 +6,14 @@ const languagesDialog = document.querySelector("#languages-dialog");
 const languagesList = document.querySelector("#languages-list");
 const languagesSelect = document.querySelector("#languages-select");
 const languagesSettings = document.querySelector("#languages-settings");
+const interfaceLanguage = document.querySelector("#interface-language");
 
 let LANGUAGES = [];
 
 function loadSettings(settings) {
+    if (Object.hasOwn(settings, "interfaceLanguage"))
+        interfaceLanguage.value = settings.interfaceLanguage;
+
     if (!Object.hasOwn(settings, "languages")) {
         return;
     }
@@ -21,9 +25,13 @@ function loadSettings(settings) {
     }
 }
 
+interfaceLanguage.addEventListener("change", () => {
+    ladybird.sendMessage("setInterfaceLanguage", interfaceLanguage.value);
+});
+
 function languageDisplayName(language) {
     const item = AVAILABLE_LANGUAGES.find(item => item.language === language);
-    return item.displayName;
+    return item?.displayName ?? language;
 }
 
 function saveLanguages() {
@@ -61,7 +69,7 @@ function showLanguages() {
         const moveUp = document.createElement("button");
         moveUp.className = "dialog-button";
         moveUp.innerHTML = upwardArrowSVG;
-        moveUp.title = "Move up";
+        moveUp.title = browserText("Move up");
 
         if (index === 0) {
             moveUp.disabled = true;
@@ -74,7 +82,7 @@ function showLanguages() {
         const moveDown = document.createElement("button");
         moveDown.className = "dialog-button";
         moveDown.innerHTML = downwardArrowSVG;
-        moveDown.title = "Move down";
+        moveDown.title = browserText("Move down");
 
         if (index === LANGUAGES.length - 1) {
             moveDown.disabled = true;
@@ -87,7 +95,7 @@ function showLanguages() {
         const remove = document.createElement("button");
         remove.className = "dialog-button";
         remove.innerHTML = "&times;";
-        remove.title = "Remove";
+        remove.title = browserText("Remove");
 
         if (LANGUAGES.length <= 1) {
             remove.disabled = true;
@@ -170,7 +178,7 @@ document.addEventListener("WebUIMessage", event => {
 // https://github.com/chromium/chromium/blob/main/ui/base/l10n/l10n_util.cc (see kAcceptLanguageList)
 // https://github.com/mozilla/gecko-dev/blob/master/intl/locale/language.properties
 const AVAILABLE_LANGUAGES = (() => {
-    const display = new Intl.DisplayNames([], { type: "language", languageDisplay: "standard" });
+    const display = new Intl.DisplayNames(document.documentElement.lang, { type: "language", languageDisplay: "standard" });
 
     const language = languageID => {
         return {

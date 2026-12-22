@@ -38,9 +38,9 @@ static QString host_and_port(URL::Origin const& origin)
 
 QString DisplaySourcePicker::requester_name(URL::Origin const& origin_of_asking_document, URL::Origin const& top_level_origin, bool tab_shows_a_file)
 {
-    auto site_of_tab = QStringLiteral("this page");
+    auto site_of_tab = QObject::tr("this page");
     if (tab_shows_a_file)
-        site_of_tab = QStringLiteral("this file");
+        site_of_tab = QObject::tr("this file");
     else if (!top_level_origin.is_opaque())
         site_of_tab = host_and_port(top_level_origin);
     // NB: A document of an opaque origin has no host to name it by, and asks only from a file.
@@ -49,7 +49,7 @@ QString DisplaySourcePicker::requester_name(URL::Origin const& origin_of_asking_
     auto asking_site = host_and_port(origin_of_asking_document);
     if (asking_site == site_of_tab)
         return site_of_tab;
-    return QStringLiteral("%1, embedded in %2").arg(asking_site, site_of_tab);
+    return QObject::tr("%1, embedded in %2").arg(asking_site, site_of_tab);
 }
 
 // The picker is laid out like the other prompts of the browser: an icon in a tile before the title, the sources below
@@ -58,7 +58,7 @@ DisplaySourcePicker::DisplaySourcePicker(QWidget* parent, QString const& request
     : Popover(parent)
     , m_sources(AK::move(sources))
 {
-    setAccessibleName("Share your screen");
+    setAccessibleName(QObject::tr("Share your screen"));
     card().setObjectName("LadybirdDisplaySourcePicker");
     card().setFixedWidth(DISPLAY_SOURCE_PICKER_WIDTH);
 
@@ -73,7 +73,7 @@ DisplaySourcePicker::DisplaySourcePicker(QWidget* parent, QString const& request
     m_icon_tile->setFixedSize(32, 32);
     m_icon_tile->setAlignment(Qt::AlignCenter);
     header->addWidget(m_icon_tile, 0, Qt::AlignTop);
-    auto* title = new QLabel(QStringLiteral("Choose what to share with %1").arg(requester), &card());
+    auto* title = new QLabel(QObject::tr("Choose what to share with %1").arg(requester), &card());
     title->setObjectName("LadybirdDisplaySourcePickerTitle");
     title->setTextFormat(Qt::PlainText);
     title->setWordWrap(true);
@@ -83,20 +83,20 @@ DisplaySourcePicker::DisplaySourcePicker(QWidget* parent, QString const& request
 
     m_list = new QListWidget(&card());
     m_list->setObjectName("LadybirdDisplaySourcePickerList");
-    m_list->setAccessibleName("Screens and windows");
+    m_list->setAccessibleName(QObject::tr("Screens and windows"));
     m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     m_list->setUniformItemSizes(true);
     m_list->setTextElideMode(Qt::ElideMiddle);
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_list->setFrameShape(QFrame::NoFrame);
-    add_group(QStringLiteral("Screens"), ScreenCapture::SurfaceKind::Monitor);
-    add_group(QStringLiteral("Windows"), ScreenCapture::SurfaceKind::Window);
+    add_group(QObject::tr("Screens"), ScreenCapture::SurfaceKind::Monitor);
+    add_group(QObject::tr("Windows"), ScreenCapture::SurfaceKind::Window);
     auto shown_rows = min(m_list->count(), DISPLAY_SOURCE_ROWS_SHOWN_AT_ONCE);
     m_list->setFixedHeight(shown_rows * DISPLAY_SOURCE_ROW_HEIGHT + 4);
     m_list->setVisible(!m_sources.is_empty());
     layout->addWidget(m_list);
 
-    auto* empty = new QLabel(QStringLiteral("There is no screen or window to share."), &card());
+    auto* empty = new QLabel(QObject::tr("There is no screen or window to share."), &card());
     empty->setObjectName("LadybirdDisplaySourcePickerEmpty");
     empty->setWordWrap(true);
     empty->setVisible(m_sources.is_empty());
@@ -106,13 +106,13 @@ DisplaySourcePicker::DisplaySourcePicker(QWidget* parent, QString const& request
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(8);
     buttons->addStretch(1);
-    auto* cancel = new QPushButton(QStringLiteral("Cancel"), &card());
+    auto* cancel = new QPushButton(QObject::tr("Cancel"), &card());
     cancel->setObjectName("LadybirdDisplaySourcePickerCancel");
     // NB: The platform style lays out a push button by a frame of its own rather than by the button, which would make it
     //     overlap its neighbors.
     cancel->setAttribute(Qt::WA_LayoutUsesWidgetRect);
     buttons->addWidget(cancel);
-    m_share_button = new QPushButton(QStringLiteral("Share"), &card());
+    m_share_button = new QPushButton(QObject::tr("Share"), &card());
     m_share_button->setObjectName("LadybirdDisplaySourcePickerShare");
     m_share_button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
     m_share_button->setEnabled(false);

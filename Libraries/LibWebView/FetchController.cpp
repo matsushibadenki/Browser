@@ -300,7 +300,7 @@ RefPtr<Web::Fetch::Engine::NetworkTransportHandle> NetworkLoader::load_over_the_
 void NetworkLoader::load_local_resource(Web::Fetch::Engine::NetworkLoadRequest& request, OnHeadersReceived on_headers_received, OnDataReceived on_data_received, OnComplete on_complete)
 {
     auto const& url = request.url().value();
-    auto resource = url.scheme() == "about"sv ? Web::load_about_page(url) : Web::load_resource(url);
+    auto resource = url.scheme() == "about"sv ? Web::load_about_page(url, Application::the().interface_locale()) : Web::load_resource(url);
     Core::deferred_invoke([resource = move(resource), on_headers_received = move(on_headers_received), on_data_received = move(on_data_received), on_complete = move(on_complete)] mutable {
         if (resource.is_error()) {
             on_complete(false, {}, resource.error(), {});

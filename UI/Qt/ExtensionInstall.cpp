@@ -45,7 +45,8 @@ static QWidget* dialog_parent()
 
 void choose_extension_to_install()
 {
-    auto path = QFileDialog::getOpenFileName(dialog_parent(), "Install Extension", QDir::homePath(), "Extensions (*.xpi *.zip);;All Files (*)");
+    auto path = QFileDialog::getOpenFileName(dialog_parent(), QObject::tr("Install Extension"), QDir::homePath(),
+        QObject::tr("Extensions (*.xpi *.zip);;All Files (*)"));
     if (path.isEmpty())
         return;
     if (auto* hub = HubConnection::the_if_connected())
@@ -370,8 +371,8 @@ void show_extension_install_prompt(Hub::ExtensionInstallPrompt const& prompt)
 {
     auto request_id = prompt.request_id;
 
-    auto const* title_text = prompt.is_update ? "Update Extension" : "Add Extension";
-    auto* dialog = new ExtensionDialog(prompt.is_reapproval ? "Review Extension" : title_text, qstring_from_ak_string(prompt.title));
+    auto title_text = prompt.is_update ? QObject::tr("Update Extension") : QObject::tr("Add Extension");
+    auto* dialog = new ExtensionDialog(prompt.is_reapproval ? QObject::tr("Review Extension") : title_text, qstring_from_ak_string(prompt.title));
     dialog->add_subtitle(qstring_from_ak_string(prompt.version_line));
 
     auto& permission_list = dialog->add_permission_list(qstring_from_ak_string(prompt.intro), prompt.groups);
@@ -380,13 +381,13 @@ void show_extension_install_prompt(Hub::ExtensionInstallPrompt const& prompt)
         permission_list.add_collapsed_groups(qstring_from_ak_string(*prompt.kept_intro), prompt.kept_groups);
 
     if (prompt.replaces_folder_copy)
-        dialog->add_text("Replaces the copy loaded from a folder and erases its data.");
+        dialog->add_text(QObject::tr("Replaces the copy loaded from a folder and erases its data."));
     dialog->add_text(qstring_from_ak_string(prompt.notice));
 
-    auto* confirm = prompt.is_signed ? nullptr : &dialog->add_check_box("I trust this extension");
-    dialog->add_dismiss_button("Cancel");
-    auto const* action = prompt.is_update ? "Update" : "Add";
-    auto& accept_button = dialog->add_accept_button(prompt.is_reapproval ? "Allow" : action, ExtensionDialog::IsPrimary::Yes);
+    auto* confirm = prompt.is_signed ? nullptr : &dialog->add_check_box(QObject::tr("I trust this extension"));
+    dialog->add_dismiss_button(QObject::tr("Cancel"));
+    auto action = prompt.is_update ? QObject::tr("Update") : QObject::tr("Add");
+    auto& accept_button = dialog->add_accept_button(prompt.is_reapproval ? QObject::tr("Allow") : action, ExtensionDialog::IsPrimary::Yes);
     if (confirm) {
         accept_button.setEnabled(false);
         QObject::connect(confirm, &QCheckBox::toggled, &accept_button, &QPushButton::setEnabled);
@@ -424,13 +425,13 @@ void show_extension_permission_prompt(Hub::ExtensionPermissionPrompt const& prom
     auto request_id = prompt.request_id;
 
     // FIXME: Words for the user.
-    auto* dialog = new ExtensionDialog("Extension Permissions", qstring_from_ak_string(prompt.title));
+    auto* dialog = new ExtensionDialog(QObject::tr("Extension Permissions"), qstring_from_ak_string(prompt.title));
     dialog->setObjectName(permission_prompt_name(request_id));
     dialog->add_permission_list(qstring_from_ak_string(prompt.intro), prompt.groups);
 
     // FIXME: Words for the user.
-    dialog->add_dismiss_button("Deny");
-    dialog->add_accept_button("Allow", ExtensionDialog::IsPrimary::No);
+    dialog->add_dismiss_button(QObject::tr("Deny"));
+    dialog->add_accept_button(QObject::tr("Allow"), ExtensionDialog::IsPrimary::No);
 
     QObject::connect(dialog, &QDialog::accepted, dialog, [request_id] {
         if (auto* hub = HubConnection::the_if_connected())
@@ -446,7 +447,7 @@ void show_extension_permission_prompt(Hub::ExtensionPermissionPrompt const& prom
 
 void show_extension_notice(String const& title, String const& text)
 {
-    auto* dialog = new ExtensionDialog("Extensions", qstring_from_ak_string(title));
+    auto* dialog = new ExtensionDialog(QObject::tr("Extensions"), qstring_from_ak_string(title));
     dialog->add_text(qstring_from_ak_string(text));
     dialog->add_dismiss_button("OK");
     dialog->present();

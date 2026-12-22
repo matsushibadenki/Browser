@@ -30,6 +30,7 @@
 #include <LibDevTools/FirefoxClient.h>
 #include <LibDevTools/StorageHelpers.h>
 #include <LibFetch/Loader/ContentBlocker.h>
+#include <LibFetch/Loader/GeneratedPagesLoader.h>
 #include <LibFetch/Loader/LoaderConfig.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
@@ -49,6 +50,7 @@
 #include <LibWebCommon/Fetch/Infrastructure/HTTP/Statuses.h>
 #include <LibWebCommon/Loader/ContentBlocking.h>
 #include <LibWebCommon/Loader/DownloadFilename.h>
+#include <LibWebCommon/Loader/InterfaceLocale.h>
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/StorageAPI/StorageKey.h>
@@ -811,7 +813,9 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     // Test results must not depend on the languages of the machine running the tests.
     auto platform_languages = m_web_content_options.is_test_mode == IsTestMode::Yes ? Vector<String> {} : platform_preferred_languages();
 
-    m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), move(platform_languages)));
+    m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), platform_languages));
+    m_interface_locale = Web::resolve_interface_locale(m_settings->interface_language(), platform_languages);
+    Web::set_generated_pages_locale(m_interface_locale);
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)
         CrashReportOutbox::the().discard_all();
@@ -903,9 +907,8 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 // NB: Extensions are loaded before any tab opens, so that they are there for the first document of every tab.
 void Application::initialize_extensions(ProfileOwnership ownership)
 {
-    auto ui_locale = m_settings->languages().is_empty() ? "en-US"_string : m_settings->languages().first();
     auto uuids_path = LexicalPath::join(profile().paths().data, "Extensions"sv, "ExtensionUUIDs.json"sv).string();
-    m_extension_registry = make<ExtensionRegistry>(move(uuids_path), ui_locale);
+    m_extension_registry = make<ExtensionRegistry>(move(uuids_path), interface_locale());
     m_extension_registry->reserve_browser_shortcuts(browser_shortcuts());
     m_extension_registry->set_allow_unsigned(settings().config_variable_as_bool(ConfigVariableID::AllowUnsignedExtensions));
 
@@ -1643,8 +1646,12 @@ void Application::rebuild_content_blocker_list_paths()
     m_browser_options.content_blocker_list_paths = m_explicit_content_blocker_list_paths;
 
     for (auto const& list : m_settings->content_blocker_lists()) {
-        auto path = content_blocker_list_path(list.identifier);
-        if (list.enabled && FileSystem::is_regular_file(path))
+        if (!list.enabled)
+            continue;
+        auto path = list.built_in && !list.url.has_value()
+            ? LexicalPath::join(s_ladybird_resource_root, "ladybird"sv, ByteString::formatted("{}.txt", list.identifier)).string()
+            : content_blocker_list_path(list.identifier);
+        if (FileSystem::is_regular_file(path))
             m_browser_options.content_blocker_list_paths.append(move(path));
     }
 }

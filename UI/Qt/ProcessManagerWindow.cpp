@@ -559,7 +559,7 @@ ProcessManagerWindow::ProcessManagerWindow(Source source)
     m_summary = new QLabel(m_footer);
     m_summary->setObjectName("LadybirdTaskManagerSummary");
     m_summary->setTextFormat(Qt::RichText);
-    m_summary->setToolTip(tr("Total CPU and memory for all " BROWSER_NAME " processes. Updates every second."));
+    m_summary->setToolTip(tr("Total CPU and memory for all %1 processes. Updates every second.").arg(QStringLiteral(BROWSER_NAME)));
     footer_layout->addWidget(m_summary);
     footer_layout->addStretch();
     m_end_action = new QAction(tr("End Process"), this);
@@ -1139,7 +1139,7 @@ void ProcessManagerWindow::end_selection()
         auto pid = static_cast<pid_t>(item->data(PID, Qt::UserRole).toLongLong());
         auto child_id = item->data(PID, ChildIDRole).toULongLong();
         if (!m_source.end_process(child_id))
-            QMessageBox::warning(this, tr("Unable to end process"), qformatted("Could not end process {}", pid));
+            QMessageBox::warning(this, tr("Unable to end process"), tr("Could not end process %1").arg(pid));
     }
     m_processes->clearSelection();
     refresh();

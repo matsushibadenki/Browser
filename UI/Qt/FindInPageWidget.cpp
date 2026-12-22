@@ -62,7 +62,7 @@ FindInPageWidget::FindInPageWidget(Tab* tab, WebContentView* content_view)
     , m_content_view(content_view)
 {
     setObjectName("LadybirdFindInPageBar");
-    setAccessibleName("Find in page");
+    setAccessibleName(QObject::tr("Find in page"));
 #if defined(AK_OS_MACOS)
     setAttribute(Qt::WA_DontCreateNativeAncestors);
     setAttribute(Qt::WA_NativeWindow);
@@ -94,8 +94,8 @@ FindInPageWidget::FindInPageWidget(Tab* tab, WebContentView* content_view)
     m_find_text = new NativeTextEditingLineEdit(field);
     m_find_text->setObjectName("LadybirdFindInPageText");
     m_find_text->setFocusPolicy(Qt::FocusPolicy::StrongFocus);
-    m_find_text->setPlaceholderText("Find in page");
-    m_find_text->setAccessibleName("Find in page");
+    m_find_text->setPlaceholderText(QObject::tr("Find in page"));
+    m_find_text->setAccessibleName(QObject::tr("Find in page"));
     connect(m_find_text, &QLineEdit::textChanged, this, &FindInPageWidget::find_text_changed);
     field_layout->addWidget(m_find_text, 1);
 

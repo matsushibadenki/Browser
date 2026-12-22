@@ -134,17 +134,17 @@
             // What the user changed that only takes effect once the browser starts again. A browser that owns the profile
             // applies changes at once, so this is for one that does not, or for a change that such a browser made.
             function describeState(extension) {
-                if (extension.fromFolder) return "Loaded from a folder until Ladybird closes.";
-                if (extension.removalPending) return "Removed when Ladybird restarts.";
-                if (extension.removed) return "Couldn’t be removed. Try again.";
-                if (!extension.enabled && extension.loaded) return "Disabled when Ladybird restarts.";
-                if (extension.loaded && extension.updatePending) return "Updates when Ladybird restarts.";
+                if (extension.fromFolder) return browserText("Loaded from a folder until Ladybird closes.");
+                if (extension.removalPending) return browserText("Removed when Ladybird restarts.");
+                if (extension.removed) return browserText("Couldn’t be removed. Try again.");
+                if (!extension.enabled && extension.loaded) return browserText("Disabled when Ladybird restarts.");
+                if (extension.loaded && extension.updatePending) return browserText("Updates when Ladybird restarts.");
                 if (extension.blocked && !extension.loaded)
-                    return "Unsigned extensions are blocked in Advanced settings.";
+                    return browserText("Unsigned extensions are blocked in Advanced settings.");
                 if (extension.enabled && !extension.loaded) {
                     if (extension.folderCopyLoaded && !extension.canReview)
-                        return "Not running. A copy loaded from a folder is in use.";
-                    return extension.loadError ?? "Not running.";
+                        return browserText("Not running. A copy loaded from a folder is in use.");
+                    return extension.loadError ?? browserText("Not running.");
                 }
                 return "";
             }
@@ -194,23 +194,23 @@
                 });
                 if (!extension.permissions) {
                     const error = document.createElement("p");
-                    error.textContent = "Permissions unavailable.";
+                    error.textContent = browserText("Permissions unavailable.");
                     details.append(error);
                     return;
                 }
                 if (extension.permissions.length === 0) {
                     const none = document.createElement("p");
-                    none.textContent = "No permissions needed.";
+                    none.textContent = browserText("No permissions needed.");
                     details.append(none);
                     return;
                 }
                 for (const group of extension.permissions) {
                     const heading = document.createElement("h3");
-                    heading.textContent = group.heading;
+                    heading.textContent = browserText(group.heading);
                     const list = document.createElement("ul");
                     for (const line of group.lines) {
                         const item = document.createElement("li");
-                        item.textContent = line;
+                        item.textContent = browserText(line);
                         list.append(item);
                     }
                     details.append(heading, list);
@@ -227,12 +227,12 @@
                     row.dataset.key = rowKey(extension);
                     row.querySelector(".extension-name").textContent = extension.name;
                     const detail = row.querySelector(".extension-detail");
-                    detail.textContent = `Version ${extension.version}`;
+                    detail.textContent = browserText("Version {0}", extension.version);
                     // Old profiles may have multiple copies with the same name and version.
                     if (extension.canReview && extension.installTime)
-                        detail.textContent += ` · Installed ${new Date(extension.installTime).toLocaleString()}`;
+                        detail.textContent += " · " + browserText("Installed {0}", new Date(extension.installTime).toLocaleString(document.documentElement.lang));
                     if (extension.canReview && extension.id.endsWith("@unpacked-extension"))
-                        detail.textContent += ` · Copy ${extension.id.split("@")[0]}`;
+                        detail.textContent += " · " + browserText("Copy {0}", extension.id.split("@")[0]);
                     row.querySelector(".extension-state").textContent = describeState(extension);
                     renderPermissions(row, extension);
 
@@ -250,9 +250,9 @@
                     // NB: An extension whose manifest keeps it out of private windows cannot be let in.
                     privateAllowed.disabled = extension.removed || extension.privateBrowsingRefused;
                     if (extension.privateBrowsingRefused) {
-                        row.querySelector(".extension-private-detail").textContent = extension.permissions
+                        row.querySelector(".extension-private-detail").textContent = browserText(extension.permissions
                             ? "This extension doesn’t support private windows."
-                            : "Unavailable because the extension can’t be read.";
+                            : "Unavailable because the extension can’t be read.");
                     }
                     privateAllowed.addEventListener("change", () =>
                         ladybird.sendMessage("setPrivateBrowsingAllowed", {
@@ -275,7 +275,7 @@
                     remove.disabled = extension.removalPending;
                     remove.classList.toggle("hidden", !!extension.fromFolder);
                     remove.addEventListener("click", () => {
-                        const question = `Remove “${extension.name}” and its data?`;
+                        const question = browserText("Remove “{0}” and its data?", extension.name);
                         if (confirm(question)) ladybird.sendMessage("remove", { id: extension.id });
                     });
 

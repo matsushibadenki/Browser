@@ -11,6 +11,7 @@
 #include <LibCore/Resource.h>
 #include <LibCore/ResourceImplementationFile.h>
 #include <LibCore/System.h>
+#include <LibFileSystem/FileSystem.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/WebView/Utilities.h>
 
@@ -77,7 +78,12 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
     s_ladybird_resource_root = [] {
         auto app_dir = MUST(application_directory());
 #ifdef AK_OS_MACOS
-        return LexicalPath(app_dir).parent().append("Resources"sv).string();
+        auto resource_root = LexicalPath(app_dir).parent().append("Resources"sv).string();
+        // The helper sandbox grants access to resolved paths. Resolve the resource root before entering it so resource
+        // lookups do not have to traverse a symlink outside the allowlisted directories.
+        if (auto resolved = FileSystem::real_path(resource_root); !resolved.is_error())
+            return resolved.release_value();
+        return resource_root;
 #else
         return find_prefix(LexicalPath(app_dir)).append("share/Lagom"sv).string();
 #endif

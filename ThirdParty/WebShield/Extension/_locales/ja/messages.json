@@ -1,0 +1,13 @@
+{
+  "extensionDescription": {
+    "message": "Safari のコンテンツブロック、サイト別設定、ブックマークシートを管理します。"
+  },
+  "confirmExternalNavigation": {
+    "message": "$DOMAIN$ を開きますか？\nWebShield",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebShield</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="manager.css">
+  <script src="policy.js" defer></script>
+  <script src="filter-packs.js" defer></script>
+  <script src="ui.js" defer></script>
+  <script src="manager.js" defer></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <header class="brand"><img src="icons/shield-48.png" alt="">WebShield</header>
+      <nav id="navigation">
+        <h2 data-msg="views"></h2>
+        <div id="views" class="nav-group"></div>
+        <div class="nav-heading">
+          <h2 data-msg="sheets"></h2>
+          <button id="new-sheet" class="quiet icon-only" type="button" data-title="newSheet" data-icon="plus"></button>
+        </div>
+        <div id="sheet-list" class="nav-group"></div>
+      </nav>
+      <div class="sidebar-bottom">
+        <details id="backups">
+          <summary><span data-icon="more"></span><span data-msg="settings"></span></summary>
+          <button class="quiet" id="import-html" type="button" data-msg="importHTML"></button>
+          <button class="quiet" id="export-json" type="button" data-msg="exportJSON"></button>
+          <button class="quiet" id="import-json" type="button" data-msg="importJSON"></button>
+        </details>
+      </div>
+    </aside>
+    <main id="workspace">
+      <header class="utility">
+        <div id="breadcrumb" class="summary-line"><span data-icon="grid"></span><span data-msg="views"></span></div>
+        <div id="default-field" class="summary-line"></div>
+      </header>
+      <section class="workspace-content">
+        <div class="heading">
+          <div><h1 id="heading" data-msg="bookmarks"></h1><p id="subheading" class="muted"></p></div>
+          <div id="heading-actions" class="actions"></div>
+        </div>
+        <p id="status" class="status" role="status" hidden></p>
+        <div id="collection"></div>
+      </section>
+      <footer class="workspace-footer"><span id="network-status" class="muted"></span></footer>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="dialog-form">
+      <header><h2 id="dialog-title"></h2><button id="dialog-close" class="quiet icon-only" type="button" data-title="close" data-icon="x"></button></header>
+      <div id="dialog-fields"></div>
+      <p id="dialog-status" class="status" role="status" hidden></p>
+      <footer class="actions">
+        <button id="dialog-cancel" type="button" data-msg="cancel"></button>
+        <button class="primary" id="dialog-save" type="submit" data-msg="save"></button>
+      </footer>
+    </form>
+  </dialog>
+  <input id="file" type="file" hidden>
+</body>
+</html>

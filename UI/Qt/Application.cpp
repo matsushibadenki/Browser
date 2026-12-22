@@ -25,6 +25,7 @@
 #include <LibURL/InternalURLs.h>
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
+#include <LibWebCommon/Loader/InterfaceLocale.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/AutocompleteService.h>
@@ -149,6 +150,7 @@
 #include <QStandardPaths>
 #include <QStringDecoder>
 #include <QTimer>
+#include <QTranslator>
 
 #if defined(AK_OS_MACOS)
 #    include <QUtiMimeConverter>
@@ -1143,6 +1145,34 @@ void Application::show_process_manager()
     m_process_manager_window->activateWindow();
 }
 
+class InterfaceTranslator final : public QTranslator {
+public:
+    InterfaceTranslator(JsonObject catalog, QObject* parent)
+        : QTranslator(parent)
+        , m_catalog(move(catalog))
+    {
+    }
+
+    bool isEmpty() const override { return m_catalog.is_empty(); }
+
+    QString translate(char const*, char const* source, char const*, int) const override
+    {
+        if (!source)
+            return {};
+        auto key = QString::fromUtf8(source);
+        auto translated = m_catalog.get_string(ak_string_from_qstring(key));
+        if (!translated.has_value() && key.contains('&')) {
+            // Qt menu accelerators are part of the English source; translated menu labels use the keyboard shortcuts.
+            key.remove('&');
+            translated = m_catalog.get_string(ak_string_from_qstring(key));
+        }
+        return translated.has_value() ? qstring_from_ak_string(*translated) : QString {};
+    }
+
+private:
+    JsonObject m_catalog;
+};
+
 void Application::initialize_platform_actions(PageOptions const& options)
 {
     if (auto* hub = HubConnection::the_if_connected())
@@ -1181,6 +1211,10 @@ void Application::initialize_platform_actions(PageOptions const& options)
     });
 
     if (m_application) {
+        auto locale = Web::resolve_interface_locale(settings().interface_language(), platform_preferred_languages());
+        auto catalog = Web::load_interface_catalog(locale);
+        if (!catalog.is_empty())
+            m_application->installTranslator(new InterfaceTranslator(move(catalog), m_application.ptr()));
         m_application_menu_owner = make<QWidget>();
         create_application_actions(options);
 
@@ -2104,9 +2138,9 @@ bool Application::confirm_stop_active_downloads(QWidget* parent)
         QPointer<QMessageBox> dialog = new QMessageBox(parent ? parent : active_window_if_any());
         dialog->setWindowTitle(BROWSER_NAME);
         dialog->setIcon(QMessageBox::Warning);
-        dialog->setText("Downloads are still in progress.");
-        dialog->setInformativeText("Quitting will cancel downloads that cannot be resumed.");
-        auto* quit_button = dialog->addButton("Quit and Cancel Downloads", QMessageBox::DestructiveRole);
+        dialog->setText(QObject::tr("Downloads are still in progress."));
+        dialog->setInformativeText(QObject::tr("Quitting will cancel downloads that cannot be resumed."));
+        auto* quit_button = dialog->addButton(QObject::tr("Quit and Cancel Downloads"), QMessageBox::DestructiveRole);
         dialog->addButton(QMessageBox::Cancel);
         dialog->setDefaultButton(QMessageBox::Cancel);
         dialog->exec();
@@ -2681,26 +2715,26 @@ void Application::ask_user_for_download_path(u64 request_id, ByteString const& f
     dialog->open();
 }
 
-static QMessageBox* create_message_box(QMessageBox::Icon icon, StringView text, QWidget* parent)
+static QMessageBox* create_message_box(QMessageBox::Icon icon, QString const& text, QWidget* parent)
 {
     auto* dialog = new QMessageBox(parent);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(BROWSER_NAME);
     dialog->setIcon(icon);
     dialog->setTextFormat(Qt::PlainText);
-    dialog->setText(qstring_from_ak_string(text));
+    dialog->setText(text);
     dialog->addButton(QMessageBox::Ok);
     return dialog;
 }
 
 void Application::display_download_confirmation_dialog(StringView download_name, ByteString const& path) const
 {
-    auto message = MUST(String::formatted("{} saved to: {}", download_name, path));
+    auto message = QObject::tr("%1 saved to: %2").arg(qstring_from_ak_string(download_name), qstring_from_ak_string(path));
 
     auto* dialog = create_message_box(QMessageBox::Information, message, active_window_if_any());
 
     auto* open_folder_button = dialog->addButton(QMessageBox::Open);
-    open_folder_button->setText("Open folder");
+    open_folder_button->setText(QObject::tr("Open folder"));
     QObject::connect(open_folder_button, &QAbstractButton::clicked, [path_url = QUrl::fromLocalFile(qstring_from_ak_string(LexicalPath { path }.dirname()))] {
         QDesktopServices::openUrl(path_url);
     });
@@ -2710,7 +2744,7 @@ void Application::display_download_confirmation_dialog(StringView download_name,
 
 void Application::display_error_dialog(StringView error_message) const
 {
-    create_message_box(QMessageBox::Warning, error_message, active_window_if_any())->open();
+    create_message_box(QMessageBox::Warning, translate_browser_message(error_message), active_window_if_any())->open();
 }
 
 // A system curl that has moved on to another OpenSSL than the one Ladybird was built against. RequestServer then leaves
@@ -2728,10 +2762,10 @@ void Application::show_openssl_mismatch_card(BrowserWindow& window)
     auto mismatch = m_openssl_mismatch_awaiting_window.release_value();
 
     Vector<PageCard::Button> buttons;
-    buttons.append({ "Dismiss", PageCard::ButtonRole::Primary, {} });
-    auto text = qformatted(BROWSER_NAME " was built against OpenSSL {}, but your system's curl uses OpenSSL {}. Secure connections work without some of " BROWSER_NAME "'s own checks until " BROWSER_NAME " is rebuilt.",
-        mismatch.linked_openssl_version, mismatch.curl_openssl_version);
-    window.show_page_card(BrowserWindow::PageCardSlot::RebuildNeeded, "This build of " BROWSER_NAME " is out of date", text, move(buttons));
+    buttons.append({ QObject::tr("Dismiss"), PageCard::ButtonRole::Primary, {} });
+    auto text = QObject::tr("%1 was built against OpenSSL %2, but your system's curl uses OpenSSL %3. Secure connections work without some of %1's own checks until %1 is rebuilt.")
+                    .arg(QStringLiteral(BROWSER_NAME), qstring_from_ak_string(mismatch.linked_openssl_version), qstring_from_ak_string(mismatch.curl_openssl_version));
+    window.show_page_card(BrowserWindow::PageCardSlot::RebuildNeeded, QObject::tr("This build of %1 is out of date").arg(QStringLiteral(BROWSER_NAME)), text, move(buttons));
 }
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)

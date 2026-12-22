@@ -248,7 +248,7 @@
                 folder: `<path d="M1.75 4.25a1.5 1.5 0 0 1 1.5-1.5h2.9l1.6 1.75h5a1.5 1.5 0 0 1 1.5 1.5v5.75a1.5 1.5 0 0 1-1.5 1.5H3.25a1.5 1.5 0 0 1-1.5-1.5z" />`,
             };
 
-            const sizeFormatter = new Intl.NumberFormat([], {
+            const sizeFormatter = new Intl.NumberFormat(document.documentElement.lang, {
                 maximumFractionDigits: 1,
             });
             const sizeUnits = [
@@ -287,12 +287,13 @@
 
                 const unit = unitForDownloadSize(download.totalSize);
                 const downloadedSize = Math.min(download.downloadedSize, download.totalSize);
-                return `${sizeFormatter.format(downloadedSize / unit.divisor)} of ${sizeFormatter.format(download.totalSize / unit.divisor)} ${unit.suffix}`;
+                return browserText("{0} of {1} {2}", sizeFormatter.format(downloadedSize / unit.divisor),
+                    sizeFormatter.format(download.totalSize / unit.divisor), unit.suffix);
             }
 
             function fromHostOf(download) {
                 const host = URL.parse(download.url)?.hostname;
-                return host ? ` from ${host}` : "";
+                return host ? browserText(" from {0}", host) : "";
             }
 
             function isActive(download) {
@@ -306,7 +307,7 @@
             function detailsOf(download) {
                 if (download.status === "in-progress") {
                     if (download.isWaitingToRetry)
-                        return [`Waiting to retry, ${downloadedSizeLabel(download)} downloaded`];
+                        return [browserText("Waiting to retry, {0} downloaded", downloadedSizeLabel(download))];
 
                     const details = [downloadedSizeLabel(download)];
                     if (download.bytesPerSecond > 0) details.push(` at ${sizeLabel(download.bytesPerSecond)}/s`);
@@ -316,20 +317,23 @@
 
                 if (download.status === "paused")
                     return [
-                        download.error ? `Paused: ${download.error}` : `Paused at ${downloadedSizeLabel(download)}`,
+                        download.error ? browserText("Paused: {0}", download.error) : browserText("Paused at {0}", downloadedSizeLabel(download)),
                     ];
 
                 if (download.status === "failed") {
-                    const failed = createElement("span", { className: "download-error", textContent: "Failed" });
-                    return [failed, download.error ? `: ${download.error}` : ` to download${fromHostOf(download)}`];
+                    const failed = createElement("span", {
+                        className: "download-error",
+                        textContent: browserText(download.error ? "Failed" : "Failed to download"),
+                    });
+                    return [failed, download.error ? browserText(": {0}", download.error) : fromHostOf(download)];
                 }
 
-                if (download.status === "canceled") return [`Canceled download${fromHostOf(download)}`];
+                if (download.status === "canceled") return [browserText("Canceled download"), fromHostOf(download)];
 
-                if (download.fileIsMissing) return [`File${fromHostOf(download)} moved or deleted`];
+                if (download.fileIsMissing) return [browserText("File moved or deleted"), fromHostOf(download)];
 
                 const details = [sizeLabel(download.downloadedSize), fromHostOf(download)];
-                if (download.folder) details.push(` in ${download.folder}`);
+                if (download.folder) details.push(browserText(" in {0}", download.folder));
                 return details;
             }
 
@@ -358,7 +362,8 @@
             }
 
             function createIconButton(className, action, label) {
-                const button = createElement("button", { className, title: label, ariaLabel: label });
+                const text = browserText(label);
+                const button = createElement("button", { className, title: text, ariaLabel: text });
                 button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${actionIcons[action]}</svg>`;
                 return button;
             }
@@ -375,7 +380,7 @@
                 return createElement("button", {
                     className: "menu-item",
                     role: "menuitem",
-                    textContent: label,
+                    textContent: browserText(label),
                     onclick: () => {
                         closeOpenMenu();
                         ladybird.sendMessage(message, { id: downloadId });

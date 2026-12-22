@@ -156,6 +156,12 @@ void SettingsUI::register_interfaces()
     register_interface("setLanguages"sv, [this](auto const& data) {
         set_languages(data);
     });
+    register_interface("setInterfaceLanguage"sv, [this](auto const& data) {
+        if (!data.is_string())
+            return;
+        Application::settings().set_interface_language(data.as_string());
+        broadcast_settings_change();
+    });
     register_interface("resetHostSetting"sv, [this](auto const& data) {
         reset_host_setting(data);
     });

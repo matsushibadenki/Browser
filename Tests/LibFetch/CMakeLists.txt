@@ -12,4 +12,5 @@ set(TEST_SOURCES
 )
 
 target_sources(TestLibFetch PRIVATE ${TEST_SOURCES})
+target_compile_definitions(TestLibFetch PRIVATE WEB_SHIELD_FILTER_LIST="${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/webShield.txt")
 target_link_libraries(TestLibFetch PRIVATE LibFetch LibHTTP LibIPC LibRequests LibThreading LibURL LibWebCommon)

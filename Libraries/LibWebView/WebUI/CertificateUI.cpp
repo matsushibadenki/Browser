@@ -6,6 +6,8 @@
 
 #include <AK/JsonObject.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/Loader/InterfaceLocale.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentPage.h>
@@ -42,21 +44,28 @@ static JsonArray certificate_error_reasons(BrowsingSession::CertificateException
     using enum Requests::CertificateError;
 
     JsonArray reasons;
+    auto catalog = Web::load_interface_catalog(Application::the().interface_locale());
+    auto append = [&](StringView source, Optional<StringView> argument = {}) {
+        auto text = catalog.get_string(source).value_or(MUST(String::from_utf8(source)));
+        if (argument.has_value())
+            text = MUST(text.replace("{0}"sv, *argument, ReplaceMode::All));
+        reasons.must_append(move(text));
+    };
     if (has_flag(certificate.errors, SelfSigned))
-        reasons.must_append("It is self-signed, or its chain ends at a self-signed root that Ladybird doesn't trust."sv);
+        append("It is self-signed, or its chain ends at a self-signed root that Ladybird doesn't trust."sv);
     if (has_flag(certificate.errors, UnknownIssuer))
-        reasons.must_append("It comes from an issuer that Ladybird doesn't know or doesn't trust."sv);
+        append("It comes from an issuer that Ladybird doesn't know or doesn't trust."sv);
     if (has_flag(certificate.errors, Expired))
-        reasons.must_append("It has expired. If the date and time of this computer are wrong, correct them instead."sv);
+        append("It has expired. If the date and time of this computer are wrong, correct them instead."sv);
     if (has_flag(certificate.errors, NotYetValid))
-        reasons.must_append("It isn't valid yet. If the date and time of this computer are wrong, correct them instead."sv);
+        append("It isn't valid yet. If the date and time of this computer are wrong, correct them instead."sv);
     if (has_flag(certificate.errors, NameMismatch))
-        reasons.must_append(MUST(String::formatted("It was issued for another site, not for {}.", certificate.host)));
+        append("It was issued for another site, not for {0}."sv, certificate.host.view());
     if (has_flag(certificate.errors, Other)) {
         if (certificate.error_details.is_empty())
-            reasons.must_append("It failed verification."sv);
+            append("It failed verification."sv);
         else
-            reasons.must_append(MUST(String::formatted("It failed verification: {}.", certificate.error_details)));
+            append("It failed verification: {0}."sv, certificate.error_details.view());
     }
     return reasons;
 }

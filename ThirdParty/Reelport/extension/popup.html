@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reelport</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body class="popup">
+  <header class="masthead">
+    <div class="brand"><img src="icons/icon48.png" alt="" width="34" height="34"><span>Reelport</span></div>
+    <div class="toolbar">
+      <button class="icon-button" id="hls-inspector" data-tooltip="hlsAnalyze"><i class="glyph waves" aria-hidden="true"></i></button>
+      <button class="icon-button" id="save-location" data-tooltip="confirmSaveLocation" aria-pressed="false" disabled><i class="glyph folder" aria-hidden="true"></i></button>
+      <button class="icon-button" id="downloads" data-tooltip="downloads"><i class="glyph download" aria-hidden="true"></i></button>
+      <button class="icon-button" id="site-access" data-tooltip="networkOff" aria-pressed="false"><i class="glyph radar" aria-hidden="true"></i></button>
+    </div>
+  </header>
+  <main>
+    <div class="page-context">
+      <span class="site-dot" aria-hidden="true"></span>
+      <span id="site" class="site-name"></span>
+      <button id="refresh" class="icon-button refresh-button" data-tooltip="refresh"><i class="glyph refresh" aria-hidden="true">↻</i></button>
+    </div>
+    <p id="download-status" class="notice" role="status" aria-atomic="true" hidden></p>
+    <section class="library" aria-labelledby="media-heading">
+      <div class="section-heading">
+        <h1 id="media-heading" data-i18n="mediaHeading"></h1>
+        <div class="toolbar">
+          <span id="count" class="count" hidden></span>
+          <button id="select-media" class="icon-button selection-button" aria-pressed="true"
+            data-tooltip="mediaSelection" hidden>
+            <i class="glyph filter" aria-hidden="true"></i>
+            <span id="selection-count" hidden></span>
+          </button>
+        </div>
+      </div>
+      <div id="size-filter" class="size-filter" hidden>
+        <div class="size-filter-heading">
+          <label for="size-limit" data-i18n="sizeLimit"></label>
+          <output id="size-value" for="size-limit" aria-live="off"></output>
+          <button id="size-reset" class="icon-button size-reset" data-tooltip="sizeReset" hidden><span aria-hidden="true">×</span></button>
+        </div>
+        <input id="size-limit" type="range" min="0" step="1" aria-controls="items">
+      </div>
+      <div id="format-tabs" class="format-tabs" role="tablist" data-tooltip="fileTypeTabs" hidden></div>
+      <div id="format-panel">
+        <ul id="items" aria-label="" hidden></ul>
+        <div id="empty" class="empty">
+          <span class="empty-art" aria-hidden="true"><i class="glyph film"></i></span>
+          <strong id="empty-title" data-i18n="searching" role="status"></strong>
+          <span id="empty-detail"></span>
+        </div>
+      </div>
+    </section>
+    <p id="notice" class="notice" role="status" hidden></p>
+  </main>
+  <footer>
+    <button id="record" class="record-button"><i class="record-dot" aria-hidden="true"></i><span data-i18n="recordTab" id="record-action"></span></button>
+    <button class="icon-button" data-tooltip="help"><i class="glyph info" aria-hidden="true">i</i></button>
+  </footer>
+</body>
+</html>

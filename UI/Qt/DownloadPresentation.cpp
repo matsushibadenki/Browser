@@ -8,14 +8,17 @@
 #include <AK/StdLibExtras.h>
 #include <AK/StringView.h>
 #include <UI/Qt/DownloadPresentation.h>
+#include <UI/Qt/StringUtils.h>
+
+#include <QObject>
 
 namespace Ladybird {
 
 static constexpr auto max_visible_downloads_in_popover = 5uz;
 
-static String download_count_text(u64 count, StringView singular, StringView plural)
+static QString download_count_text(u64 count, char const* singular, char const* plural)
 {
-    return MUST(String::formatted("{} {}", count, count == 1 ? singular : plural));
+    return QObject::tr(count == 1 ? singular : plural).arg(count);
 }
 
 static String download_percent_text(double progress)
@@ -70,18 +73,24 @@ String download_time_remaining_text(AK::Duration time_remaining)
 {
     auto seconds = time_remaining.to_seconds();
 
-    if (seconds < 60)
-        return MUST(String::formatted("{} left", download_count_text(max(seconds, static_cast<i64>(1)), "second"sv, "seconds"sv)));
+    if (seconds < 60) {
+        auto seconds_text = download_count_text(max(seconds, static_cast<i64>(1)), "%1 second", "%1 seconds");
+        return ak_string_from_qstring(QObject::tr("%1 left").arg(seconds_text));
+    }
 
     auto total_minutes = (seconds + 59) / 60;
-    if (total_minutes < 60)
-        return MUST(String::formatted("{} left", download_count_text(total_minutes, "minute"sv, "minutes"sv)));
+    if (total_minutes < 60) {
+        auto minutes_text = download_count_text(total_minutes, "%1 minute", "%1 minutes");
+        return ak_string_from_qstring(QObject::tr("%1 left").arg(minutes_text));
+    }
 
     auto hours = total_minutes / 60;
     auto minutes = total_minutes % 60;
+    auto hours_text = download_count_text(hours, "%1 hour", "%1 hours");
     if (minutes == 0)
-        return MUST(String::formatted("{} left", download_count_text(hours, "hour"sv, "hours"sv)));
-    return MUST(String::formatted("{} {} left", download_count_text(hours, "hour"sv, "hours"sv), download_count_text(minutes, "minute"sv, "minutes"sv)));
+        return ak_string_from_qstring(QObject::tr("%1 left").arg(hours_text));
+    auto minutes_text = download_count_text(minutes, "%1 minute", "%1 minutes");
+    return ak_string_from_qstring(QObject::tr("%1 %2 left").arg(hours_text, minutes_text));
 }
 
 String download_status_text(WebView::FileDownloader::Download const& download)
@@ -93,10 +102,10 @@ String download_status_text(WebView::FileDownloader::Download const& download)
     auto downloaded_size_text = [&]() {
         if (download.total_size.has_value() && *download.total_size > 0) {
             auto unit = unit_for_download_size(*download.total_size);
-            return MUST(String::formatted("{} of {} {}",
-                unitless_download_size_text(min(download.downloaded_size, *download.total_size), unit),
-                unitless_download_size_text(*download.total_size, unit),
-                unit.suffix));
+            auto downloaded = unitless_download_size_text(min(download.downloaded_size, *download.total_size), unit);
+            auto total = unitless_download_size_text(*download.total_size, unit);
+            return ak_string_from_qstring(QObject::tr("%1 of %2 %3").arg(qstring_from_ak_string(downloaded),
+                qstring_from_ak_string(total), qstring_from_ak_string(unit.suffix)));
         }
         return download_size_text(download.downloaded_size);
     };
@@ -104,26 +113,26 @@ String download_status_text(WebView::FileDownloader::Download const& download)
     switch (download.status) {
     case DownloadStatus::InProgress:
         if (download.is_waiting_to_retry)
-            return MUST(String::formatted("Waiting to retry, {} downloaded", downloaded_size_text()));
+            return ak_string_from_qstring(QObject::tr("Waiting to retry, %1 downloaded").arg(qstring_from_ak_string(downloaded_size_text())));
 
         if (auto time_remaining = download.estimated_time_remaining(); time_remaining.has_value())
             return MUST(String::formatted("{}, {}", downloaded_size_text(), download_time_remaining_text(*time_remaining)));
         if (!download.total_size.has_value() || *download.total_size == 0)
-            return MUST(String::formatted("{} downloaded", downloaded_size_text()));
+            return ak_string_from_qstring(QObject::tr("%1 downloaded").arg(qstring_from_ak_string(downloaded_size_text())));
         return downloaded_size_text();
     case DownloadStatus::Paused:
         if (download.error.has_value() && !download.error->is_empty())
-            return MUST(String::formatted("Paused: {}", *download.error));
-        return MUST(String::formatted("Paused at {}", downloaded_size_text()));
+            return ak_string_from_qstring(QObject::tr("Paused: %1").arg(qstring_from_ak_string(*download.error)));
+        return ak_string_from_qstring(QObject::tr("Paused at %1").arg(qstring_from_ak_string(downloaded_size_text())));
     case DownloadStatus::Completed:
         // NB: A finished download is the one with nothing else to say, so its status is just its size.
         return download_size_text(download.downloaded_size);
     case DownloadStatus::Canceled:
-        return "Canceled"_string;
+        return ak_string_from_qstring(QObject::tr("Canceled"));
     case DownloadStatus::Failed:
         if (download.error.has_value() && !download.error->is_empty())
-            return MUST(String::formatted("Failed: {}", *download.error));
-        return "Failed"_string;
+            return ak_string_from_qstring(QObject::tr("Failed: %1").arg(qstring_from_ak_string(*download.error)));
+        return ak_string_from_qstring(QObject::tr("Failed"));
     }
     VERIFY_NOT_REACHED();
 }
@@ -179,18 +188,18 @@ DownloadsButtonState downloads_button_state(ReadonlySpan<WebView::FileDownloader
     if (state.active_download_count > 0) {
         if (state.active_download_progress.has_value() && unknown_active_download_count == 0) {
             if (state.active_download_count == 1)
-                state.tooltip = MUST(String::formatted("Downloading ({})", download_percent_text(*state.active_download_progress)));
+                state.tooltip = ak_string_from_qstring(QObject::tr("Downloading (%1)").arg(qstring_from_ak_string(download_percent_text(*state.active_download_progress))));
             else
-                state.tooltip = MUST(String::formatted("{} downloads ({})", state.active_download_count, download_percent_text(*state.active_download_progress)));
+                state.tooltip = ak_string_from_qstring(QObject::tr("%1 downloads (%2)").arg(state.active_download_count).arg(qstring_from_ak_string(download_percent_text(*state.active_download_progress))));
         } else {
-            state.tooltip = download_count_text(state.active_download_count, "download in progress"sv, "downloads in progress"sv);
+            state.tooltip = ak_string_from_qstring(download_count_text(state.active_download_count, "%1 download in progress", "%1 downloads in progress"));
         }
     } else if (state.failed_download_count > 0) {
-        state.tooltip = download_count_text(state.failed_download_count, "download failed"sv, "downloads failed"sv);
+        state.tooltip = ak_string_from_qstring(download_count_text(state.failed_download_count, "%1 download failed", "%1 downloads failed"));
     } else if (state.paused_download_count > 0) {
-        state.tooltip = download_count_text(state.paused_download_count, "download paused"sv, "downloads paused"sv);
+        state.tooltip = ak_string_from_qstring(download_count_text(state.paused_download_count, "%1 download paused", "%1 downloads paused"));
     } else {
-        state.tooltip = "Downloads"_string;
+        state.tooltip = ak_string_from_qstring(QObject::tr("Downloads"));
     }
 
     return state;

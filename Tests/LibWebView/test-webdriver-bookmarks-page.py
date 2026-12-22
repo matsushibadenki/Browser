@@ -564,6 +564,7 @@ def run_test(webdriver_binary, import_only=False):
             bookmarks_path = Path(directory) / "config" / "Bookmarks.json"
             bookmarks_path.parent.mkdir()
             bookmarks_path.write_text(json.dumps({"version": 2, "items": BOOKMARKS}))
+            (bookmarks_path.parent / "Settings.json").write_text(json.dumps({"interfaceLanguage": "en"}))
 
             process, port = helpers["launch_webdriver"](webdriver_binary, "--profile-path", directory, env=environment)
             try:

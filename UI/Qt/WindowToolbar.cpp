@@ -498,7 +498,7 @@ public:
         : ToolbarButton(parent)
     {
         setObjectName("LadybirdDownloadsButton");
-        setAccessibleName("Downloads");
+        setAccessibleName(QObject::tr("Downloads"));
         // NB: The button stays checked while the list of downloads is open.
         setCheckable(true);
         setAutoRaise(true);
@@ -641,8 +641,8 @@ public:
         : ToolbarButton(parent)
     {
         setObjectName("LadybirdFeedbackButton");
-        setToolTip("Send feedback");
-        setAccessibleName("Send feedback");
+        setToolTip(QObject::tr("Send feedback"));
+        setAccessibleName(QObject::tr("Send feedback"));
         // NB: The button stays checked while the popover is open.
         setCheckable(true);
         setAutoRaise(true);
@@ -1083,10 +1083,10 @@ public:
 
         auto* header = new QHBoxLayout;
         header->setContentsMargins(10, 0, 6, 6);
-        auto* title = new QLabel("Downloads", this);
+        auto* title = new QLabel(QObject::tr("Downloads"), this);
         title->setObjectName("LadybirdDownloadsPopoverTitle");
         header->addWidget(title, 1);
-        m_clear_button = new QPushButton("Clear finished", this);
+        m_clear_button = new QPushButton(QObject::tr("Clear finished"), this);
         m_clear_button->setObjectName("LadybirdPopoverHeaderButton");
         m_clear_button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
         m_clear_button->setEnabled(false);
@@ -1097,7 +1097,7 @@ public:
         header->addWidget(m_clear_button);
         layout->addLayout(header);
 
-        m_empty_label = new QLabel("No downloads", this);
+        m_empty_label = new QLabel(QObject::tr("No downloads"), this);
         m_empty_label->setObjectName("LadybirdDownloadsEmpty");
         m_empty_label->setAlignment(Qt::AlignCenter);
         m_empty_label->setMinimumHeight(80);
@@ -1127,7 +1127,7 @@ public:
         separator_row->addWidget(separator);
         layout->addLayout(separator_row);
 
-        auto* show_all_button = new QPushButton("Show all downloads", this);
+        auto* show_all_button = new QPushButton(QObject::tr("Show all downloads"), this);
         show_all_button->setObjectName("LadybirdPopoverRow");
         QObject::connect(show_all_button, &QPushButton::clicked, this, [this] {
             if (on_open_all_downloads)
@@ -1338,8 +1338,8 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
 
     m_extensions_button = new ToolbarButton(m_toolbar);
     m_extensions_button->setObjectName("LadybirdExtensionsButton");
-    m_extensions_button->setToolTip("Extensions");
-    m_extensions_button->setAccessibleName("Extensions");
+    m_extensions_button->setToolTip(QObject::tr("Extensions"));
+    m_extensions_button->setAccessibleName(QObject::tr("Extensions"));
     // NB: The button stays checked while the popup of an extension is open.
     m_extensions_button->setCheckable(true);
     m_extensions_button->setAutoRaise(true);
@@ -1385,8 +1385,8 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     QObject::connect(m_reload_action, &QAction::triggered, application.reload_action(), &QAction::trigger);
     m_reload_bypassing_cache_action = new QAction(application.reload_bypassing_cache_action()->text(), this);
     QObject::connect(m_reload_bypassing_cache_action, &QAction::triggered, application.reload_bypassing_cache_action(), &QAction::trigger);
-    m_stop_action = new QAction("Stop", this);
-    m_stop_action->setToolTip("Stop loading this page");
+    m_stop_action = new QAction(QObject::tr("Stop"), this);
+    m_stop_action->setToolTip(QObject::tr("Stop loading this page"));
     QObject::connect(m_stop_action, &QAction::triggered, this, [this] {
         if (m_tab && m_tab->is_loaded())
             m_tab->view().stop_loading();
@@ -1440,7 +1440,7 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     navigation_button_layout->addWidget(m_reload_button);
 
     m_home_action = new QAction(application.navigate_home_action()->text(), this);
-    m_home_action->setToolTip("Go to the new tab page");
+    m_home_action->setToolTip(QObject::tr("Go to the new tab page"));
     QObject::connect(m_home_action, &QAction::triggered, application.navigate_home_action(), &QAction::trigger);
     m_home_button = create_toolbar_button(*navigation_button_cluster, *m_home_action);
     navigation_button_layout->addWidget(m_home_button);
@@ -2458,7 +2458,7 @@ static QWidgetAction* extension_menu_row(QMenu& menu, Hub::ExtensionAction const
     pin_button->setVisible(!action.is_sidebar);
     pin_button->setAutoRaise(true);
     pin_button->setText("Pin");
-    pin_button->setToolTip("Pin to Toolbar");
+    pin_button->setToolTip(QObject::tr("Pin to Toolbar"));
     pin_button->setAccessibleName(QString("Pin %1 to Toolbar").arg(qstring_from_ak_string(action.display_name)));
     QObject::connect(pin_button, &QToolButton::clicked, &menu, [&menu, on_pin = move(on_pin)] {
         menu.close();

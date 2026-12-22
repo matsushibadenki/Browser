@@ -216,6 +216,7 @@ NEVER_INLINE NO_STACK_PROTECTOR static ErrorOr<ProcessState> initialize_process(
     StringView echo_server_port_string_view {};
     StringView https_echo_server_port_string_view {};
     StringView default_time_zone {};
+    StringView interface_locale = "en"sv;
     bool file_origins_are_tuple_origins = false;
 
     StringView stats_log_directory;
@@ -237,6 +238,7 @@ NEVER_INLINE NO_STACK_PROTECTOR static ErrorOr<ProcessState> initialize_process(
     args_parser.add_option(https_echo_server_port_string_view, "HTTPS echo server port used in test internals", "https-echo-server-port", 0, "https_echo_server_port");
     args_parser.add_option(is_headless, "Report that the browser is running in headless mode", "headless");
     args_parser.add_option(default_time_zone, "Default time zone", "default-time-zone", 0, "time-zone-id");
+    args_parser.add_option(interface_locale, "Browser interface language", "interface-locale", 0, "locale");
     args_parser.add_option(file_origins_are_tuple_origins, "Treat file:// URLs as having tuple origins", "tuple-file-origins");
     args_parser.add_option(Core::ArgsParser::Option {
         .argument_mode = Core::ArgsParser::OptionArgumentMode::Required,
@@ -253,6 +255,7 @@ NEVER_INLINE NO_STACK_PROTECTOR static ErrorOr<ProcessState> initialize_process(
     });
 
     args_parser.parse(arguments);
+    Web::set_generated_pages_locale(interface_locale);
 
     // NB: A renderer that starts from its executable has its crash report from the start, so that a crash in the work
     //     below is reported too. A zygote has none, and each copy of it gets its own once it exists.

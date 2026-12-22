@@ -20,7 +20,7 @@ const updateDefaultBrowser = () => {
     const canMakeDefault = defaultBrowser === "not-default";
 
     defaultBrowserGroup.classList.toggle("hidden", !defaultBrowser);
-    defaultBrowserStatus.textContent = defaultBrowserFailure ?? DEFAULT_BROWSER_STATUS[defaultBrowser] ?? "";
+    defaultBrowserStatus.textContent = browserText(defaultBrowserFailure ?? DEFAULT_BROWSER_STATUS[defaultBrowser] ?? "");
     makeDefaultBrowser.classList.toggle("hidden", !canMakeDefault);
 
     // A control row is filled under the pointer, and a click anywhere on it reaches the control its label names. This

@@ -6,6 +6,7 @@
 
 import argparse
 import http.server
+import json
 import runpy
 import shutil
 import ssl
@@ -15,6 +16,7 @@ import threading
 import time
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
 
@@ -155,6 +157,28 @@ def check_go_back(session, https_url, http_origin):
     print("PASS: Go back on a certificate error page with no page before it opens a blank page")
 
 
+def check_localized_diagnostics(session, https_url, locale, network_heading, certificate_heading, try_again, go_back, show_details):
+    port = helpers["unused_port"]()
+    address = f"127.0.0.1:{port}"
+    session.navigate(f"http://{address}/")
+    session.wait_for_page("about:error", network_heading.format(address))
+
+    def text(selector):
+        return session.command("POST", "execute/sync", {
+            "script": "return [document.documentElement.lang, document.querySelector(arguments[0]).textContent.trim()]",
+            "args": [selector],
+        })
+
+    assert text("#try-again") == [locale, try_again]
+    assert text(".show-details") == [locale, show_details]
+
+    session.navigate(https_url)
+    session.wait_for_page("about:error", certificate_heading.format(urlsplit(https_url).netloc))
+    assert text("#go-back") == [locale, go_back]
+    assert text(".show-details") == [locale, show_details]
+    print(f"PASS: Network and certificate diagnostics use {locale}")
+
+
 def run_test(webdriver_binary):
     if shutil.which("openssl") is None:
         print("SKIP: openssl is needed to make a self-signed certificate")
@@ -163,23 +187,36 @@ def run_test(webdriver_binary):
     with tempfile.TemporaryDirectory() as directory:
         https_server = start_server(tls_context=self_signed_tls_context(directory))
         http_server = start_server()
-        process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
+        https_url = f"https://127.0.0.1:{https_server.server_port}/"
         try:
-            session = Session(port)
-            check_try_again(session)
-            check_go_back(
-                session,
-                f"https://127.0.0.1:{https_server.server_port}/",
-                f"http://127.0.0.1:{http_server.server_port}",
-            )
-            helpers["request"](port, "DELETE", f"/session/{session.id}")
+            languages = [
+                ("en", "Can’t reach {}", "Can’t connect securely to {}", "Try again", "Go back", "Show details"),
+                ("ja", "{} に接続できません", "{} に安全に接続できません", "再試行", "戻る", "詳細を表示"),
+                ("zh-CN", "无法连接到 {}", "无法安全连接到 {}", "重试", "返回", "显示详情"),
+            ]
+            for locale, *translations in languages:
+                profile = Path(directory) / locale
+                (profile / "config").mkdir(parents=True)
+                (profile / "config/Settings.json").write_text(json.dumps({
+                    "interfaceLanguage": locale,
+                    "backgroundNetworking": {"enabled": False},
+                }))
+                process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", str(profile))
+                try:
+                    session = Session(port)
+                    check_localized_diagnostics(session, https_url, locale, *translations)
+                    if locale == "en":
+                        check_try_again(session)
+                        check_go_back(session, https_url, f"http://127.0.0.1:{http_server.server_port}")
+                    helpers["request"](port, "DELETE", f"/session/{session.id}")
+                finally:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
         finally:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
             for server in (https_server, http_server):
                 server.shutdown()
                 server.server_close()

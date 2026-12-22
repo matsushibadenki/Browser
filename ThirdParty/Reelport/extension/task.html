@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reelport</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="task.js"></script>
+</head>
+<body class="task">
+  <main class="workspace">
+    <header class="masthead">
+      <div class="brand"><img src="icons/icon48.png" alt="" width="34" height="34"><span>Reelport</span></div>
+    </header>
+    <section class="task-card" aria-labelledby="task-title">
+      <div class="task-banner">
+        <span class="media-mark stream-mark" id="task-mark" aria-hidden="true"><i class="glyph waves"></i></span>
+        <span id="mode" class="file-type">HLS</span>
+      </div>
+      <h1 id="task-title" data-i18n="hlsTitle"></h1>
+      <p id="filename" class="task-name" hidden></p>
+      <form id="hls-input" hidden>
+        <label class="task-field">
+          <span data-i18n="hlsImportFile"></span>
+          <input id="hls-file" type="file" accept=".m3u8,application/vnd.apple.mpegurl,application/x-mpegURL">
+        </label>
+        <label class="task-field url-field">
+          <span data-i18n="hlsImportUrl"></span>
+          <input id="hls-url" type="url" placeholder="https://…" spellcheck="false" autocomplete="off">
+        </label>
+        <button id="hls-load" class="secondary" type="submit" data-i18n="hlsAnalyze"></button>
+      </form>
+      <p id="status" class="notice" role="status" hidden></p>
+      <label id="quality-field" class="task-field" hidden>
+        <span data-i18n="quality"></span>
+        <select id="quality"></select>
+      </label>
+      <label id="audio-field" class="task-field" hidden>
+        <span data-i18n="hlsAudio"></span>
+        <select id="audio"></select>
+      </label>
+      <button id="compare-sizes" class="secondary" hidden></button>
+      <label id="format-field" class="task-field" hidden>
+        <span data-i18n="hlsOutputFormat"></span>
+        <select id="format">
+          <option value="mp4">MP4 (.mp4)</option>
+          <option value="ts">MPEG-TS (.ts)</option>
+        </select>
+      </label>
+      <div class="progress-wrap" id="progress-wrap" hidden>
+        <progress id="progress" max="100" aria-label=""></progress>
+        <span id="progress-detail"></span>
+      </div>
+      <div class="task-actions">
+        <button class="primary" id="primary" hidden></button>
+        <button class="secondary" id="secondary" hidden></button>
+        <button class="secondary" id="record-source" hidden></button>
+      </div>
+      <p id="record-source-status" class="notice" role="status" hidden></p>
+      <details id="hls-sources" class="sources-panel" hidden>
+        <summary><span data-i18n="hlsSources"></span><span id="source-total"></span></summary>
+        <div class="source-actions">
+          <button id="measure-sources" class="secondary" data-i18n="hlsMeasure"></button>
+          <button id="export-sources" class="secondary" data-i18n="hlsSourceExport"></button>
+        </div>
+        <p id="source-note" class="notice" role="status" hidden></p>
+        <ul id="source-list" class="source-list"></ul>
+        <button id="more-sources" class="secondary" data-i18n="hlsMoreSources" hidden></button>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

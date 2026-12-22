@@ -506,7 +506,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
         chip->installEventFilter(this);
 
     update_text_margins();
-    setPlaceholderText("Search or enter address");
+    setPlaceholderText(QObject::tr("Search or enter address"));
     update_location_icon();
 
     m_omnibox.on_display_change = [this](WebView::Omnibox::Display const& display) {
@@ -1484,7 +1484,7 @@ void LocationEdit::update_location_icon()
         m_shows_site_settings_button = true;
         m_leading_icon_button->setIconSize({ 16, 16 });
         m_leading_icon_button->setFixedSize(LOCATION_SITE_SETTINGS_BUTTON_WIDTH, LOCATION_PILL_HEIGHT);
-        m_leading_icon_button->setToolTip("Site settings");
+        m_leading_icon_button->setToolTip(QObject::tr("Site settings"));
         show_indicator(LOCATION_TEXT_MARGIN_FOR_TEXT_X);
     };
 
@@ -1493,14 +1493,15 @@ void LocationEdit::update_location_icon()
         m_leading_icon_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         m_leading_icon_button->setIcon(create_chrome_icon(ChromeIcon::Warning, Theme::chrome(*this).warning_ink));
         m_leading_icon_button->setIconSize({ 14, 14 });
-        m_leading_icon_button->setText("Not secure");
+        auto const text = QObject::tr("Not secure");
+        m_leading_icon_button->setText(text);
 
         auto font = m_leading_icon_button->font();
         font.setPixelSize(12);
         font.setWeight(QFont::Medium);
-        auto width = QFontMetrics(font).horizontalAdvance("Not secure") + 14 + 5 + LOCATION_PILL_HORIZONTAL_PADDING;
+        auto width = QFontMetrics(font).horizontalAdvance(text) + 14 + 5 + LOCATION_PILL_HORIZONTAL_PADDING;
         m_leading_icon_button->setFixedSize(width, LOCATION_PILL_HEIGHT);
-        m_leading_icon_button->setToolTip("The connection to this site is not secure");
+        m_leading_icon_button->setToolTip(QObject::tr("The connection to this site is not secure"));
         // NB: The pill is wider than the icon, so the text follows it.
         show_indicator(leading_indicator_inset(*this, *m_leading_icon_button) + width + LOCATION_LEADING_ITEM_GAP - LOCATION_TEXT_PADDING);
     };

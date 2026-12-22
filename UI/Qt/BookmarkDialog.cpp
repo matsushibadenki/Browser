@@ -130,16 +130,16 @@ BookmarkDialog::BookmarkDialog(QWidget* parent, Type type, Optional<URL::URL con
 
     switch (type) {
     case Type::AddBookmark:
-        setWindowTitle("Add bookmark");
+        setWindowTitle(QObject::tr("Add bookmark"));
         break;
     case Type::EditBookmark:
-        setWindowTitle("Edit bookmark");
+        setWindowTitle(QObject::tr("Edit bookmark"));
         break;
     case Type::AddFolder:
-        setWindowTitle("Add folder");
+        setWindowTitle(QObject::tr("Add folder"));
         break;
     case Type::EditFolder:
-        setWindowTitle("Edit folder");
+        setWindowTitle(QObject::tr("Edit folder"));
         break;
     }
 

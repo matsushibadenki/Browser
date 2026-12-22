@@ -1,0 +1,57 @@
+name: WebShield
+options:
+  deploymentTarget:
+    macOS: "27.0"
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "6"
+    ENABLE_HARDENED_RUNTIME: YES
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  WebShield:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: [Sandbox.entitlements]
+    dependencies:
+      - target: WebShieldExtension
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.webshield.safari
+        CODE_SIGN_ENTITLEMENTS: App/Sandbox.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MACH_O_TYPE: mh_execute
+  WebShieldExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: NativeExtension
+        excludes: [Info.plist]
+      - path: Extension
+        excludes: [icons, _locales]
+        buildPhase: resources
+      - path: Extension/icons
+        type: folder
+        buildPhase: resources
+      - path: Extension/_locales
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.webshield.safari.Extension
+        PRODUCT_NAME: WebShield Extension
+        CODE_SIGN_ENTITLEMENTS: App/Sandbox.entitlements
+        INFOPLIST_FILE: NativeExtension/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+schemes:
+  WebShield:
+    build:
+      targets:
+        WebShield: all

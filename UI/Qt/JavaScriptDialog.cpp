@@ -138,10 +138,10 @@ JavaScriptDialog::JavaScriptDialog(QWidget* parent)
     m_password_text = new NativeTextEditingLineEdit(m_panel);
     m_password_text->setObjectName("LadybirdJavaScriptDialogPassword");
     m_password_text->setEchoMode(QLineEdit::Password);
-    m_password_text->setPlaceholderText("Password");
+    m_password_text->setPlaceholderText(tr("Password"));
     panel_layout->addWidget(m_password_text);
 
-    m_block_further_dialogs = new PopoverCheckBox("Don't let this site show more dialogs", m_panel);
+    m_block_further_dialogs = new PopoverCheckBox(tr("Don't let this site show more dialogs"), m_panel);
     m_block_further_dialogs->setObjectName("LadybirdJavaScriptDialogBlockFurtherDialogs");
     panel_layout->addWidget(m_block_further_dialogs);
 
@@ -178,7 +178,7 @@ void JavaScriptDialog::show_alert(QString const& title, QString const& message, 
 
 void JavaScriptDialog::show_before_unload(QString const& title)
 {
-    open(Type::BeforeUnload, title, "Leave this page? Your changes may not be saved.");
+    open(Type::BeforeUnload, title, tr("Leave this page? Your changes may not be saved."));
 }
 
 void JavaScriptDialog::show_confirm(QString const& title, QString const& message, OfferToBlockFurtherDialogs offer_to_block_further_dialogs)
@@ -232,7 +232,7 @@ void JavaScriptDialog::open(Type type, QString const& title, QString const& mess
     auto asks_for_text = type == Type::Prompt || type == Type::Authentication;
     m_prompt_text->setVisible(asks_for_text);
     m_prompt_text->setText(default_text);
-    m_prompt_text->setPlaceholderText(type == Type::Authentication ? "Username" : "");
+    m_prompt_text->setPlaceholderText(type == Type::Authentication ? tr("Username") : QString {});
     m_password_text->setVisible(type == Type::Authentication);
     m_password_text->clear();
     m_block_further_dialogs->setChecked(false);
@@ -253,12 +253,12 @@ void JavaScriptDialog::open(Type type, QString const& title, QString const& mess
     if (type == Type::BeforeUnload) {
         VERIFY(ok_button);
         VERIFY(cancel_button);
-        ok_button->setText("Leave");
-        cancel_button->setText("Stay");
+        ok_button->setText(tr("Leave"));
+        cancel_button->setText(tr("Stay"));
     }
     if (type == Type::Authentication) {
         VERIFY(ok_button);
-        ok_button->setText("Sign In");
+        ok_button->setText(tr("Sign In"));
     }
     if (ok_button)
         ok_button->setDefault(!asks_for_text);

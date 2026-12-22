@@ -117,7 +117,7 @@ void set_details(QFormLayout& form, ReadonlySpan<WebView::ReportDetail> details,
 
     for (auto const& detail : details) {
         // Labels stay on one line, so each value starts level with its label however far it wraps.
-        auto* label = create_label(qstring_from_ak_string(detail.label), parent);
+        auto* label = create_label(translate_browser_message(detail.label), parent);
         label->setWordWrap(false);
         auto* value = create_label(qstring_from_ak_string(detail.value), parent);
         if (detail.is_code)
@@ -251,7 +251,7 @@ void show_actions(ReadonlySpan<QPushButton*> all_actions, ReadonlySpan<QPushButt
 QString retry_message(String const& reason, u32 retry_number, u32 maximum_retries, u32 delay_seconds)
 {
     return QObject::tr("%1 Trying again in %2 seconds (%3 of %4)…")
-        .arg(qstring_from_ak_string(reason))
+        .arg(translate_browser_message(reason))
         .arg(delay_seconds)
         .arg(retry_number)
         .arg(maximum_retries);

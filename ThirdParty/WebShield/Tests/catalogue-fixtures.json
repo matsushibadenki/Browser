@@ -1,0 +1,31 @@
+{
+  "hosts": {
+    "doubleclick.net": "google-ad-fixture.test",
+    "yads.c.yimg.jp": "yads-fixture.test",
+    "js-sec.indexww.com": "index-ad-fixture.test",
+    "connect.facebook.net": "meta-cdn-fixture.test",
+    "www.facebook.com": "meta-web-fixture.test",
+    "plausible.io": "plausible-fixture.test",
+    "onetrust.io": "consent-provider-fixture.test",
+    "consent.onetrust.io": "consent.consent-provider-fixture.test",
+    "checkout.example.test": "payment-fixture.test"
+  },
+  "resources": [
+    ["google-ad", "image", "doubleclick.net", "/creative.gif", true],
+    ["yads", "script", "yads.c.yimg.jp", "/js/yads-async.js", true],
+    ["index-ad", "script", "js-sec.indexww.com", "/ht/p/example.js", true],
+    ["meta-pixel-sdk", "script", "connect.facebook.net", "/ja_JP/fbevents.js?v=1", true],
+    ["meta-pixel-config", "script", "connect.facebook.net", "/signals/config/123", true],
+    ["meta-image-event", "image", "www.facebook.com", "/tr/?id=123", true],
+    ["plausible-tracker", "script", "plausible.io", "/js/pa-fixture.js", true],
+    ["plausible-post-event", "post", "plausible.io", "/api/event", true],
+    ["plausible-post-with-query", "post", "plausible.io", "/api/event?source=fixture", true],
+    ["meta-login-sdk", "script", "connect.facebook.net", "/en_US/sdk.js", false],
+    ["meta-login-frame", "frame", "www.facebook.com", "/plugins/login_button.php", false],
+    ["plausible-dashboard", "frame", "plausible.io", "/share/example.test?auth=fixture", false],
+    ["plausible-dashboard-query", "post", "plausible.io", "/api/v2/query", false],
+    ["consent-choice", "get", "consent.onetrust.io", "/preferences", false],
+    ["checkout-frame", "frame", "checkout.example.test", "/checkout", false],
+    ["checkout-button", "script", "checkout.example.test", "/checkout.js", false]
+  ]
+}

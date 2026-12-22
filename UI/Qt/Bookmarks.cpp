@@ -79,7 +79,7 @@ QList<QKeySequence> Bookmarks::shortcuts()
 
 void Bookmarks::create_actions()
 {
-    m_manage_bookmarks_action = create_action(m_action_owner, "Manage Bookmarks"sv, []() {
+    m_manage_bookmarks_action = create_action(m_action_owner, ak_string_from_qstring(QObject::tr("Manage Bookmarks")), []() {
         Application::the().activate_or_open_tab_with_url(URL::about_bookmarks());
     });
     m_manage_bookmarks_action->setShortcut(manage_bookmarks_shortcut);
@@ -103,13 +103,13 @@ void Bookmarks::create_actions()
     m_show_bookmarks_bar_on_hover_action = add_show_bookmarks_bar_option("Only When Hovering the Navigation Toolbar"sv, WebView::ShowBookmarksBar::OnHover);
     m_show_bookmarks_bar_on_new_tab_page_action = add_show_bookmarks_bar_option("Only on the New Tab Page"sv, WebView::ShowBookmarksBar::OnNewTabPage);
 
-    m_toggle_bookmark_action = create_action(m_action_owner, "Toggle Bookmark"sv, []() {
+    m_toggle_bookmark_action = create_action(m_action_owner, ak_string_from_qstring(QObject::tr("Toggle Bookmark")), []() {
         Application::the().show_bookmark_popover();
     });
     m_toggle_bookmark_action->setShortcut(toggle_bookmark_shortcut);
     update_toggle_bookmark_action();
 
-    m_bookmark_all_tabs_action = create_action(m_action_owner, "Bookmark All Tabs…"sv, [this]() {
+    m_bookmark_all_tabs_action = create_action(m_action_owner, ak_string_from_qstring(QObject::tr("Bookmark All Tabs…")), [this]() {
         auto bookmarks = Application::the().bookmarks_for_all_tabs_in_active_window();
         if (bookmarks.is_empty())
             return;
@@ -125,7 +125,7 @@ void Bookmarks::create_actions()
     });
     m_bookmark_all_tabs_action->setShortcut(bookmark_all_tabs_shortcut);
 
-    m_toggle_bookmark_bar_action = create_action(m_action_owner, "Show Bookmarks Bar"sv, [this]() {
+    m_toggle_bookmark_bar_action = create_action(m_action_owner, ak_string_from_qstring(QObject::tr("Show Bookmarks Bar")), [this]() {
         if (Application::settings().appearance().show_bookmarks_bar == WebView::ShowBookmarksBar::Always)
             m_show_bookmarks_bar_never_action->trigger();
         else
@@ -141,7 +141,7 @@ void Bookmarks::create_actions()
 
 void Bookmarks::add_show_bookmarks_bar_menu(QMenu& parent)
 {
-    auto* menu = parent.addMenu("Show Bookmarks Bar");
+    auto* menu = parent.addMenu(QObject::tr("Show Bookmarks Bar"));
     menu->addAction(m_show_bookmarks_bar_always_action);
     menu->addAction(m_show_bookmarks_bar_never_action);
     menu->addAction(m_show_bookmarks_bar_on_hover_action);
@@ -156,7 +156,7 @@ void Bookmarks::add_show_bookmarks_bar_menu(QMenu& parent)
 
 QMenu& Bookmarks::create_menu(QWidget& parent)
 {
-    auto* menu = ChromeStyle::create_width_limited_menu("&Bookmarks", parent);
+    auto* menu = ChromeStyle::create_width_limited_menu(QObject::tr("&Bookmarks"), parent);
     menu->addAction(m_manage_bookmarks_action);
     add_show_bookmarks_bar_menu(*menu);
     menu->addSeparator();
@@ -244,20 +244,20 @@ QMenu& Bookmarks::create_context_menu(QWidget& parent, ContextMenuType type, Str
     switch (type) {
     case ContextMenuType::Bar:
         menu->setTitle("Bookmarks Bar Context Menu");
-        add_menu_action(*menu, "Add Bookmark…"sv, move(add_bookmark));
-        add_menu_action(*menu, "New Folder…"sv, move(add_folder));
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Add Bookmark…")), move(add_bookmark));
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("New Folder…")), move(add_folder));
         break;
 
     case ContextMenuType::Bookmark: {
         menu->setTitle("Bookmark Context Menu");
 
-        add_menu_action(*menu, "Open in New Tab"sv, [this, id]() { open_in_new_tab(id, Web::HTML::ActivateTab::Yes); });
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Open in New Tab")), [this, id]() { open_in_new_tab(id, Web::HTML::ActivateTab::Yes); });
         if (auto* tab = Application::the().active_tab(); !tab || tab->view().is_private() == WebView::IsPrivate::No) {
-            add_menu_action(*menu, "Open in New Window"sv, [this, id]() { open_url_in_new_window(id, WebView::IsPrivate::No); });
+            add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Open in New Window")), [this, id]() { open_url_in_new_window(id, WebView::IsPrivate::No); });
         }
-        add_menu_action(*menu, "Open in Private Window"sv, [this, id]() { open_url_in_new_window(id, WebView::IsPrivate::Yes); });
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Open in Private Window")), [this, id]() { open_url_in_new_window(id, WebView::IsPrivate::Yes); });
         menu->addSeparator();
-        add_menu_action(*menu, "Edit…"sv, [this, id, parent_folder_id]() {
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Edit…")), [this, id, parent_folder_id]() {
             auto current_bookmark = m_store.find_item_by_id(id);
             if (!current_bookmark.has_value() || !current_bookmark->is_bookmark())
                 return;
@@ -277,23 +277,23 @@ QMenu& Bookmarks::create_context_menu(QWidget& parent, ContextMenuType type, Str
                     m_store.move_item(id, result.target_folder_id, NumericLimits<size_t>::max());
             });
         });
-        add_menu_action(*menu, "Copy Link"sv, [this, id]() {
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Copy Link")), [this, id]() {
             auto bookmark = m_store.find_item_by_id(id);
             if (!bookmark.has_value() || !bookmark->is_bookmark())
                 return;
             Application::the().set_clipboard_text(MUST(String::from_byte_string(WebView::url_text_to_copy(bookmark->bookmark().url))));
         });
-        add_menu_action(*menu, "Delete"sv, [this, id]() { m_store.remove_item(id); });
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Delete")), [this, id]() { m_store.remove_item(id); });
         menu->addSeparator();
-        add_menu_action(*menu, "New Folder…"sv, move(add_folder));
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("New Folder…")), move(add_folder));
         break;
     }
 
     case ContextMenuType::Folder:
         menu->setTitle("Bookmark Folder Context Menu");
-        add_menu_action(*menu, "Open All in Tabs"sv, [this, id]() { open_folder_in_new_tabs(id); });
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Open All in Tabs")), [this, id]() { open_folder_in_new_tabs(id); });
         menu->addSeparator();
-        add_menu_action(*menu, "Edit Folder…"sv, [this, id, parent_folder_id]() {
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Edit Folder…")), [this, id, parent_folder_id]() {
             auto current_folder = m_store.find_item_by_id(id);
             if (!current_folder.has_value() || !current_folder->is_folder())
                 return;
@@ -304,10 +304,10 @@ QMenu& Bookmarks::create_context_menu(QWidget& parent, ContextMenuType type, Str
                     m_store.move_item(id, result.target_folder_id, NumericLimits<size_t>::max());
             });
         });
-        add_menu_action(*menu, "Delete Folder"sv, [this, id]() { m_store.remove_item(id); });
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Delete Folder")), [this, id]() { m_store.remove_item(id); });
         menu->addSeparator();
-        add_menu_action(*menu, "Add Bookmark…"sv, move(add_bookmark));
-        add_menu_action(*menu, "New Folder…"sv, move(add_folder));
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Add Bookmark…")), move(add_bookmark));
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("New Folder…")), move(add_folder));
         break;
     }
 
@@ -326,8 +326,8 @@ QMenu& Bookmarks::create_context_menu_for_items(QWidget& parent, ReadonlySpan<St
         menu->addSeparator();
     }
 
-    add_menu_action(*menu, "Move to Folder…"sv, move(on_move));
-    add_menu_action(*menu, "Delete"sv, move(on_delete));
+    add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Move to Folder…")), move(on_move));
+    add_menu_action(*menu, ak_string_from_qstring(QObject::tr("Delete")), move(on_delete));
     return *menu;
 }
 
@@ -380,7 +380,7 @@ QMenu& Bookmarks::create_folder_menu(QWidget& parent, BookmarkItem const& item, 
     }
 
     if (folder.children.is_empty())
-        add_menu_action(*menu, "(Empty)"sv)->setEnabled(false);
+        add_menu_action(*menu, ak_string_from_qstring(QObject::tr("(Empty)")))->setEnabled(false);
 
     if (bookmark_count > 0) {
         menu->addSeparator();

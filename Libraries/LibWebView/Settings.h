@@ -252,6 +252,7 @@ struct WEBVIEW_API SettingsData {
     URL::URL m_new_tab_page_url;
     bool m_restore_previous_session { false };
     Vector<String> m_languages;
+    String m_interface_language { "system"_string };
     bool m_translation_prefers_higher_quality { false };
 
     Appearance m_appearance;
@@ -273,7 +274,7 @@ struct WEBVIEW_API SettingsData {
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
     bool m_update_checks_enabled { true };
 #endif
-    bool m_content_blocker_enabled { false };
+    bool m_content_blocker_enabled { true };
     HashTable<String> m_content_blocker_disabled_sites;
     Vector<ContentBlockerList> m_content_blocker_lists;
     String m_custom_content_blocker_filters;
@@ -336,6 +337,8 @@ public:
     static Vector<String> parse_json_languages(JsonValue const&);
     Vector<String> const& languages() const { return m_languages; }
     void set_languages(Vector<String>);
+    StringView interface_language() const { return m_interface_language; }
+    void set_interface_language(String);
 
     // Whether pages are translated with the platform's higher-quality models, rather than its faster ones.
     bool translation_prefers_higher_quality() const { return m_translation_prefers_higher_quality; }

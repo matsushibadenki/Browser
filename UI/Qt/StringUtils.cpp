@@ -9,6 +9,8 @@
 #include <LibURL/Parser.h>
 #include <UI/Qt/StringUtils.h>
 
+#include <QCoreApplication>
+
 AK::ByteString ak_byte_string_from_qstring(QString const& qstring)
 {
     auto utf8_data = qstring.toUtf8();
@@ -29,6 +31,15 @@ String ak_string_from_qstring(QString const& qstring)
 QString qstring_from_ak_string(StringView ak_string)
 {
     return QString::fromUtf8(ak_string.characters_without_null_termination(), static_cast<qsizetype>(ak_string.length()));
+}
+
+QString translate_browser_message(StringView source)
+{
+    // Messages from the Hub can contain raw technical details. Preserve them when they have no catalog entry.
+    if (source.contains('\0'))
+        return qstring_from_ak_string(source);
+    auto message = source.to_byte_string();
+    return QCoreApplication::translate("BrowserInterface", message.characters());
 }
 
 Utf16String utf16_string_from_qstring(QString const& string)

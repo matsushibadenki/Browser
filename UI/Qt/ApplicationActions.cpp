@@ -83,7 +83,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
 {
     auto* menu_bar = new QMenuBar();
 
-    auto* file_menu = menu_bar->addMenu("&File");
+    auto* file_menu = menu_bar->addMenu(QObject::tr("&File"));
     file_menu->addAction(m_new_tab_action);
     file_menu->addAction(m_new_window_action);
     file_menu->addAction(m_new_private_window_action);
@@ -101,7 +101,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     file_menu->addSeparator();
     file_menu->addAction(m_quit_action);
 
-    auto* edit_menu = menu_bar->addMenu("&Edit");
+    auto* edit_menu = menu_bar->addMenu(QObject::tr("&Edit"));
     if (for_browser_window == ForBrowserWindow::Yes) {
         edit_menu->addAction(m_undo_action);
         edit_menu->addAction(m_redo_action);
@@ -121,7 +121,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     }
     edit_menu->addAction(m_open_settings_action);
 
-    auto* view_menu = menu_bar->addMenu("&View");
+    auto* view_menu = menu_bar->addMenu(QObject::tr("&View"));
     if (for_browser_window == ForBrowserWindow::Yes) {
         view_menu->addAction(m_open_next_tab_action);
         view_menu->addAction(m_open_previous_tab_action);
@@ -144,14 +144,14 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
         view_menu->addAction(m_move_focus_action);
         view_menu->addSeparator();
 
-        auto* zoom_menu = view_menu->addMenu("&Zoom");
+        auto* zoom_menu = view_menu->addMenu(QObject::tr("&Zoom"));
         zoom_menu->addAction(m_zoom_in_action);
         zoom_menu->addAction(m_zoom_out_action);
         zoom_menu->addAction(m_reset_zoom_action);
 
         // The translation menu is the active tab's, so it's filled in as it opens.
         if (Application::the().has_translator()) {
-            auto* translation_menu = view_menu->addMenu("&Translation");
+            auto* translation_menu = view_menu->addMenu(QObject::tr("&Translation"));
 
             QObject::connect(translation_menu, &QMenu::aboutToShow, translation_menu, [this, translation_menu]() {
                 if (auto* tab = active_tab())
@@ -162,9 +162,9 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
         }
         view_menu->addSeparator();
     }
-    view_menu->addMenu("Color Scheme")->addActions(m_color_scheme_actions->actions());
-    view_menu->addMenu("Contrast")->addActions(m_contrast_actions->actions());
-    view_menu->addMenu("Motion")->addActions(m_motion_actions->actions());
+    view_menu->addMenu(QObject::tr("Color Scheme"))->addActions(m_color_scheme_actions->actions());
+    view_menu->addMenu(QObject::tr("Contrast"))->addActions(m_contrast_actions->actions());
+    view_menu->addMenu(QObject::tr("Motion"))->addActions(m_motion_actions->actions());
     view_menu->addSeparator();
 
     if constexpr (show_menu_bar_option_available())
@@ -178,7 +178,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     } else {
         // The Task Manager needs no browser window, so it can be opened while none is focused, such as right after
         // it was closed.
-        auto* inspect_menu = menu_bar->addMenu("&Inspect");
+        auto* inspect_menu = menu_bar->addMenu(QObject::tr("&Inspect"));
         inspect_menu->addAction(m_open_task_manager_action);
     }
     menu_bar->addMenu(help_menu());
@@ -380,25 +380,25 @@ QSet<QKeySequence> Application::shortcuts_for_window(QWidget const& window) cons
 void Application::create_application_actions(PageOptions const& options)
 {
     m_bookmarks_menu = &m_bookmarks->create_menu(*m_application_menu_owner);
-    m_history_menu = ChromeStyle::create_width_limited_menu("Hi&story", *m_application_menu_owner);
-    m_inspect_menu = new QMenu("&Inspect", m_application_menu_owner);
-    m_debug_menu = new QMenu("Debu&g", m_application_menu_owner);
-    m_help_menu = new QMenu("&Help", m_application_menu_owner);
+    m_history_menu = ChromeStyle::create_width_limited_menu(QObject::tr("Hi&story"), *m_application_menu_owner);
+    m_inspect_menu = new QMenu(QObject::tr("&Inspect"), m_application_menu_owner);
+    m_debug_menu = new QMenu(QObject::tr("Debu&g"), m_application_menu_owner);
+    m_help_menu = new QMenu(QObject::tr("&Help"), m_application_menu_owner);
 
-    auto make_action = [&](StringView text, Function<void()> callback = {}) {
-        return create_action(*m_application_menu_owner, text, move(callback));
+    auto make_action = [&](char const* text, Function<void()> callback = {}) {
+        return create_action(*m_application_menu_owner, ak_string_from_qstring(QObject::tr(text)), move(callback));
     };
 
-    m_new_tab_action = make_action("New &Tab"sv, [this]() { open_new_tab(); });
+    m_new_tab_action = make_action("New &Tab", [this]() { open_new_tab(); });
 
-    m_new_window_action = make_action("New &Window"sv, [this]() { open_new_window(WebView::IsPrivate::No); });
+    m_new_window_action = make_action("New &Window", [this]() { open_new_window(WebView::IsPrivate::No); });
 
-    m_new_private_window_action = make_action("New Pri&vate Window"sv, [this]() { open_new_window(WebView::IsPrivate::Yes); });
+    m_new_private_window_action = make_action("New Pri&vate Window", [this]() { open_new_window(WebView::IsPrivate::Yes); });
 
-    m_reopen_recently_closed_tab_action = make_action("&Reopen Closed Tab"sv, [this]() { reopen_recently_closed_tab(active_window_if_any()); });
+    m_reopen_recently_closed_tab_action = make_action("&Reopen Closed Tab", [this]() { reopen_recently_closed_tab(active_window_if_any()); });
     update_reopen_recently_closed_actions();
 
-    m_close_current_tab_action = make_action("&Close Current Tab"sv, [this]() {
+    m_close_current_tab_action = make_action("&Close Current Tab", [this]() {
         if (auto* window = active_extension_window()) {
             window->close();
             return;
@@ -419,80 +419,80 @@ void Application::create_application_actions(PageOptions const& options)
         tab->request_close();
     });
 
-    m_close_current_window_action = make_action("Close Current Win&dow"sv, [this]() {
+    m_close_current_window_action = make_action("Close Current Win&dow", [this]() {
         if (auto* window = active_extension_window())
             window->close();
         else if (auto* window = active_window_if_any())
             window->close();
     });
 
-    m_open_next_tab_action = make_action("Open &Next Tab"sv, [this]() {
+    m_open_next_tab_action = make_action("Open &Next Tab", [this]() {
         if (auto* window = active_window_if_any())
             window->open_next_tab();
     });
 
-    m_open_previous_tab_action = make_action("Open &Previous Tab"sv, [this]() {
+    m_open_previous_tab_action = make_action("Open &Previous Tab", [this]() {
         if (auto* window = active_window_if_any())
             window->open_previous_tab();
     });
 
-    m_search_tabs_action = make_action("&Search Tabs…"sv, [this]() {
+    m_search_tabs_action = make_action("&Search Tabs…", [this]() {
         if (auto* window = active_window_if_any())
             window->show_all_tabs();
     });
 
-    m_open_file_action = make_action("&Open File…"sv, [this]() { open_file(); });
+    m_open_file_action = make_action("&Open File…", [this]() { open_file(); });
 
-    m_open_settings_action = make_action("Settings"sv, [this]() { activate_or_open_tab_with_url(URL::about_settings()); });
+    m_open_settings_action = make_action("Settings", [this]() { activate_or_open_tab_with_url(URL::about_settings()); });
 
-    m_open_downloads_action = make_action("Downloads"sv, [this]() { activate_or_open_tab_with_url(URL::about_downloads()); });
+    m_open_downloads_action = make_action("Downloads", [this]() { activate_or_open_tab_with_url(URL::about_downloads()); });
 
-    m_open_extensions_action = make_action("Extensions"sv, [this]() { activate_or_open_tab_with_url(URL::about_extensions()); });
+    m_open_extensions_action = make_action("Extensions", [this]() { activate_or_open_tab_with_url(URL::about_extensions()); });
 
-    m_navigate_back_action = make_action("Back"sv, on_active_view([](auto& view) { view.traverse_the_history_by_delta(-1); }));
+    m_navigate_back_action = make_action("Back", on_active_view([](auto& view) { view.traverse_the_history_by_delta(-1); }));
 
-    m_navigate_forward_action = make_action("Forward"sv, on_active_view([](auto& view) { view.traverse_the_history_by_delta(+1); }));
+    m_navigate_forward_action = make_action("Forward", on_active_view([](auto& view) { view.traverse_the_history_by_delta(+1); }));
 
-    m_navigate_home_action = make_action("Home"sv, on_active_view([](auto& view) {
+    m_navigate_home_action = make_action("Home", on_active_view([](auto& view) {
         view.load_from_user_input(Application::settings().new_tab_page_url());
         view.setFocus();
     }));
 
-    m_reload_action = make_action("Reload"sv, on_active_view([](auto& view) {
+    m_reload_action = make_action("Reload", on_active_view([](auto& view) {
         view.reload(WebView::BypassCache::No);
         view.setFocus();
     }));
 
-    m_reload_bypassing_cache_action = make_action("Reload Without Cache"sv, on_active_view([](auto& view) {
+    m_reload_bypassing_cache_action = make_action("Reload Without Cache", on_active_view([](auto& view) {
         view.reload(WebView::BypassCache::Yes);
         view.setFocus();
     }));
 
     // Esc only labels the item. The page view stops a load on Esc itself, after the node picker has had its chance at
     // the key, so it isn't a window-wide shortcut that would take Esc from every widget.
-    m_stop_action = make_action("&Stop"sv, [this]() {
+    m_stop_action = make_action("&Stop", [this]() {
         if (auto* tab = active_tab(); tab && tab->view().is_loading())
             tab->view().stop_loading();
     });
     m_stop_action->setShortcutContext(Qt::WidgetShortcut);
 
-    m_focus_location_action = make_action("Open &Location…"sv, [this]() {
+    m_focus_location_action = make_action("Open &Location…", [this]() {
         if (auto* tab = active_tab())
             tab->focus_location_editor();
     });
 
-    m_move_focus_action = make_action("Move &Focus Between Toolbar and Page"sv, [this]() {
+    m_move_focus_action = make_action("Move &Focus Between Toolbar and Page", [this]() {
         if (auto* window = active_window_if_any())
             window->move_focus_between_chrome_and_page();
     });
 
-    m_toggle_sidebar_action = make_action("Show Sidebar"sv, [this]() {
+    m_toggle_sidebar_action = make_action("Show Sidebar", [this]() {
         if (auto* window = active_window_if_any())
             window->toggle_sidebar();
     });
     update_vertical_tabs_action();
 
-    m_toggle_menu_bar_action = make_action("Show Menu Bar"sv, []() {
+    m_toggle_menu_bar_action = make_action("Show Menu Bar", []() {
         auto appearance = settings().appearance();
         appearance.show_menu_bar = !appearance.show_menu_bar;
         settings().set_appearance(appearance);
@@ -500,41 +500,41 @@ void Application::create_application_actions(PageOptions const& options)
     m_toggle_menu_bar_action->setCheckable(true);
     m_toggle_menu_bar_action->setChecked(settings().appearance().show_menu_bar);
 
-    m_find_in_page_action = make_action("&Find in Page…"sv);
+    m_find_in_page_action = make_action("&Find in Page…");
     QObject::connect(m_find_in_page_action, &QAction::triggered, m_application_menu_owner.ptr(), [this]() {
         if (auto* window = active_window_if_any())
             window->show_find_in_page();
     });
 
-    m_find_next_action = make_action("Find &Next"sv);
+    m_find_next_action = make_action("Find &Next");
     QObject::connect(m_find_next_action, &QAction::triggered, m_application_menu_owner.ptr(), [this]() {
         if (auto* tab = active_tab())
             tab->find_next();
     });
 
-    m_find_previous_action = make_action("Find Pre&vious"sv);
+    m_find_previous_action = make_action("Find Pre&vious");
     QObject::connect(m_find_previous_action, &QAction::triggered, m_application_menu_owner.ptr(), [this]() {
         if (auto* tab = active_tab())
             tab->find_previous();
     });
 
-    m_zoom_in_action = make_action("Zoom In"sv, on_active_view([](auto& view) { view.zoom_in(); }));
+    m_zoom_in_action = make_action("Zoom In", on_active_view([](auto& view) { view.zoom_in(); }));
 
-    m_zoom_out_action = make_action("Zoom Out"sv, on_active_view([](auto& view) { view.zoom_out(); }));
+    m_zoom_out_action = make_action("Zoom Out", on_active_view([](auto& view) { view.zoom_out(); }));
 
-    m_reset_zoom_action = make_action("Reset Zoom"sv, on_active_view([](auto& view) { view.reset_zoom(); }));
+    m_reset_zoom_action = make_action("Reset Zoom", on_active_view([](auto& view) { view.reset_zoom(); }));
 
-    m_undo_action = make_action("Undo"sv,
+    m_undo_action = make_action("Undo",
         on_focused_text_field_or_active_view(
             [](auto& text_field) { text_field.undo(); },
             [](auto& view) { HubConnection::the().async_view_undo(view.view_id()); }));
 
-    m_redo_action = make_action("Redo"sv,
+    m_redo_action = make_action("Redo",
         on_focused_text_field_or_active_view(
             [](auto& text_field) { text_field.redo(); },
             [](auto& view) { HubConnection::the().async_view_redo(view.view_id()); }));
 
-    m_copy_selection_action = make_action("Copy"sv,
+    m_copy_selection_action = make_action("Copy",
         on_focused_text_field_or_active_view(
             [](auto& text_field) {
                 if (auto* location_edit = qobject_cast<LocationEdit*>(&text_field)) {
@@ -545,7 +545,7 @@ void Application::create_application_actions(PageOptions const& options)
             },
             [](auto& view) { view.copy_selection(); }));
 
-    m_cut_selection_action = make_action("Cut"sv,
+    m_cut_selection_action = make_action("Cut",
         on_focused_text_field_or_active_view(
             [](auto& text_field) {
                 if (auto* location_edit = qobject_cast<LocationEdit*>(&text_field)) {
@@ -562,12 +562,12 @@ void Application::create_application_actions(PageOptions const& options)
             text_field.paste();
     };
 
-    m_paste_action = make_action("Paste"sv,
+    m_paste_action = make_action("Paste",
         on_focused_text_field_or_active_view(
             paste_text_field,
             [](auto& view) { view.paste(Web::Clipboard::PasteMode::AllMimeTypes); }));
 
-    m_paste_and_match_style_action = make_action("Paste and Match Style"sv,
+    m_paste_and_match_style_action = make_action("Paste and Match Style",
         on_focused_text_field_or_active_view(
             [paste_text_field](auto& text_field) {
                 // QPlainTextEdit::paste() formats Markdown from the clipboard, so insert its plain text directly instead.
@@ -580,21 +580,21 @@ void Application::create_application_actions(PageOptions const& options)
             },
             [](auto& view) { view.paste(Web::Clipboard::PasteMode::PlainTextOnly); }));
 
-    m_select_all_action = make_action("Select All"sv,
+    m_select_all_action = make_action("Select All",
         on_focused_text_field_or_active_view(
             [](auto& text_field) { text_field.selectAll(); },
             [](auto& view) { view.select_all(); }));
 
-    m_view_source_action = add_menu_action(*m_inspect_menu, "View Page Source"sv, on_active_view([](auto& view) { view.view_source(); }));
+    m_view_source_action = add_menu_action(*m_inspect_menu, ak_string_from_qstring(QObject::tr("View Page Source")), on_active_view([](auto& view) { view.view_source(); }));
 
-    m_toggle_devtools_action = add_menu_action(*m_inspect_menu, "Enable DevTools"sv, []() {
+    m_toggle_devtools_action = add_menu_action(*m_inspect_menu, ak_string_from_qstring(QObject::tr("Enable DevTools")), []() {
         HubConnection::the().async_toggle_devtools_enabled();
     });
     update_devtools_action(options.devtools_enabled);
 
-    m_open_task_manager_action = add_menu_action(*m_inspect_menu, "Open Task Manager"sv, [this]() { show_process_manager(); });
+    m_open_task_manager_action = add_menu_action(*m_inspect_menu, ak_string_from_qstring(QObject::tr("Open Task Manager")), [this]() { show_process_manager(); });
 
-    m_quit_action = make_action("&Quit"sv, [this]() { quit(); });
+    m_quit_action = make_action("&Quit", [this]() { quit(); });
 
     create_history_actions();
     for_each_application_shortcut([](QAction* action, QList<QKeySequence> const& shortcuts) {
@@ -653,9 +653,9 @@ void Application::create_view_actions()
 
 void Application::create_history_actions()
 {
-    m_history_action = add_menu_action(*m_history_menu, "View History"sv, [this]() { activate_or_open_tab_with_url(URL::about_history()); });
+    m_history_action = add_menu_action(*m_history_menu, ak_string_from_qstring(QObject::tr("View History")), [this]() { activate_or_open_tab_with_url(URL::about_history()); });
 
-    m_clear_data_action = add_menu_action(*m_history_menu, "Clear Browsing Data…"sv, [this]() {
+    m_clear_data_action = add_menu_action(*m_history_menu, ak_string_from_qstring(QObject::tr("Clear Browsing Data…")), [this]() {
         auto url = URL::about_settings();
         url.set_fragment("clearBrowsingData"sv);
         activate_or_open_tab_with_url(url);
@@ -680,20 +680,20 @@ void Application::create_debug_actions(PageOptions const& options)
         });
     };
 
-    auto* dump_menu = m_debug_menu->addMenu("Dump");
-    add_menu_action(*dump_menu, "Session History Tree"sv, debug_request("dump-session-history"sv));
-    add_menu_action(*dump_menu, "DOM Tree"sv, debug_request("dump-dom-tree"sv));
-    add_menu_action(*dump_menu, "Layout Tree"sv, debug_request("dump-layout-tree"sv));
-    add_menu_action(*dump_menu, "Stacking Context Tree"sv, debug_request("dump-stacking-context-tree"sv));
-    add_menu_action(*dump_menu, "Site Isolation Process Tree"sv, debug_request("dump-site-isolation-process-tree"sv));
-    add_menu_action(*dump_menu, "Display List"sv, debug_request("dump-display-list"sv));
-    add_menu_action(*dump_menu, "Style Sheets"sv, debug_request("dump-style-sheets"sv));
-    add_menu_action(*dump_menu, "All Resolved Styles"sv, debug_request("dump-all-resolved-styles"sv));
-    add_menu_action(*dump_menu, "CSS Errors"sv, debug_request("dump-all-css-errors"sv));
-    add_menu_action(*dump_menu, "Cookies"sv, []() { HubConnection::the().async_dump_cookies(); });
-    add_menu_action(*dump_menu, "Local Storage"sv, debug_request("dump-local-storage"sv));
-    add_menu_action(*dump_menu, "Session Storage"sv, debug_request("dump-session-storage"sv));
-    add_menu_action(*dump_menu, "GC Graph"sv, on_active_view([](auto& view) {
+    auto* dump_menu = m_debug_menu->addMenu(QObject::tr("Dump"));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Session History Tree")), debug_request("dump-session-history"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("DOM Tree")), debug_request("dump-dom-tree"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Layout Tree")), debug_request("dump-layout-tree"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Stacking Context Tree")), debug_request("dump-stacking-context-tree"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Site Isolation Process Tree")), debug_request("dump-site-isolation-process-tree"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Display List")), debug_request("dump-display-list"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Style Sheets")), debug_request("dump-style-sheets"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("All Resolved Styles")), debug_request("dump-all-resolved-styles"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("CSS Errors")), debug_request("dump-all-css-errors"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Cookies")), []() { HubConnection::the().async_dump_cookies(); });
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Local Storage")), debug_request("dump-local-storage"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("Session Storage")), debug_request("dump-session-storage"sv));
+    add_menu_action(*dump_menu, ak_string_from_qstring(QObject::tr("GC Graph")), on_active_view([](auto& view) {
         HubConnection::the().async_view_dump_gc_graph(view.view_id());
     }));
     m_debug_menu->addSeparator();
@@ -725,13 +725,13 @@ void Application::create_debug_actions(PageOptions const& options)
     });
     m_debug_menu->addSeparator();
 
-    add_menu_action(*m_debug_menu, "Report Leaked Documents"sv, debug_request("report-leaked-documents"sv));
-    add_menu_action(*m_debug_menu, "Collect Garbage"sv, debug_request("collect-garbage"sv));
-    add_menu_action(*m_debug_menu, "Crash Current Page"sv, debug_request("crash-current-page"sv));
-    add_menu_action(*m_debug_menu, "Crash Compositor Process"sv, []() { HubConnection::the().async_crash_compositor_process(); });
+    add_menu_action(*m_debug_menu, ak_string_from_qstring(QObject::tr("Report Leaked Documents")), debug_request("report-leaked-documents"sv));
+    add_menu_action(*m_debug_menu, ak_string_from_qstring(QObject::tr("Collect Garbage")), debug_request("collect-garbage"sv));
+    add_menu_action(*m_debug_menu, ak_string_from_qstring(QObject::tr("Crash Current Page")), debug_request("crash-current-page"sv));
+    add_menu_action(*m_debug_menu, ak_string_from_qstring(QObject::tr("Crash Compositor Process")), []() { HubConnection::the().async_crash_compositor_process(); });
     m_debug_menu->addSeparator();
 
-    auto* spoof_user_agent_menu = m_debug_menu->addMenu("Spoof User Agent");
+    auto* spoof_user_agent_menu = m_debug_menu->addMenu(QObject::tr("Spoof User Agent"));
     auto* user_agent_group = new QActionGroup(spoof_user_agent_menu);
 
     auto add_user_agent = [&](StringView name, StringView user_agent) {
@@ -749,7 +749,7 @@ void Application::create_debug_actions(PageOptions const& options)
     for (auto const& user_agent : WebView::user_agents)
         add_user_agent(user_agent.key, user_agent.value);
 
-    auto* navigator_compatibility_mode_menu = m_debug_menu->addMenu("Navigator Compatibility Mode");
+    auto* navigator_compatibility_mode_menu = m_debug_menu->addMenu(QObject::tr("Navigator Compatibility Mode"));
     auto* navigator_group = new QActionGroup(navigator_compatibility_mode_menu);
 
     auto add_navigator_compatibility_mode = [&](StringView name, Web::NavigatorCompatibilityMode mode) {
@@ -777,18 +777,18 @@ void Application::create_debug_actions(PageOptions const& options)
 
     m_debug_menu->addSeparator();
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-    add_menu_action(*m_debug_menu, "Simulate Available Update"sv, []() {
+    add_menu_action(*m_debug_menu, ak_string_from_qstring(QObject::tr("Simulate Available Update")), []() {
         HubConnection::the().async_check_for_updates(WebView::UpdateCheckTrigger::Debug);
     });
 #endif
-    add_menu_action(*m_debug_menu, "Simulate Restart After Update"sv, [this]() {
+    add_menu_action(*m_debug_menu, ak_string_from_qstring(QObject::tr("Simulate Restart After Update")), [this]() {
         offer_restart_after_update(WebView::UpdateCheckTrigger::Debug);
     });
 }
 
 void Application::create_help_actions()
 {
-    auto* send_feedback_menu = m_help_menu->addMenu("Send Feedback");
+    auto* send_feedback_menu = m_help_menu->addMenu(QObject::tr("Send Feedback"));
 
     // A page of the Send Feedback menu opens next to the current tab, or in a new window while there is none.
     auto open_feedback_page = [this](URL::URL const& url) {
@@ -800,10 +800,10 @@ void Application::create_help_actions()
         }
     };
 
-    m_report_website_issue_action = add_menu_action(*send_feedback_menu, "Report Website Issue…"sv, on_active_view([](auto& view) {
+    m_report_website_issue_action = add_menu_action(*send_feedback_menu, ak_string_from_qstring(QObject::tr("Report Website Issue…")), on_active_view([](auto& view) {
         view.report_website_issue();
     }));
-    add_menu_action(*send_feedback_menu, "Report a Bug…"sv, [this, open_feedback_page]() {
+    add_menu_action(*send_feedback_menu, ak_string_from_qstring(QObject::tr("Report a Bug…")), [this, open_feedback_page]() {
         open_feedback_page(new_bug_report_url());
     });
     m_review_crash_reports_action = add_menu_action(*send_feedback_menu, {}, [open_feedback_page]() {
@@ -817,7 +817,7 @@ void Application::create_help_actions()
     });
 
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
-    auto* check_for_updates_action = add_menu_action(*m_help_menu, "Check for Updates…"sv, []() {
+    auto* check_for_updates_action = add_menu_action(*m_help_menu, ak_string_from_qstring(QObject::tr("Check for Updates…")), []() {
         HubConnection::the().async_check_for_updates(WebView::UpdateCheckTrigger::UserInitiated);
     });
 
@@ -868,7 +868,7 @@ void Application::update_actions_for_active_view() const
 
 void Application::update_devtools_action(bool enabled)
 {
-    m_toggle_devtools_action->setText(enabled ? "Disable DevTools" : "Enable DevTools");
+    m_toggle_devtools_action->setText(enabled ? QObject::tr("Disable DevTools") : QObject::tr("Enable DevTools"));
 }
 
 void Application::update_website_color_scheme_actions()
@@ -886,7 +886,7 @@ void Application::update_vertical_tabs_action() const
     m_toggle_sidebar_action->setVisible(tab_settings.vertical_tabs_enabled);
 
     auto expanded = window ? window->is_sidebar_expanded() : tab_settings.vertical_tabs_expanded;
-    m_toggle_sidebar_action->setText(expanded ? "Hide Sidebar" : "Show Sidebar");
+    m_toggle_sidebar_action->setText(expanded ? QObject::tr("Hide Sidebar") : QObject::tr("Show Sidebar"));
     m_toggle_sidebar_action->setToolTip(m_toggle_sidebar_action->text());
 }
 

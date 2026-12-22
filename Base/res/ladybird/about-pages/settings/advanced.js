@@ -71,14 +71,16 @@ function createRow(variable) {
     row.classList.add("inline-container");
     row.classList.add("control-row");
     row.classList.toggle("dependent", !!variable.dependsOn);
-    row.dataset.filterText = `${variable.title} ${variable.description}`.toLowerCase();
+    const localizedTitle = browserText(variable.title);
+    const localizedDescription = browserText(variable.description);
+    row.dataset.filterText = `${localizedTitle} ${localizedDescription} ${variable.title} ${variable.description}`.toLowerCase();
 
     const title = document.createElement("p");
-    title.textContent = variable.title;
+    title.textContent = localizedTitle;
 
     const description = document.createElement("p");
     description.classList.add("description");
-    description.textContent = variable.description;
+    description.textContent = localizedDescription;
 
     const label = document.createElement("label");
     label.htmlFor = variable.name;

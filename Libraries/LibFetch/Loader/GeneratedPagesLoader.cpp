@@ -13,8 +13,28 @@
 #include <LibCore/System.h>
 #include <LibFetch/Loader/GeneratedPagesLoader.h>
 #include <LibURL/URL.h>
+#include <LibWebCommon/Loader/InterfaceLocale.h>
 
 namespace Web {
+
+static StringView s_generated_pages_locale = "en"sv;
+
+void set_generated_pages_locale(StringView locale)
+{
+    s_generated_pages_locale = resolve_interface_locale(locale, {});
+}
+
+static String page_text(JsonObject const& catalog, StringView source)
+{
+    if (auto translated = catalog.get_string(source); translated.has_value())
+        return translated.release_value();
+    return MUST(String::from_utf8(source));
+}
+
+static String page_text(JsonObject const& catalog, StringView source, StringView argument)
+{
+    return MUST(page_text(catalog, source).replace("{0}"sv, argument, ReplaceMode::All));
+}
 
 ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, MentionCertificateSetting mention_certificate_setting, bool is_certificate_error)
 {
@@ -23,6 +43,11 @@ ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, M
     auto template_file = TRY(Core::Resource::load_from_uri("resource://ladybird/templates/error.html"sv));
     StringBuilder builder;
     SourceGenerator generator { builder, '%', '%' };
+    auto catalog = load_interface_catalog(s_generated_pages_locale);
+    auto set_text = [&](StringView key, StringView value) {
+        generator.set(key, escape_html_entities(page_text(catalog, value)));
+    };
+    generator.set("locale", s_generated_pages_locale);
     generator.set("failed_url", escape_html_entities(url.to_byte_string()));
     // NB: The page names the site it could not reach by its host, with the port when the URL has one, or by the whole URL
     //     when it has no host.
@@ -30,16 +55,33 @@ ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, M
     ByteString failed_host = host.is_empty() ? url.to_byte_string() : ByteString { host };
     if (!host.is_empty() && url.port().has_value())
         failed_host = ByteString::formatted("{}:{}", failed_host, *url.port());
-    generator.set("failed_host", escape_html_entities(failed_host));
     generator.set("page_class", is_certificate_error ? "certificate-error"sv : "network-error"sv);
-    generator.set("action_label", is_certificate_error ? "Go back"sv : "Try again"sv);
+    set_text("action_label"sv, is_certificate_error ? "Go back"sv : "Try again"sv);
     // NB: The engine handles a click on the "Go back" button.
     generator.set("action_id", is_certificate_error ? "go-back"sv : "try-again"sv);
     generator.set("action_handler", is_certificate_error ? ""sv : "location.href = this.dataset.url"sv);
-    generator.set("heading", is_certificate_error ? "Can’t connect securely to"sv : "Can’t reach"sv);
-    generator.set("error_message", is_certificate_error ? ByteString {} : escape_html_entities(error_message));
-    generator.set("certificate_details", is_certificate_error ? escape_html_entities(error_message) : ByteString {});
-    generator.set("certificate_details_hidden", is_certificate_error ? ""sv : "hidden"sv);
+    generator.set("heading", escape_html_entities(page_text(catalog, is_certificate_error ? "Can’t connect securely to {0}"sv : "Can’t reach {0}"sv, failed_host)));
+    set_text("certificate_warning"sv, "Ladybird blocked this connection because it couldn’t verify the site’s identity."sv);
+    set_text("certificate_risk"sv, "Someone could be trying to read your passwords or messages."sv);
+    set_text("show_details"sv, "Show details"sv);
+    set_text("hide_details"sv, "Hide details"sv);
+
+    // Translate known browser messages at the presentation boundary. Unrecognized technical text stays in Details.
+    auto translated_error = catalog.get_string(error_message);
+    constexpr auto request_failure_prefix = "Request finished with error: "sv;
+    if (error_message.starts_with(request_failure_prefix)) {
+        if (auto reason = catalog.get_string(error_message.substring_view(request_failure_prefix.length())); reason.has_value())
+            translated_error = page_text(catalog, "Request finished with error: {0}"sv, *reason);
+    }
+    auto raw_error = String::from_utf8_with_replacement_character(error_message, String::WithBOMHandling::No);
+    auto error_summary = translated_error.has_value() ? *translated_error
+        : s_generated_pages_locale == "en"sv          ? raw_error
+                                                      : page_text(catalog, "The page could not be loaded."sv);
+    generator.set("error_message", is_certificate_error ? ByteString {} : escape_html_entities(error_summary));
+    auto show_raw_details = is_certificate_error || (!translated_error.has_value() && s_generated_pages_locale != "en"sv);
+    auto const& error_details = translated_error.has_value() ? *translated_error : raw_error;
+    generator.set("error_details", show_raw_details ? escape_html_entities(error_details) : ByteString {});
+    generator.set("error_details_hidden", show_raw_details ? ""sv : "hidden"sv);
     auto certificate_setting_hint = ""sv;
     switch (mention_certificate_setting) {
     case MentionCertificateSetting::No:
@@ -54,7 +96,7 @@ ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, M
         certificate_setting_hint = "To review certificates like this one, turn on “Offer to trust self-signed certificates” and then “Offer to trust any certificate that fails verification” in Settings, under Advanced."sv;
         break;
     }
-    generator.set("certificate_setting_hint", certificate_setting_hint);
+    set_text("certificate_setting_hint"sv, certificate_setting_hint);
     generator.set("certificate_setting_hidden", certificate_setting_hint.is_empty() ? "hidden"sv : ""sv);
     generator.append(template_file->data());
     return TRY(String::from_utf8(generator.as_string_view()));
@@ -122,7 +164,10 @@ ErrorOr<String> load_file_directory_page(URL::URL const& url)
     auto template_file = TRY(Core::Resource::load_from_uri("resource://ladybird/templates/directory.html"sv));
     StringBuilder builder;
     SourceGenerator generator { builder, '%', '%' };
-    generator.set("path", escape_html_entities(display_name(lexical_path.string())));
+    auto catalog = load_interface_catalog(s_generated_pages_locale);
+    generator.set("locale", s_generated_pages_locale);
+    generator.set("directory_title", escape_html_entities(page_text(catalog, "Index of {0}"sv, display_name(lexical_path.string()))));
+    generator.set("parent_label", escape_html_entities(page_text(catalog, "Open Parent Directory"sv)));
     generator.set("parent_url", escape_html_entities(file_url_for_path(lexical_path.parent())));
     generator.set("contents", contents.to_string_without_validation());
     generator.append(template_file->data());

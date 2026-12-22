@@ -3542,8 +3542,8 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
     m_bookmarks_menu_button->setAutoRaise(true);
     m_bookmarks_menu_button->setIconSize({ 16, 16 });
     m_bookmarks_menu_button->setFocusPolicy(Qt::NoFocus);
-    m_bookmarks_menu_button->setToolTip("Bookmarks");
-    m_bookmarks_menu_button->setAccessibleName("Bookmarks");
+    m_bookmarks_menu_button->setToolTip(QObject::tr("Bookmarks"));
+    m_bookmarks_menu_button->setAccessibleName(QObject::tr("Bookmarks"));
     m_bookmarks_menu_button->setCheckable(true);
     m_bookmarks_menu = &Application::bookmarks().create_menu(*m_bookmarks_menu_button);
     QObject::connect(m_bookmarks_menu_button, &QToolButton::clicked, this, [this] {
@@ -6257,14 +6257,14 @@ TabCaptureIndicator::TabCaptureIndicator(WebView::CaptureDevice device, QWidget*
     switch (device) {
     case WebView::CaptureDevice::Microphone:
         setObjectName("LadybirdTabMicrophone");
-        setToolTip("Using your microphone");
-        setAccessibleName("Using your microphone");
+        setToolTip(QObject::tr("Using your microphone"));
+        setAccessibleName(QObject::tr("Using your microphone"));
         m_icon = ChromeIcon::Microphone;
         break;
     case WebView::CaptureDevice::Camera:
         setObjectName("LadybirdTabCamera");
-        setToolTip("Using your camera");
-        setAccessibleName("Using your camera");
+        setToolTip(QObject::tr("Using your camera"));
+        setAccessibleName(QObject::tr("Using your camera"));
         m_icon = ChromeIcon::Camera;
         break;
     }

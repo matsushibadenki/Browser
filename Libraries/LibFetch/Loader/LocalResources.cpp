@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/StringBuilder.h>
 #include <LibCore/Resource.h>
 #include <LibFetch/Loader/GeneratedPagesLoader.h>
 #include <LibFetch/Loader/LocalResources.h>
@@ -11,6 +12,7 @@
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/Loader/FileResponseHeaders.h>
+#include <LibWebCommon/Loader/InterfaceLocale.h>
 
 namespace Web {
 
@@ -22,14 +24,30 @@ static ErrorOr<ByteBuffer, ByteString> copy_bytes(ReadonlyBytes bytes)
     return buffer.release_value();
 }
 
-ErrorOr<LocalResource, ByteString> load_about_page(URL::URL const& url)
+ErrorOr<LocalResource, ByteString> load_about_page(URL::URL const& url, StringView interface_locale)
 {
     // The scripts of a page that ENUMERATE_INTERNAL_URLS does not list would not run for a user who disabled scripting.
     // That is easy to miss, so such a page does not load at all.
     if (URL::is_webui_url(url)) {
         auto resource = Core::Resource::load_from_uri(ByteString::formatted("resource://ladybird/about-pages/{}.html", url.serialize_path()));
         if (!resource.is_error()) {
-            auto data = TRY(copy_bytes(resource.value()->data()));
+            auto source = StringView { resource.value()->data() };
+            auto head = source.find("<head>"sv);
+            StringBuilder localized_source;
+            if (head.has_value()) {
+                auto insertion = *head + "<head>"sv.length();
+                localized_source.append(source.substring_view(0, insertion));
+                // Escape markup in the bundled JSON before putting it in a script data block.
+                auto locale = resolve_interface_locale(interface_locale, {});
+                auto catalog = load_interface_catalog(locale).serialized();
+                auto escaped = MUST(catalog.replace("<"sv, "\\u003C"sv, ReplaceMode::All));
+                localized_source.appendff("<script type=\"application/json\" id=\"browser-interface-catalog\" data-locale=\"{}\">{}</script>",
+                    locale, escaped);
+                localized_source.append("<script src=\"resource://ladybird/about-pages/localization.js\"></script>"sv);
+                localized_source.append(source.substring_view(insertion));
+                source = localized_source.string_view();
+            }
+            auto data = TRY(copy_bytes(source.bytes()));
             return LocalResource {
                 .data = move(data),
                 .response_headers = HTTP::HeaderList::create({ { "Content-Type"sv, "text/html; charset=UTF-8"sv } }),

@@ -25,6 +25,7 @@ AK::ByteString ak_byte_string_from_qbytearray(QByteArray const&);
 
 String ak_string_from_qstring(QString const&);
 QString qstring_from_ak_string(StringView);
+QString translate_browser_message(StringView);
 
 Utf16String utf16_string_from_qstring(QString const&);
 QString qstring_from_utf16_string(Utf16View const&);

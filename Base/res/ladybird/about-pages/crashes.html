@@ -380,10 +380,6 @@
             const hour = 60 * minute;
             const day = 24 * hour;
 
-            function plural(count, noun) {
-                return `${count} ${noun}${count === 1 ? "" : "s"}`;
-            }
-
             function startOfDay(date) {
                 return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
             }
@@ -396,21 +392,27 @@
                 const age = now - then;
                 const daysAgo = Math.round((startOfDay(now) - startOfDay(then)) / day);
 
-                if (age < minute) return "Just now";
-                if (age < hour) return `${plural(Math.floor(age / minute), "minute")} ago`;
-                if (daysAgo === 0) return `${plural(Math.floor(age / hour), "hour")} ago`;
-                if (daysAgo === 1) {
-                    const time = then.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-                    return `Yesterday, ${time}`;
+                if (age < minute) return browserText("Just now");
+                if (age < hour) {
+                    const minutesAgo = Math.floor(age / minute);
+                    return minutesAgo === 1 ? browserText("1 minute ago") : browserText("{0} minutes ago", minutesAgo);
                 }
-                return `${daysAgo} days ago`;
+                if (daysAgo === 0) {
+                    const hoursAgo = Math.floor(age / hour);
+                    return hoursAgo === 1 ? browserText("1 hour ago") : browserText("{0} hours ago", hoursAgo);
+                }
+                if (daysAgo === 1) {
+                    const time = then.toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit", hour12: false });
+                    return browserText("Yesterday, {0}", time);
+                }
+                return browserText("{0} days ago", daysAgo);
             }
 
             function describeGroup(group) {
                 const when = describeTime(group.lastCrashedAt);
                 if (group.names.length === 1) return when;
-                if (!when) return `${group.names.length} times`;
-                return `${group.names.length} times · last ${when.charAt(0).toLowerCase()}${when.slice(1)}`;
+                if (!when) return browserText("{0} times", group.names.length);
+                return browserText("{0} times · last {1}", group.names.length, when.charAt(0).toLowerCase() + when.slice(1));
             }
 
             function tickedWebsites(card) {
@@ -427,7 +429,7 @@
                 input.value = website;
                 label.append(input);
 
-                if (isOnlyWebsite) label.append("Include website address");
+                if (isOnlyWebsite) label.append(browserText("Include website address"));
 
                 const address = document.createElement("span");
                 address.className = "report-website-address";
@@ -501,7 +503,7 @@
                         ladybird.sendMessage("showReport", group().names[0]);
                     } else {
                         reportText.classList.add("hidden");
-                        showButton.textContent = "Show report";
+                        showButton.textContent = browserText("Show report");
                         updateCard(card, group());
                     }
                 });
@@ -516,11 +518,11 @@
                 // Only the latest report of a group is shown, so say what stands behind it.
                 const reportTextNote = card.querySelector(".report-text-note");
                 const reportIsHidden = card.querySelector(".report-text").classList.contains("hidden");
-                reportTextNote.textContent = `Showing the latest of ${group.names.length}. The others are the same crash.`;
+                reportTextNote.textContent = browserText("Showing the latest of {0}. The others are the same crash.", group.names.length);
                 reportTextNote.classList.toggle("hidden", reportIsHidden || group.names.length === 1);
 
                 const status = card.querySelector(".report-status");
-                status.textContent = group.isSending ? "Sending…" : group.couldNotSend ? "Couldn’t send" : "";
+                status.textContent = group.isSending ? browserText("Sending…") : group.couldNotSend ? browserText("Couldn’t send") : "";
                 status.classList.toggle("failed", !group.isSending && group.couldNotSend);
 
                 card.querySelectorAll(".report-delete, .report-send").forEach(button => {
@@ -557,7 +559,7 @@
 
                 const reportCount = groups.reduce((count, group) => count + group.names.length, 0);
                 const allSending = groups.every(group => group.isSending);
-                countElement.textContent = reportCount > 0 ? `${reportCount} not sent` : "";
+                countElement.textContent = reportCount > 0 ? browserText("{0} not sent", reportCount) : "";
                 actionsElement.classList.toggle("hidden", reportCount === 0);
                 emptyElement.classList.toggle("hidden", reportCount > 0);
                 deleteAllButton.disabled = allSending;
@@ -593,7 +595,7 @@
                     const reportText = card.querySelector(".report-text");
                     reportText.textContent = text;
                     reportText.classList.remove("hidden");
-                    card.querySelector(".report-show").textContent = "Hide report";
+                    card.querySelector(".report-show").textContent = browserText("Hide report");
                     updateCard(card, group);
                 }
             });

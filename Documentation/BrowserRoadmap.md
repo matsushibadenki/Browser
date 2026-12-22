@@ -95,3 +95,19 @@ Before and after timing records are in `Build/speedometer-targeted-before.jsonl`
 **日本語** · ブックマーク管理画面の「ブックマークを読み込む…」で、件数を確認して保存できます。フォルダ構造と文字を保持し、同じ取り込み先フォルダ内の重複を省きます。初回セットアップからの導線と閲覧履歴の移行は今後の作業です。
 
 **简体中文** · 在书签管理页选择“导入书签…”，确认条目数后保存。保留文件夹及 Unicode 标题，并跳过同一导入文件夹中的重复书签。首次设置入口和浏览历史迁移留待后续实现。
+
+## Downloads and protection · ダウンロードと保護 · 下载和保护
+
+| Status | English | 日本語 | 简体中文 |
+| --- | --- | --- | --- |
+| 🟢 [Done] | Load Reelport from the toolbar to detect and save videos through Browser’s download manager. | Reelport で動画を検出し、Browser のダウンロード管理で保存。 | 从工具栏使用 Reelport 检测视频，并通过 Browser 下载管理保存。 |
+| 🟢 [Done] | Ship the WebShield standard list for offline ad and tracker blocking. | WebShield の標準リストを同梱し、オフラインでも広告とトラッカーを遮断。 | 内置 WebShield 标准列表，离线也可拦截广告和跟踪器。 |
+| 🔴 [Later] | Stream generated HLS files to disk and support tab recording. | HLS のディスクへのストリーミング保存とタブ録画に対応。 | 支持将 HLS 流式写入磁盘和录制标签页。 |
+| 🔴 [Later] | Port WebShield’s site-specific repair tools and filter update UI. | WebShield のサイト別の修復ツールとフィルター更新画面を移植。 | 移植 WebShield 的网站修复工具和筛选列表更新界面。 |
+
+## Interface languages · 表示言語 · 界面语言
+
+| Status | English | 日本語 | 简体中文 |
+| --- | --- | --- | --- |
+| 🟢 [Done] | Choose English, Japanese or Simplified Chinese for browser menus and built-in pages. | メニューと内蔵ページの表示を英語・日本語・簡体字中国語から選択。 | 支持为浏览器菜单和内置页面选择英语、日语或简体中文。 |
+| 🔴 [Later] | Extend coverage to diagnostic details and less common dialogs. | 診断の詳細や使用頻度の低いダイアログに翻訳範囲を拡大。 | 扩展对诊断详情和低频对话框的翻译覆盖。 |

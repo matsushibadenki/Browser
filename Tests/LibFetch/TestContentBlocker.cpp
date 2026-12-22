@@ -5,6 +5,7 @@
  */
 
 #include <AK/Array.h>
+#include <LibCore/File.h>
 #include <LibFetch/Loader/ContentBlocker.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
@@ -47,6 +48,29 @@ TEST_CASE(basic_blocking)
     EXPECT(blocker.is_filtered(url("https://ads.example.com/script.js"sv), source_url, ContentBlocker::ResourceType::Script));
     EXPECT(blocker.is_filtered(url("https://static.example.com/banner.js"sv), source_url, ContentBlocker::ResourceType::Script));
     EXPECT(!blocker.is_filtered(url("https://example.com/page.html"sv), source_url, ContentBlocker::ResourceType::Document));
+}
+
+TEST_CASE(bundled_webshield_filters)
+{
+    constexpr StringView path { WEB_SHIELD_FILTER_LIST, sizeof(WEB_SHIELD_FILTER_LIST) - 1 };
+    auto file = MUST(Core::File::open(path, Core::File::OpenMode::Read));
+    auto rules = MUST(file->read_until_eof());
+    auto& blocker = ContentBlocker::the();
+    MUST(blocker.set_rules_from_bytes(rules));
+    EXPECT(blocker.has_cosmetic_rules());
+
+    auto publisher = url("https://example.org/"sv);
+    auto tracker_script = url("https://cdn.doubleclick.net/ad.js"sv);
+    EXPECT(blocker.is_filtered(tracker_script, publisher, ContentBlocker::ResourceType::Script));
+    EXPECT(!blocker.is_filtered(tracker_script, publisher, ContentBlocker::ResourceType::Document));
+    EXPECT(!blocker.is_filtered(tracker_script, url("https://doubleclick.net/"sv), ContentBlocker::ResourceType::Script));
+    EXPECT(blocker.is_filtered(url("https://www.facebook.com/tr?id=1"sv), publisher, ContentBlocker::ResourceType::Image));
+    EXPECT(blocker.is_filtered(url("https://plausible.io/api/event"sv), publisher, ContentBlocker::ResourceType::XMLHttpRequest));
+    EXPECT(!blocker.is_filtered(url("https://plausible.io/api/event"sv), publisher, ContentBlocker::ResourceType::Script));
+    EXPECT(!blocker.is_filtered(url("https://plausible.io/share/example"sv), publisher, ContentBlocker::ResourceType::Subdocument));
+    EXPECT(!blocker.is_filtered(url("https://www.facebook.com/dialog/oauth"sv), publisher, ContentBlocker::ResourceType::Subdocument));
+    EXPECT(!blocker.is_filtered(url("https://cdn.cookielaw.org/consent.js"sv), publisher, ContentBlocker::ResourceType::Script));
+    MUST(blocker.set_rules_from_bytes({}));
 }
 
 TEST_CASE(data_urls_exempt)

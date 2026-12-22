@@ -1,8 +1,8 @@
 <!doctype html>
-<html>
+<html lang="%locale%">
     <head>
         <meta charset="UTF-8" />
-        <title>Index of %path%</title>
+        <title>%directory_title%</title>
         <style>
             html {
                 color-scheme: light dark;
@@ -55,10 +55,10 @@
     <body>
         <header>
             <span class="folder" style="width: 24px; height: 24px"></span>
-            <h1>Index of %path%</h1>
+            <h1>%directory_title%</h1>
         </header>
         <p>
-            <a href="%parent_url%"><span class="open-parent"></span>Open Parent Directory</a>
+            <a href="%parent_url%"><span class="open-parent"></span>%parent_label%</a>
         </p>
         <hr />
         %contents%

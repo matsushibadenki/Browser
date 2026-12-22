@@ -538,8 +538,8 @@
                 }
 
                 const count = SELECTED_IDS.size;
-                selectionCount.textContent = `${count} selected`;
-                selectionStatus.textContent = count === 0 ? "" : `${count} selected`;
+                selectionCount.textContent = browserText("{0} selected", count);
+                selectionStatus.textContent = count === 0 ? "" : browserText("{0} selected", count);
                 selectAllCheckbox.checked = count > 0 && count === LISTED_ITEMS.length;
                 selectAllCheckbox.indeterminate = count > 0 && count < LISTED_ITEMS.length;
                 selectAllCheckbox.disabled = LISTED_ITEMS.length === 0;
@@ -567,7 +567,7 @@
             function setEditingMultiple(isEditing) {
                 IS_EDITING_MULTIPLE = isEditing;
                 clearSelection();
-                editMultipleButton.textContent = isEditing ? "Stop editing" : "Edit multiple items";
+                editMultipleButton.textContent = isEditing ? browserText("Stop editing") : browserText("Edit multiple items");
                 selectionBar.classList.toggle("hidden", !isEditing);
                 rowsContainer.classList.toggle("with-check-boxes", isEditing);
                 render();
@@ -614,7 +614,7 @@
                 for (const item of items) {
                     // A folder cannot go into itself or any of the folders in it.
                     if (item.type !== "folder" || SELECTED_IDS.has(item.id)) continue;
-                    const folderPath = path + (item.title || "(no title)");
+                    const folderPath = path + (item.title || browserText("(no title)"));
                     const isCurrent = item.id === CURRENT_FOLDER_ID;
                     moveFolderSelect.add(new Option(folderPath, item.id, isCurrent, isCurrent));
                     addFolderOptions(item.children || [], `${folderPath} / `);
@@ -625,7 +625,7 @@
                 const count = SELECTED_IDS.size;
                 if (count === 0 || moveDialog.open) return;
 
-                moveDialogTitle.textContent = count === 1 ? "Move 1 item" : `Move ${count} items`;
+                moveDialogTitle.textContent = count === 1 ? browserText("Move 1 item") : browserText("Move {0} items", count);
                 moveFolderSelect.replaceChildren(new Option("Bookmarks bar", ""));
                 addFolderOptions(BOOKMARKS);
                 moveDialog.showModal();
@@ -805,7 +805,7 @@
                 link.append(
                     createElement("span", {
                         className: "name",
-                        textContent: folder ? folder.title || "(no title)" : "Bookmarks bar",
+                        textContent: folder ? folder.title || browserText("(no title)") : "Bookmarks bar",
                     }),
                     createElement("span", { className: "count", textContent: String(children.length) })
                 );
@@ -831,7 +831,7 @@
 
                 if (IS_EDITING_MULTIPLE) {
                     const checkbox = createElement("input", { type: "checkbox" });
-                    checkbox.setAttribute("aria-label", item.title || item.url || "(no title)");
+                    checkbox.setAttribute("aria-label", item.title || item.url || browserText("(no title)"));
                     // This is for the keyboard, as the title's link covers the check box and takes its clicks.
                     checkbox.addEventListener("change", () => setSelected(item.id, checkbox.checked));
                     row.append(checkbox);
@@ -840,7 +840,7 @@
                 if (item.type === "folder") {
                     row.append(createElement("span", { className: "favicon", innerHTML: FOLDER_SVG }));
                     const title = createElement("a", { href: "#", className: "title", draggable: false });
-                    title.append(...highlightText(item.title || "(no title)", SEARCH_QUERY));
+                    title.append(...highlightText(item.title || browserText("(no title)"), SEARCH_QUERY));
                     title.addEventListener("click", event => {
                         event.preventDefault();
                         openFolder(item.id);
@@ -865,7 +865,7 @@
                 }
 
                 const moreButton = createElement("button", { className: "more-button", innerHTML: MORE_SVG });
-                moreButton.setAttribute("aria-label", `More actions for ${item.title || item.url || "folder"}`);
+                moreButton.setAttribute("aria-label", browserText("More actions for {0}", item.title || item.url || browserText("folder")));
                 moreButton.addEventListener("click", event =>
                     showContextMenu(event, itemsToActOn(item), parentId, moreButton)
                 );
@@ -897,13 +897,13 @@
                 LISTED_ITEMS = SEARCH_QUERY
                     ? matchingItems(BOOKMARKS, SEARCH_QUERY)
                     : itemsIn(CURRENT_FOLDER_ID).map(item => ({ item, parentId: CURRENT_FOLDER_ID }));
-                if (SEARCH_QUERY) folderTitle.textContent = "Search results";
-                else folderTitle.textContent = folder ? folder.title || "(no title)" : "Bookmarks bar";
+                if (SEARCH_QUERY) folderTitle.textContent = browserText("Search results");
+                else folderTitle.textContent = folder ? folder.title || browserText("(no title)") : browserText("Bookmarks bar");
 
                 rowsContainer.replaceChildren();
                 LISTED_ITEMS.forEach(({ item, parentId }, index) => renderRow(item, parentId, index));
                 if (LISTED_ITEMS.length === 0) {
-                    const textContent = SEARCH_QUERY ? "No bookmarks match your search." : "No bookmarks here yet.";
+                    const textContent = SEARCH_QUERY ? browserText("No bookmarks match your search.") : browserText("No bookmarks here yet.");
                     rowsContainer.append(createElement("div", { className: "empty", textContent }));
                 }
 
@@ -1000,28 +1000,11 @@
             const menuDropdown = document.getElementById("menu-dropdown");
             const importButton = document.getElementById("import-button");
             const exportButton = document.getElementById("export-button");
-            const importLanguage = navigator.language.split("-")[0];
             const importStrings = {
-                en: {
-                    label: "Import Bookmarks…",
-                    invalid: "No supported bookmarks were found. Choose a bookmarks HTML file or a Safari ZIP containing bookmarks.",
-                    unchanged: "These bookmarks are already in the imported folders.",
-                    confirm: (bookmarks, folders) => `Import ${bookmarks} bookmarks and ${folders} folders?`,
-                },
-                ja: {
-                    label: "ブックマークを読み込む…",
-                    invalid: "読み込めるブックマークが見つかりません。ブックマークの HTML、またはブックマークを含む Safari の ZIP を選んでください。",
-                    unchanged: "これらのブックマークはすでに読み込まれています。",
-                    confirm: (bookmarks, folders) => `ブックマーク ${bookmarks} 件とフォルダ ${folders} 個を読み込みますか？`,
-                },
-                zh: {
-                    label: "导入书签…",
-                    invalid: "未找到可导入的书签。请选择 HTML 书签文件，或包含书签的 Safari ZIP 文件。",
-                    unchanged: "这些书签已在导入的文件夹中。",
-                    confirm: (bookmarks, folders) => `导入 ${bookmarks} 个书签和 ${folders} 个文件夹？`,
-                },
-            }[importLanguage === "ja" || importLanguage === "zh" ? importLanguage : "en"];
-            importButton.textContent = importStrings.label;
+                invalid: browserText("No supported bookmarks were found. Choose a bookmarks HTML file or a Safari ZIP containing bookmarks."),
+                unchanged: browserText("These bookmarks are already in the imported folders."),
+                confirm: (bookmarks, folders) => browserText("Import {0} bookmarks and {1} folders?", bookmarks, folders),
+            };
 
             function closeMenu() {
                 menuDropdown.classList.add("hidden");

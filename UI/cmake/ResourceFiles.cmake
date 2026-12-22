@@ -34,6 +34,7 @@ set(INTERNAL_RESOURCES
     ladybird.css
     utils.js
     WebCompat.json
+    webShield.txt
 )
 list(TRANSFORM INTERNAL_RESOURCES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/")
 if (NOTO_EMOJI_FONT)
@@ -49,6 +50,7 @@ set(ABOUT_PAGES
     extensions.html
     history.html
     licenses.html
+    localization.js
     logomark-bright.svg
     logomark-dark.svg
     newtab.html
@@ -62,6 +64,9 @@ set(ABOUT_PAGES
     welcome.js
 )
 list(TRANSFORM ABOUT_PAGES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/")
+
+set(INTERFACE_CATALOGS ja.json zh-CN.json)
+list(TRANSFORM INTERFACE_CATALOGS PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/locale/")
 
 set(ABOUT_SETTINGS_RESOURCES
     advanced.js
@@ -188,6 +193,9 @@ function(copy_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages RESOURCES ${ABOUT_PAGES}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
+    copy_resource_set(ladybird/locale RESOURCES ${INTERFACE_CATALOGS}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
 
     copy_resource_set(ladybird/about-pages/settings RESOURCES ${ABOUT_SETTINGS_RESOURCES}
         DESTINATION ${base_directory} TARGET ${bundle_target}
@@ -230,6 +238,7 @@ function(install_ladybird_resources destination component)
     install(FILES ${INTERNAL_RESOURCES} "${LADYBIRD_LICENSES_FILE}" DESTINATION "${destination}/ladybird"
         COMPONENT ${component})
     install(FILES ${ABOUT_PAGES} DESTINATION "${destination}/ladybird/about-pages" COMPONENT ${component})
+    install(FILES ${INTERFACE_CATALOGS} DESTINATION "${destination}/ladybird/locale" COMPONENT ${component})
     install(FILES ${ABOUT_SETTINGS_RESOURCES} DESTINATION "${destination}/ladybird/about-pages/settings" COMPONENT ${component})
     install(FILES ${WEB_TEMPLATES} DESTINATION "${destination}/ladybird/templates" COMPONENT ${component})
     if (PDFJS_BUILD_FILES)

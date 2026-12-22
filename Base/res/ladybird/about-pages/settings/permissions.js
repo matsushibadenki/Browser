@@ -69,14 +69,14 @@ function populatePolicySelect(select, value) {
     for (const { value, label } of policies) {
         const option = document.createElement("option");
         option.value = value;
-        option.textContent = label;
+        option.textContent = browserText(label);
         select.appendChild(option);
     }
 
     if (value === "allow-once") {
         const option = document.createElement("option");
         option.value = value;
-        option.textContent = "Allow this time";
+        option.textContent = browserText("Allow this time");
         select.appendChild(option);
     }
 
@@ -91,7 +91,7 @@ function renderSiteSettings() {
     if (siteFilters.length === 0) {
         const placeholder = document.createElement("div");
         placeholder.className = "dialog-list-item-placeholder";
-        placeholder.textContent = "No sites added";
+        placeholder.textContent = browserText("No sites added");
         siteSettingsList.appendChild(placeholder);
     }
 
@@ -102,7 +102,7 @@ function renderSiteSettings() {
         filter.textContent = siteFilter;
 
         const select = document.createElement("select");
-        select.setAttribute("aria-label", `Policy for ${siteFilter}`);
+        select.setAttribute("aria-label", browserText("Policy for {0}", siteFilter));
         populatePolicySelect(select, site.policy);
         select.addEventListener("change", () => {
             ladybird.sendMessage("addSiteSettingFilter", {
@@ -114,7 +114,7 @@ function renderSiteSettings() {
 
         const remove = document.createElement("button");
         remove.className = "dialog-button";
-        remove.title = `Remove ${siteFilter}`;
+        remove.title = browserText("Remove {0}", siteFilter);
         remove.innerHTML =
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>';
         remove.addEventListener("click", () => {
@@ -144,7 +144,7 @@ function showSiteSettings(setting) {
     const selectedPolicy = CURRENT_SETTING === setting ? siteSettingsDecision.value : undefined;
     CURRENT_SETTING = setting;
 
-    siteSettingsTitle.innerText = SITE_SETTINGS[setting].title;
+    siteSettingsTitle.innerText = browserText(SITE_SETTINGS[setting].title);
     populatePolicySelect(siteSettingsDecision, selectedPolicy);
     renderSiteSettings();
 

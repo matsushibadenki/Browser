@@ -263,9 +263,9 @@
             const historyActions = document.querySelector("#history-actions");
             const loadMoreButton = document.querySelector("#load-more");
 
-            const timeFormatter = new Intl.DateTimeFormat([], { timeStyle: "short" });
-            const todayFormatter = new Intl.DateTimeFormat([], { weekday: "long", month: "long", day: "numeric" });
-            const dateFormatter = new Intl.DateTimeFormat([], {
+            const timeFormatter = new Intl.DateTimeFormat(document.documentElement.lang, { timeStyle: "short" });
+            const todayFormatter = new Intl.DateTimeFormat(document.documentElement.lang, { weekday: "long", month: "long", day: "numeric" });
+            const dateFormatter = new Intl.DateTimeFormat(document.documentElement.lang, {
                 weekday: "long",
                 month: "long",
                 day: "numeric",
@@ -292,8 +292,8 @@
                 const entryDay = startOfDay(entryDate);
                 const dayDelta = Math.round((today.getTime() - entryDay.getTime()) / 86400000);
 
-                if (dayDelta === 0) return `Today · ${todayFormatter.format(entryDate)}`;
-                if (dayDelta === 1) return "Yesterday";
+                if (dayDelta === 0) return browserText("Today · {0}", todayFormatter.format(entryDate));
+                if (dayDelta === 1) return browserText("Yesterday");
 
                 return dateFormatter.format(entryDate);
             }
@@ -375,7 +375,7 @@
                         </svg>
                     `,
                 });
-                toggle.setAttribute("aria-label", `Actions for ${title}`);
+                toggle.setAttribute("aria-label", browserText("Actions for {0}", title));
                 toggle.setAttribute("aria-haspopup", "menu");
                 toggle.setAttribute("aria-expanded", "false");
 
@@ -479,13 +479,13 @@
 
             function renderStatus() {
                 if (state.isLoading && state.entries.length === 0) {
-                    historyStatus.textContent = "Loading history…";
+                    historyStatus.textContent = browserText("Loading history…");
                     return;
                 }
 
                 if (state.query) {
                     if (state.isLoading) {
-                        historyStatus.textContent = `Searching for "${state.query}"…`;
+                        historyStatus.textContent = browserText('Searching for "{0}"…', state.query);
                         return;
                     }
 
@@ -494,7 +494,7 @@
                 }
 
                 if (state.isLoading) {
-                    historyStatus.textContent = "Loading more history…";
+                    historyStatus.textContent = browserText("Loading more history…");
                     return;
                 }
 
@@ -508,16 +508,16 @@
 
                 if (!shouldShowEmpty) return;
 
-                historyEmpty.textContent = state.query
+                historyEmpty.textContent = browserText(state.query
                     ? "No history entries match this search."
-                    : "Pages you visit will show up here, grouped by day.";
+                    : "Pages you visit will show up here, grouped by day.");
             }
 
             function renderLoadMore() {
                 const shouldShowLoadMore = state.hasMore || state.isLoading;
                 historyActions.classList.toggle("hidden", !shouldShowLoadMore);
                 loadMoreButton.disabled = state.isLoading;
-                loadMoreButton.textContent = state.isLoading ? "Loading…" : "Load more";
+                loadMoreButton.textContent = browserText(state.isLoading ? "Loading…" : "Load more");
             }
 
             function render() {

@@ -1,13 +1,16 @@
 # Browser
 
+This project involves integrating jillclimb’s JavaScript into Ladybird, while also pursuing optimizations and enhancements.
 Browser is an experimental Ladybird fork with [jillclimb](https://github.com/openai/jillclimb) in dedicated workers.
 LibJS and its JIT continue to run page scripts, modules, shared workers and unmarked workers.
 The official Ladybird downloads do not include these changes.
 
+LadybirdにjillclimbのJavascriptを統合し、最適化と拡張を進めていくプロジェクトです。
 この試作版は、計算専用の Web Worker に jillclimb を組み込みます。
 通常のページ、モジュール、共有 Worker、指定のない Worker は従来の LibJS と JIT で実行します。
 公式配布版にはこの変更は含まれません。
 
+这是一个将 jillclimb 的 JavaScript 集成到 Ladybird 中，并进行优化与扩展的项目。
 此实验版将 jillclimb 集成到专用 Web Worker 中，用于独立计算。
 普通网页、模块、共享 Worker 和未指定引擎的 Worker 继续使用 LibJS 及其 JIT。
 官方发行版不包含这些改动。
@@ -46,6 +49,55 @@ folder are skipped. Safari's history, credentials and other archive entries stay
 ブックマーク管理画面の **⋯** → **ブックマークを読み込む…** で、Safari の ZIP または Chrome・Brave・Firefox の HTML を選び、件数を確認して取り込みます。
 
 打开书签管理页，选择 **⋯** → **导入书签…**。选择 Safari 导出的 ZIP 或 Chrome、Brave、Firefox 导出的 HTML，确认数量后导入。
+
+## Media downloads and WebShield · 動画保存と WebShield · 视频下载和 WebShield
+
+Browser ships WebShield’s standard ad and tracker list. It works offline and is enabled for new profiles.
+Manage it in **Settings → Content blocking**. To pause protection for one site, use the site controls in the address bar.
+Existing profiles keep their saved content-blocking setting.
+
+WebShield の広告・トラッカー遮断リストを内蔵し、新しいプロファイルではオフラインでも有効です。
+切り替えは **設定 → コンテンツブロック**、サイト別の一時停止はアドレスバーから行えます。
+既存のプロファイルでは、保存済みのコンテンツブロック設定を引き継ぎます。
+
+Browser 内置 WebShield 广告和跟踪器拦截列表，新建配置即使离线也会启用。
+可在 **设置 → 内容拦截** 中切换，或通过地址栏单独暂停某个网站的保护。
+现有配置保留已保存的内容拦截设置。
+
+To load Reelport, quit Browser and start it from the repository with the command below.
+Open the Reelport toolbar button on a video page. Direct saves appear in Browser’s **Downloads**.
+Network detection starts off and requests site access when enabled. Generated HLS downloads use a 64 MiB buffer limit.
+
+Reelport を使うには、Browser を終了してからリポジトリのルートで次のコマンドを実行します。
+動画のあるページでツールバーの Reelport を開くと、動画を保存できます。直接保存の履歴は Browser の **ダウンロード** に表示されます。
+通信検出をオンにすると、サイトへのアクセスを求めます。HLS の生成ファイルは 64 MiB まで保存できます。
+
+要加载 Reelport，请退出 Browser，再从仓库根目录运行以下命令。
+在含有视频的网页上打开工具栏中的 Reelport。直接保存的文件会出现在 Browser 的 **下载** 页面。
+开启网络检测时会请求网站访问权限。生成的 HLS 文件最大为 64 MiB。
+
+```sh
+python3 Meta/ladybird.py run --no-build ladybird --load-extension "$PWD/ThirdParty/Reelport/extension"
+```
+
+[Reelport source](ThirdParty/Reelport) · [WebShield source](ThirdParty/WebShield) · [Browser roadmap](Documentation/BrowserRoadmap.md)
+
+## Browser language · ブラウザの表示言語 · 浏览器界面语言
+
+Choose **Settings → Startup and browsing → Browser language**. English, Japanese and Simplified Chinese are available.
+Restart Browser to apply the change. **Website languages** controls the language preferences sent to sites.
+
+**設定 → 起動とブラウジング → ブラウザの表示言語** から、英語・日本語・簡体字中国語を選べます。
+切り替えは Browser の再起動後に適用されます。サイトに伝える優先言語は **ウェブサイトの優先言語** で設定できます。
+
+在 **设置 → 启动和浏览 → 浏览器界面语言** 中选择英语、日语或简体中文。重启 Browser 后生效。
+发送给网站的语言偏好可在 **网站首选语言** 中单独设置。
+
+The interface uses the English source strings as fallbacks. Update the shared [translation catalogs](Base/res/ladybird/locale)
+for Qt labels and the built-in pages. Wrap new Qt labels in `tr()`, and use `browserText()` for messages rendered by internal
+pages. Keep numeric placeholders and their values separate. To add a language, register its locale in
+[InterfaceLocale.cpp](Libraries/LibWebCommon/Loader/InterfaceLocale.cpp), add its catalog to
+[ResourceFiles.cmake](UI/cmake/ResourceFiles.cmake), and add the language’s own name to the browser-language selector.
 
 ## Dedicated worker · 専用 Worker · 专用 Worker
 

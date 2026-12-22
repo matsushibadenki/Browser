@@ -419,7 +419,7 @@ void WebCompatReportReview::send()
 {
     auto description = ak_string_from_qstring(m_description_edit->toPlainText());
     if (auto error = WebView::WebCompatReport::validate(description); error.has_value()) {
-        m_validation->setText(qstring_from_ak_string(*error));
+        m_validation->setText(translate_browser_message(*error));
         m_validation->show();
         m_description_edit->setFocus(Qt::OtherFocusReason);
         return;
@@ -438,7 +438,7 @@ void WebCompatReportReview::send()
     m_validation->hide();
     show_progress(WebView::ReportSubmission::Stage::Preparing);
     if (auto error = m_report.send(description, AK::move(screenshot), include_page_dumps(), include_platform_features()); error.has_value()) {
-        m_validation->setText(qstring_from_ak_string(*error));
+        m_validation->setText(translate_browser_message(*error));
         m_validation->show();
         show_page(*m_review_page);
     }
@@ -495,7 +495,7 @@ void WebCompatReportReview::show_retry(String const& reason, u32 retry_number, u
 void WebCompatReportReview::show_sent()
 {
     m_progress->setValue(100);
-    show_status(tr("Report sent"), tr("Thanks for helping make the web work in " BROWSER_NAME "."), { m_back_to_site_button, m_close_button }, nullptr);
+    show_status(tr("Report sent"), tr("Thanks for helping make the web work in %1.").arg(QStringLiteral(BROWSER_NAME)), { m_back_to_site_button, m_close_button }, nullptr);
     m_progress->hide();
     auto sent_color = Theme::is_dark() ? QColor(0x30b14f) : QColor(0x208a3a);
     m_status_icon->setPixmap(create_chrome_icon(ChromeIcon::CheckCircle, sent_color).pixmap(QSize(40, 40), devicePixelRatioF()));
@@ -505,7 +505,7 @@ void WebCompatReportReview::show_sent()
 void WebCompatReportReview::show_failure(WebView::ReportSubmission::Failure, String const& reason)
 {
     m_progress->hide();
-    show_status(tr("Couldn’t send report"), qstring_from_ak_string(reason), { m_retry_button, m_cancel_button }, m_retry_button);
+    show_status(tr("Couldn’t send report"), translate_browser_message(reason), { m_retry_button, m_cancel_button }, m_retry_button);
 }
 
 bool WebCompatReportReview::focusNextPrevChild(bool next)

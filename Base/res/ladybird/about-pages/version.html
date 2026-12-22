@@ -749,12 +749,12 @@
             let detailsText = "";
 
             function renderVersionInfo(versionInfo) {
-                document.title = `About ${versionInfo.productName}`;
+                document.title = browserText("About {0}", versionInfo.productName);
                 document.querySelector("#browser-name").innerText = versionInfo.browserName;
-                document.querySelector("#release-stage").innerText = versionInfo.releaseStage || "Development";
+                document.querySelector("#release-stage").innerText = browserText(versionInfo.releaseStage || "Development");
                 document.querySelector("#release-stage").hidden = false;
                 document.querySelector("#browser-version").innerText = versionInfo.browserVersion;
-                document.querySelector("#browser-commit").innerText = `from ${versionInfo.browserCommit.slice(0, 10)}`;
+                document.querySelector("#browser-commit").innerText = browserText("from {0}", versionInfo.browserCommit.slice(0, 10));
                 document.querySelector("#platform").innerText = `${versionInfo.platformName}, ${versionInfo.arch}`;
 
                 // What is copied includes the details a bug report needs beyond what the page shows.

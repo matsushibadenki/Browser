@@ -1,0 +1,13 @@
+{
+  "extensionDescription": {
+    "message": "管理 Safari 内容拦截、站点规则和书签表。"
+  },
+  "confirmExternalNavigation": {
+    "message": "要打开 $DOMAIN$ 吗？\nWebShield",
+    "placeholders": {
+      "domain": {
+        "content": "$1"
+      }
+    }
+  }
+}

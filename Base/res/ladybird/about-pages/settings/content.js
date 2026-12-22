@@ -32,7 +32,7 @@ function renderHostSettings() {
     if (overrides.length === 0) {
         const placeholder = document.createElement("div");
         placeholder.className = "dialog-list-item-placeholder";
-        placeholder.textContent = "No site overrides";
+        placeholder.textContent = browserText("No site overrides");
         hostSettingsList.appendChild(placeholder);
     }
 
@@ -51,8 +51,8 @@ function renderHostSettings() {
 
         const reset = document.createElement("button");
         reset.className = "secondary-button";
-        reset.textContent = "Use default";
-        reset.setAttribute("aria-label", `Use default for ${host}`);
+        reset.textContent = browserText("Use default");
+        reset.setAttribute("aria-label", browserText("Use default for {0}", host));
         reset.addEventListener("click", () => {
             ladybird.sendMessage("resetHostSetting", { setting: CURRENT_HOST_SETTING, host });
         });

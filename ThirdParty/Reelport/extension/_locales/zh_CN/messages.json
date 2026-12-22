@@ -1,0 +1,569 @@
+{
+  "appName": {
+    "message": "Reelport 视频下载器"
+  },
+  "appDescription": {
+    "message": "检测当前标签页中的视频，保存未加密的 HLS 流，并将标签页录制为 WebM。"
+  },
+  "downloads": {
+    "message": "Chrome 下载内容"
+  },
+  "networkControl": {
+    "message": "从网络请求检测视频"
+  },
+  "networkOff": {
+    "message": "启用视频网络请求检测"
+  },
+  "networkOn": {
+    "message": "关闭视频网络请求检测"
+  },
+  "networkEnabled": {
+    "message": "播放视频或重新加载页面以检测新的视频请求。"
+  },
+  "refresh": {
+    "message": "重新扫描此标签页"
+  },
+  "mediaHeading": {
+    "message": "此标签页的视频"
+  },
+  "searching": {
+    "message": "正在查找视频…"
+  },
+  "noMedia": {
+    "message": "未找到视频"
+  },
+  "tryPlaying": {
+    "message": "播放视频后重新扫描。"
+  },
+  "tryNetwork": {
+    "message": "播放视频后重新扫描，或启用网络请求检测。"
+  },
+  "browserPage": {
+    "message": "浏览器页面"
+  },
+  "pageUnavailable": {
+    "message": "无法扫描此页面"
+  },
+  "pageUnavailableHint": {
+    "message": "打开含有视频的网页进行扫描。"
+  },
+  "download": {
+    "message": "下载视频文件"
+  },
+  "downloadError": {
+    "message": "无法开始下载。请播放视频后重试。"
+  },
+  "openHls": {
+    "message": "打开 HLS 下载"
+  },
+  "hlsTitle": {
+    "message": "保存 HLS 视频"
+  },
+  "recordTab": {
+    "message": "录制此标签页"
+  },
+  "openRecording": {
+    "message": "打开录制界面"
+  },
+  "recordingTitle": {
+    "message": "标签页录制"
+  },
+  "recordStarting": {
+    "message": "正在启动标签页录制…"
+  },
+  "recordFinalizing": {
+    "message": "正在处理录制文件…"
+  },
+  "recordInProgress": {
+    "message": "正在录制 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "recordReady": {
+    "message": "可以保存 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "recordIdle": {
+    "message": "在要录制的标签页中打开工具栏上的 Reelport 并开始录制。"
+  },
+  "recordError": {
+    "message": "录制失败。请返回视频标签页重试。"
+  },
+  "confirmDiscard": {
+    "message": "要丢弃此录制吗？"
+  },
+  "discard": {
+    "message": "丢弃录制"
+  },
+  "clear": {
+    "message": "清除"
+  },
+  "stop": {
+    "message": "停止录制"
+  },
+  "help": {
+    "message": "可保存视频文件和 HLS 流。其他可被 Chrome 捕获的视频可使用标签页录制。"
+  },
+  "browserHelp": {
+    "message": "可保存视频文件和未加密的 HLS。请在 Browser 的下载页面查看已保存的文件。"
+  },
+  "hlsBufferLimit": {
+    "message": "此浏览器最多可保存 64 MiB 的 HLS 文件。"
+  },
+  "quality": {
+    "message": "画质"
+  },
+  "progress": {
+    "message": "保存进度"
+  },
+  "variant": {
+    "message": "清晰度 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsPermissionHint": {
+    "message": "请允许网站访问权限，以读取播放列表及其视频分片。"
+  },
+  "allowAndLoad": {
+    "message": "允许访问"
+  },
+  "taskExpired": {
+    "message": "请从 Reelport 弹出窗口重新打开此视频。"
+  },
+  "loadingPlaylist": {
+    "message": "正在读取播放列表…"
+  },
+  "hlsReady": {
+    "message": "$COUNT$ 个分片 · $FORMAT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "format": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsInvalid": {
+    "message": "服务器未返回有效的 HLS 视频。"
+  },
+  "hlsUnsupported": {
+    "message": "不支持此 HLS 格式，请选择其他画质或视频。"
+  },
+  "hlsNetwork": {
+    "message": "无法获取视频数据，请检查网络连接和网站访问权限。"
+  },
+  "saveFile": {
+    "message": "选择保存位置"
+  },
+  "saving": {
+    "message": "正在保存视频…"
+  },
+  "fileSaved": {
+    "message": "已保存 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "saveCanceled": {
+    "message": "已取消保存。"
+  },
+  "saveError": {
+    "message": "无法保存视频，请检查保存位置后重试。"
+  },
+  "cancel": {
+    "message": "取消"
+  },
+  "retry": {
+    "message": "重试"
+  },
+  "genericError": {
+    "message": "操作失败，请重试。"
+  },
+  "sizeLimit": {
+    "message": "文件大小下限"
+  },
+  "sizeUnlimited": {
+    "message": "不限"
+  },
+  "sizeLimitValue": {
+    "message": "至少 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "sizeReset": {
+    "message": "清除大小限制"
+  },
+  "sizeFilterHelp": {
+    "message": "设置下限后，仅显示大小已知且达到下限的视频。"
+  },
+  "sizeFilterEmpty": {
+    "message": "没有达到大小下限的视频"
+  },
+  "sizeFilterEmptyHint": {
+    "message": "请降低下限或清除限制。"
+  },
+  "unknownFormat": {
+    "message": "格式未知"
+  },
+  "unknownSize": {
+    "message": "大小未知"
+  },
+  "unknownSizeHelp": {
+    "message": "无法获取文件大小。"
+  },
+  "hlsSizeHelp": {
+    "message": "HLS 的文件大小取决于所选画质和分片。"
+  },
+  "sizeResultCount": {
+    "message": "显示 $TOTAL$ 个视频中的 $SHOWN$ 个",
+    "placeholders": {
+      "shown": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsLiveBadge": {
+    "message": "直播"
+  },
+  "hlsLiveReady": {
+    "message": "直播流 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSaveLive": {
+    "message": "选择录制保存位置"
+  },
+  "hlsLiveSaving": {
+    "message": "正在录制直播…"
+  },
+  "hlsLiveFinishing": {
+    "message": "正在完成当前分片…"
+  },
+  "hlsStopAndSave": {
+    "message": "停止并保存"
+  },
+  "hlsLiveProgress": {
+    "message": "$COUNT$ 个分片 · $SIZE$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "size": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsNoSegments": {
+    "message": "未收到完整的视频分片。"
+  },
+  "hlsMissingSegment": {
+    "message": "部分直播分片已不可用。"
+  },
+  "hlsPartialSaved": {
+    "message": "录制已中断。已将录制完成的部分保存为 $VALUE$。",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRangeResponse": {
+    "message": "服务器未返回请求的视频字节范围。"
+  },
+  "hlsOutputFormat": {
+    "message": "保存格式"
+  },
+  "hlsOutputFormatInfo": {
+    "message": "MP4 无需重新编码即可保存 H.264 视频和 AAC 音频。MPEG-TS 保留源流格式。"
+  },
+  "hlsMp4Unsupported": {
+    "message": "无法将此流的轨道转换为 MP4。请选择 MPEG-TS 以保存源流。"
+  },
+  "hlsMp4SegmentTooLarge": {
+    "message": "有分片超过 MP4 转换可处理的大小。请选择 MPEG-TS 以保存源流。"
+  },
+  "hlsMp4Failed": {
+    "message": "无法加载 MP4 转换功能。请重新加载 Reelport 后重试。"
+  },
+  "hlsAnalyze": {
+    "message": "分析 m3u8"
+  },
+  "hlsImportFile": {
+    "message": "m3u8 文件"
+  },
+  "hlsImportUrl": {
+    "message": "m3u8 URL 或基准 URL"
+  },
+  "hlsInputMissing": {
+    "message": "请选择 m3u8 文件，或输入有效的 HTTP(S) URL。"
+  },
+  "hlsBaseRequired": {
+    "message": "请输入播放列表的原始 URL，以解析相对路径。"
+  },
+  "hlsSnapshot": {
+    "message": "直播快照 · $COUNT$ 个分片 · $FORMAT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "format": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsSelectLargest": {
+    "message": "选择容量最大的画质"
+  },
+  "hlsAnalyzingSizes": {
+    "message": "正在检查大小 · $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsNoSizeComparison": {
+    "message": "未能获取可比较的视频大小。"
+  },
+  "hlsSources": {
+    "message": "下载来源"
+  },
+  "hlsMeasure": {
+    "message": "获取文件大小"
+  },
+  "hlsSourceExport": {
+    "message": "保存 URL 列表"
+  },
+  "hlsMoreSources": {
+    "message": "显示更多"
+  },
+  "hlsEstimate": {
+    "message": "约 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSourceTotal": {
+    "message": "源文件合计 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSourceCount": {
+    "message": "$VALUE$ 个来源 URL",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsCopySource": {
+    "message": "复制 URL"
+  },
+  "hlsSourceCopied": {
+    "message": "已复制 URL。"
+  },
+  "hlsSomeUnknown": {
+    "message": "部分服务器未提供文件大小。"
+  },
+  "fileTypeTabs": {
+    "message": "文件类型"
+  },
+  "allFileTypes": {
+    "message": "全部"
+  },
+  "checkingMediaSizes": {
+    "message": "正在检查文件大小…"
+  },
+  "noEligibleMedia": {
+    "message": "没有可显示的视频"
+  },
+  "mp4DisplayRule": {
+    "message": "显示大于 1 MB 的 MP4。播放器或下载链接中的视频在大小未知时也会显示。"
+  },
+  "hlsHttpError": {
+    "message": "$ORIGIN$ 返回了 HTTP $STATUS$。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      },
+      "origin": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsStaleUrl": {
+    "message": "$ORIGIN$ 返回了 HTTP $STATUS$。请重新播放视频并选择最新的 HLS 条目。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      },
+      "origin": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsRetrySignedIn": {
+    "message": "使用网站登录状态重试"
+  },
+  "hlsHtmlResponse": {
+    "message": "服务器返回了网页，未返回 m3u8 播放列表。"
+  },
+  "hlsLoginPage": {
+    "message": "服务器返回了网页。如果需要账号，请登录 $ORIGIN$ 后重试。",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsEncrypted": {
+    "message": "此播放列表的分片已加密。"
+  },
+  "mediaSelection": {
+    "message": "筛选视频候选项"
+  },
+  "mediaSelectionHelp": {
+    "message": "优先显示播放器来源，并隐藏较小的辅助文件、重复项和 HLS 分片。点击切换。"
+  },
+  "selectionEmpty": {
+    "message": "未找到主要视频"
+  },
+  "selectionEmptyHint": {
+    "message": "点击筛选图标可显示被隐藏的候选项。"
+  },
+  "confirmSaveLocation": {
+    "message": "每次保存视频时选择位置"
+  },
+  "downloadComplete": {
+    "message": "已保存 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadInProgress": {
+    "message": "正在下载 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadPaused": {
+    "message": "已暂停 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadCanceled": {
+    "message": "已取消 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadNoSpace": {
+    "message": "磁盘空间不足 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadAccessDenied": {
+    "message": "无法写入保存位置 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadNetwork": {
+    "message": "网络连接中断 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadInterrupted": {
+    "message": "下载已中断 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRecordSource": {
+    "message": "录制原标签页"
+  },
+  "hlsRecordSourceInfo": {
+    "message": "录制原标签页 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRecordingSourceGone": {
+    "message": "原标签页已关闭或已转到其他页面。"
+  },
+  "hlsRecordingBusy": {
+    "message": "请先完成其他标签页的录制，再重试。"
+  },
+  "hlsRecordingOpenSource": {
+    "message": "请打开原标签页，在该标签页的 Reelport 中开始录制。"
+  },
+  "hlsOpenSource": {
+    "message": "打开原标签页"
+  },
+  "hlsAudio": {
+    "message": "音轨"
+  },
+  "hlsAudioDefault": {
+    "message": "默认"
+  },
+  "hlsSeparateAudioLive": {
+    "message": "视频和音频播放列表均结束后，即可保存独立音轨。"
+  },
+  "hlsSeparateAudioFormat": {
+    "message": "此格式的独立音轨无法合并为 MP4。"
+  },
+  "hlsSeparateAudioTiming": {
+    "message": "无法同步视频与音频的时间轴。"
+  }
+}

@@ -24,6 +24,11 @@
                 gap: 10px;
             }
 
+            #interface-language {
+                max-width: 55%;
+                flex-shrink: 0;
+            }
+
             .input-with-reset {
                 position: relative;
                 display: flex;
@@ -1196,6 +1201,18 @@
                 <h3 class="card-title">Browsing</h3>
                 <div class="card">
                     <div class="card-body">
+                        <div class="card-group inline-container control-row">
+                            <label for="interface-language">
+                                Browser language
+                                <p class="description">Applies the next time you open Browser.</p>
+                            </label>
+                            <select id="interface-language">
+                                <option value="system">Follow system</option>
+                                <option value="en" lang="en" translate="no">English</option>
+                                <option value="ja" lang="ja" translate="no">日本語</option>
+                                <option value="zh-CN" lang="zh-CN" translate="no">简体中文</option>
+                            </select>
+                        </div>
                         <div class="card-group inline-container control-row">
                             <label for="languages-settings">
                                 Website languages

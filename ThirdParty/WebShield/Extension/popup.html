@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebShield</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="popup.css">
+  <script src="policy.js" defer></script>
+  <script src="repairs.js" defer></script>
+  <script src="ui.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="icons/shield-48.png" alt="">WebShield</div>
+    <button id="manager" class="quiet icon-only" type="button" data-title="openManager" data-icon="grid"></button>
+  </header>
+  <main>
+    <p class="status" role="status" id="status" hidden></p>
+    <p id="unavailable" class="empty muted" hidden></p>
+    <div id="panel" hidden>
+      <section class="site-card">
+        <div class="site-symbol" data-icon="shield"></div>
+        <div class="site-text">
+          <h1 id="domain"></h1>
+          <div class="summary-line"><span id="site-state" class="pill"></span><span id="source"></span></div>
+        </div>
+        <button id="reload" class="quiet icon-only" type="button" data-title="reload" data-icon="refresh"></button>
+      </section>
+      <div class="row-heading"><h2 data-msg="profile"></h2><button id="inherit" class="quiet small" type="button" data-msg="inherit"></button></div>
+      <div id="profiles" class="segments" role="group"></div>
+      <div id="controls" class="controls"></div>
+      <div class="tools">
+        <div id="scope"></div>
+        <button id="pick" type="button"><span data-icon="pointer"></span><span data-msg="pick"></span></button>
+      </div>
+      <div class="tools bottom-tools">
+        <button id="repair" class="quiet" type="button"><span data-icon="tool"></span><span data-msg="repair"></span></button>
+        <button id="pause" class="quiet" type="button"></button>
+      </div>
+      <div id="repair-history" class="repair-history" hidden>
+        <span id="repair-summary"></span>
+        <button id="undo-repair" class="quiet small" type="button" data-msg="undoRepair"></button>
+      </div>
+      <details id="network-panel">
+        <summary><span data-icon="network"></span><span data-msg="network"></span></summary>
+        <div class="summary-line"><span class="info" data-icon="info"></span><p data-msg="networkHint"></p></div>
+        <div id="connections"></div>
+      </details>
+      <details id="hidden-panel">
+        <summary><span data-icon="layers"></span><span data-msg="selectors"></span></summary>
+        <div id="selectors"></div>
+      </details>
+    </div>
+  </main>
+  <footer><button id="bookmark" class="quiet" type="button"><span data-icon="bookmark"></span><span data-msg="addTab"></span></button></footer>
+  <dialog id="repair-dialog" aria-labelledby="repair-title">
+    <form id="repair-form">
+      <div class="repair-header">
+        <h2 id="repair-title" data-msg="repairOptions"></h2>
+        <span class="info" tabindex="0" data-icon="info" data-title="repairHint"></span>
+      </div>
+      <div id="repair-options" class="repair-options" role="radiogroup" aria-labelledby="repair-title"></div>
+      <p id="repair-status" class="status" role="status" hidden></p>
+      <div class="repair-actions">
+        <button id="cancel-repair" type="button" data-msg="cancel"></button>
+        <button id="apply-repair" class="primary" type="submit" data-msg="repairApply" disabled></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

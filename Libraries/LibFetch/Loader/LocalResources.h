@@ -23,7 +23,7 @@ struct LocalResource {
 };
 
 // The page an about: URL other than about:blank names.
-FETCH_API ErrorOr<LocalResource, ByteString> load_about_page(URL::URL const&);
+FETCH_API ErrorOr<LocalResource, ByteString> load_about_page(URL::URL const&, StringView interface_locale = "en"sv);
 
 // The resource a resource: URL names, or a listing of the directory it names.
 FETCH_API ErrorOr<LocalResource, ByteString> load_resource(URL::URL const&);

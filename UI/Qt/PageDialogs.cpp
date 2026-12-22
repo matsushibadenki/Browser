@@ -104,10 +104,10 @@ void PageDialogs::show_the_waiting_authentication_request()
         on_open();
     auto is_the_site_of_the_tab = request.navigates_top_level_traversable || request.url.origin().is_same_site(m_view.url().origin());
     auto message = is_the_site_of_the_tab
-        ? QString("This site is asking you to sign in.")
-        : QString("Another site than the one in this tab is asking you to sign in.");
+        ? QObject::tr("This site is asking you to sign in.")
+        : QObject::tr("Another site than the one in this tab is asking you to sign in.");
     if (Web::SecureContexts::is_url_potentially_trustworthy(request.url) != Web::SecureContexts::Trustworthiness::PotentiallyTrustworthy)
-        message += " Your connection to it is not private.";
+        message += ' ' + QObject::tr("Your connection to it is not private.");
     m_javascript_dialog->set_title_icon({});
     m_javascript_dialog->show_authentication(qstring_from_ak_string(request.url.origin().serialize()), message);
 }
@@ -317,22 +317,22 @@ void PageDialogs::connect_questions()
         if (on_open)
             on_open();
 
-        auto initiator = initiator_origin.is_opaque() ? "This page"_string : initiator_origin.serialize();
-        auto application_name = handler_name.is_empty() ? "another application"sv : handler_name.bytes_as_string_view();
-        auto title = handler_name.is_empty() ? "Open external application?"_string : MUST(String::formatted("Open {}?", application_name));
-        auto message = MUST(String::formatted("{} wants to open a {} link with {}.", initiator, url.scheme(), application_name));
-        auto details = MUST(String::formatted("URL: '{}'", url));
-        auto open_button_text = handler_name.is_empty() ? "Open"_string : MUST(String::formatted("Open {}", application_name));
+        auto initiator = initiator_origin.is_opaque() ? QObject::tr("This page") : qstring_from_ak_string(initiator_origin.serialize());
+        auto application_name = handler_name.is_empty() ? QObject::tr("another application") : qstring_from_ak_string(handler_name);
+        auto title = handler_name.is_empty() ? QObject::tr("Open external application?") : QObject::tr("Open %1?").arg(application_name);
+        auto message = QObject::tr("%1 wants to open a %2 link with %3.").arg(initiator, qstring_from_ak_string(url.scheme()), application_name);
+        auto details = QObject::tr("URL: '%1'").arg(qstring_from_ak_string(url.serialize()));
+        auto open_button_text = handler_name.is_empty() ? QObject::tr("Open") : QObject::tr("Open %1").arg(application_name);
 
         auto* dialog = new QMessageBox(&m_view);
         m_external_url_confirmation_dialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setIcon(QMessageBox::Icon::Question);
-        dialog->setWindowTitle(qstring_from_ak_string(title));
+        dialog->setWindowTitle(title);
         dialog->setTextFormat(Qt::PlainText);
-        dialog->setText(qstring_from_ak_string(message));
-        dialog->setDetailedText(qstring_from_ak_string(details));
-        auto* open_button = dialog->addButton(qstring_from_ak_string(open_button_text), QMessageBox::ButtonRole::AcceptRole);
+        dialog->setText(message);
+        dialog->setDetailedText(details);
+        auto* open_button = dialog->addButton(open_button_text, QMessageBox::ButtonRole::AcceptRole);
         dialog->addButton(QMessageBox::StandardButton::Cancel);
         dialog->setDefaultButton(QMessageBox::StandardButton::Cancel);
 
@@ -504,15 +504,15 @@ void PageDialogs::connect_pickers()
 
                     switch (type) {
                     case Web::HTML::FileFilter::FileType::Audio:
-                        title = "Audio files";
+                        title = QObject::tr("Audio files");
                         filter = "audio/";
                         break;
                     case Web::HTML::FileFilter::FileType::Image:
-                        title = "Image files";
+                        title = QObject::tr("Image files");
                         filter = "image/";
                         break;
                     case Web::HTML::FileFilter::FileType::Video:
-                        title = "Video files";
+                        title = QObject::tr("Video files");
                         filter = "video/";
                         break;
                     }
@@ -535,11 +535,12 @@ void PageDialogs::connect_pickers()
                 });
         }
 
-        accepted_file_filters.size() > 1 ? accepted_file_filters.prepend("All files (*)") : accepted_file_filters.append("All files (*)");
+        auto all_files = QObject::tr("All files (*)");
+        accepted_file_filters.size() > 1 ? accepted_file_filters.prepend(all_files) : accepted_file_filters.append(all_files);
         auto filters = accepted_file_filters.join(";;");
 
         auto allow_multiple = allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes;
-        auto* dialog = new QFileDialog(&m_view, allow_multiple ? "Select files" : "Select file", QDir::homePath(), filters);
+        auto* dialog = new QFileDialog(&m_view, allow_multiple ? QObject::tr("Select files") : QObject::tr("Select file"), QDir::homePath(), filters);
         m_file_picker_dialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setFileMode(allow_multiple ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);

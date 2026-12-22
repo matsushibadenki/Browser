@@ -410,6 +410,7 @@ ErrorOr<NonnullRefPtr<WebView::WebContentClient>> launch_web_content_process(Bro
     auto const& web_content_options = WebView::Application::web_content_options();
 
     Vector<ByteString> arguments;
+    arguments.append(ByteString::formatted("--interface-locale={}", Application::the().interface_locale()));
 
     if (browser_options.headless_mode.has_value())
         arguments.append("--headless"sv);

@@ -17,7 +17,6 @@
 
 #include <QFile>
 #include <QFileDialog>
-#include <QLocale>
 #include <QPointer>
 #include <QStandardPaths>
 
@@ -112,14 +111,11 @@ void BookmarksPage::new_folder(JsonValue const& data)
 
 void BookmarksPage::choose_bookmark_file()
 {
-    auto language = QLocale::system().language();
-    auto title = language == QLocale::Japanese ? QStringLiteral("ブックマークを読み込む")
-        : language == QLocale::Chinese        ? QStringLiteral("导入书签")
-                                              : QStringLiteral("Import Bookmarks");
+    auto title = QObject::tr("Import Bookmarks");
     auto* dialog = new QFileDialog(Application::the().active_window_if_any(), title, QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFile);
-    dialog->setNameFilter("Bookmark Files (*.html *.htm *.zip)");
+    dialog->setNameFilter(QObject::tr("Bookmark Files (*.html *.htm *.zip)"));
 
     QObject::connect(dialog, &QDialog::finished, [page = make_weak_ptr(), dialog = QPointer { dialog }](auto result) {
         if (result != QDialog::Accepted || !page || !dialog || dialog->selectedFiles().isEmpty())

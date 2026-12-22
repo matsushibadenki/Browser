@@ -28,7 +28,7 @@
     report(`runtime.getManifest() is a copy: ${browser.runtime.getManifest() !== browser.runtime.getManifest()}`);
     report(`i18n.getMessage("greeting"): ${browser.i18n.getMessage("greeting", "extension")}`);
     report(`i18n.getMessage("price"): ${browser.i18n.getMessage("price")}`);
-    report(`i18n.getMessage("@@extension_id"): ${browser.i18n.getMessage("@@extension_id")}`);
+    report(`i18n.getMessage("@@extension_id") matches the extension origin: ${browser.i18n.getMessage("@@extension_id") === location.hostname}`);
     report(`i18n.getMessage("missing"): "${browser.i18n.getMessage("missing")}"`);
     const acceptLanguages = await browser.i18n.getAcceptLanguages();
     report(
@@ -81,8 +81,9 @@
     }
     report(`runtime.nothing: ${typeof browser.runtime.nothing}`);
     const browserInfo = await browser.runtime.getBrowserInfo();
+    // The browser name is set by the build.
     report(
-        `runtime.getBrowserInfo(): ${browserInfo.name}, ${browserInfo.vendor}, version: ${browserInfo.version.length > 0}`
+        `runtime.getBrowserInfo(): name: ${typeof browserInfo.name === "string" && browserInfo.name.length > 0}, vendor matches name: ${browserInfo.vendor === browserInfo.name}, version: ${typeof browserInfo.version === "string" && browserInfo.version.length > 0}`
     );
     report(`chrome.runtime.getBrowserInfo: ${typeof chrome.runtime.getBrowserInfo}`);
     await new Promise(resolve =>

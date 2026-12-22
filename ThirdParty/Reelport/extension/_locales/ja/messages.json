@@ -1,0 +1,569 @@
+{
+  "appName": {
+    "message": "Reelport 動画ダウンローダー"
+  },
+  "appDescription": {
+    "message": "タブの動画を検出し、暗号化されていないHLS配信の保存やWebM録画ができます。"
+  },
+  "downloads": {
+    "message": "Chrome のダウンロード"
+  },
+  "networkControl": {
+    "message": "通信から動画を検出"
+  },
+  "networkOff": {
+    "message": "動画の通信検出を有効にする"
+  },
+  "networkOn": {
+    "message": "動画の通信検出を無効にする"
+  },
+  "networkEnabled": {
+    "message": "動画を再生するか、ページを再読み込みしてください。"
+  },
+  "refresh": {
+    "message": "このタブを再スキャン"
+  },
+  "mediaHeading": {
+    "message": "このタブの動画"
+  },
+  "searching": {
+    "message": "動画を検出中…"
+  },
+  "noMedia": {
+    "message": "動画が見つかりません"
+  },
+  "tryPlaying": {
+    "message": "動画を再生してから再スキャンしてください。"
+  },
+  "tryNetwork": {
+    "message": "動画を再生して再スキャンするか、通信検出を有効にしてください。"
+  },
+  "browserPage": {
+    "message": "ブラウザのページ"
+  },
+  "pageUnavailable": {
+    "message": "このページはスキャンできません"
+  },
+  "pageUnavailableHint": {
+    "message": "動画のあるウェブページを開いてください。"
+  },
+  "download": {
+    "message": "動画ファイルを保存"
+  },
+  "downloadError": {
+    "message": "ダウンロードを開始できませんでした。動画を再生してからやり直してください。"
+  },
+  "openHls": {
+    "message": "HLS の保存画面を開く"
+  },
+  "hlsTitle": {
+    "message": "HLS 動画を保存"
+  },
+  "recordTab": {
+    "message": "このタブを録画"
+  },
+  "openRecording": {
+    "message": "録画画面を開く"
+  },
+  "recordingTitle": {
+    "message": "タブ録画"
+  },
+  "recordStarting": {
+    "message": "タブ録画を開始中…"
+  },
+  "recordFinalizing": {
+    "message": "録画を仕上げています…"
+  },
+  "recordInProgress": {
+    "message": "録画中 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "recordReady": {
+    "message": "保存できます · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "recordIdle": {
+    "message": "録画したいタブで、ツールバーの Reelport を開いて録画を開始してください。"
+  },
+  "recordError": {
+    "message": "録画に失敗しました。動画のタブに戻ってやり直してください。"
+  },
+  "confirmDiscard": {
+    "message": "この録画を破棄しますか？"
+  },
+  "discard": {
+    "message": "録画を破棄"
+  },
+  "clear": {
+    "message": "クリア"
+  },
+  "stop": {
+    "message": "録画を停止"
+  },
+  "help": {
+    "message": "動画ファイルと HLS 配信を保存できます。ほかの動画には、Chrome で利用できる場合にタブ録画をお使いください。"
+  },
+  "browserHelp": {
+    "message": "動画ファイルと暗号化されていない HLS を保存できます。保存したファイルは Browser のダウンロード画面で確認できます。"
+  },
+  "hlsBufferLimit": {
+    "message": "このブラウザで保存できる HLS ファイルの上限は 64 MiB です。"
+  },
+  "quality": {
+    "message": "画質"
+  },
+  "progress": {
+    "message": "保存の進捗"
+  },
+  "variant": {
+    "message": "画質 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsPermissionHint": {
+    "message": "プレイリストと動画の分割データを読み込むには、サイトへのアクセスを許可してください。"
+  },
+  "allowAndLoad": {
+    "message": "アクセスを許可"
+  },
+  "taskExpired": {
+    "message": "Reelport のポップアップからこの動画を開き直してください。"
+  },
+  "loadingPlaylist": {
+    "message": "プレイリストを読み込み中…"
+  },
+  "hlsReady": {
+    "message": "$COUNT$ セグメント · $FORMAT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "format": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsInvalid": {
+    "message": "サーバーから有効な HLS 動画を取得できませんでした。"
+  },
+  "hlsUnsupported": {
+    "message": "この HLS 形式には対応していません。別の画質や動画を選択してください。"
+  },
+  "hlsNetwork": {
+    "message": "動画データを取得できませんでした。接続とサイトへのアクセス権限を確認してください。"
+  },
+  "saveFile": {
+    "message": "保存先を選択"
+  },
+  "saving": {
+    "message": "動画を保存中…"
+  },
+  "fileSaved": {
+    "message": "$VALUE$ を保存しました",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "saveCanceled": {
+    "message": "保存をキャンセルしました。"
+  },
+  "saveError": {
+    "message": "動画を保存できませんでした。保存先を確認してやり直してください。"
+  },
+  "cancel": {
+    "message": "キャンセル"
+  },
+  "retry": {
+    "message": "再試行"
+  },
+  "genericError": {
+    "message": "処理に失敗しました。もう一度お試しください。"
+  },
+  "sizeLimit": {
+    "message": "ファイルサイズ下限"
+  },
+  "sizeUnlimited": {
+    "message": "制限なし"
+  },
+  "sizeLimitValue": {
+    "message": "$VALUE$ 以上",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "sizeReset": {
+    "message": "サイズ制限を解除"
+  },
+  "sizeFilterHelp": {
+    "message": "下限を指定すると、容量を取得できた候補のうち指定サイズ以上の動画を表示します。"
+  },
+  "sizeFilterEmpty": {
+    "message": "指定サイズ以上の動画がありません"
+  },
+  "sizeFilterEmptyHint": {
+    "message": "下限を下げるか、制限を解除してください。"
+  },
+  "unknownFormat": {
+    "message": "形式不明"
+  },
+  "unknownSize": {
+    "message": "容量不明"
+  },
+  "unknownSizeHelp": {
+    "message": "ファイル容量を取得できませんでした。"
+  },
+  "hlsSizeHelp": {
+    "message": "HLS の保存容量は画質やセグメントによって変わります。"
+  },
+  "sizeResultCount": {
+    "message": "$TOTAL$ 件中 $SHOWN$ 件を表示",
+    "placeholders": {
+      "shown": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsLiveBadge": {
+    "message": "ライブ"
+  },
+  "hlsLiveReady": {
+    "message": "ライブ配信 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSaveLive": {
+    "message": "保存先を選んで収録"
+  },
+  "hlsLiveSaving": {
+    "message": "ライブ配信を収録中…"
+  },
+  "hlsLiveFinishing": {
+    "message": "取得中のセグメントを完了しています…"
+  },
+  "hlsStopAndSave": {
+    "message": "停止して保存"
+  },
+  "hlsLiveProgress": {
+    "message": "$COUNT$ セグメント · $SIZE$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "size": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsNoSegments": {
+    "message": "保存できる動画セグメントを取得できませんでした。"
+  },
+  "hlsMissingSegment": {
+    "message": "取得前にライブ配信の一部が利用できなくなりました。"
+  },
+  "hlsPartialSaved": {
+    "message": "収録が中断したため、取得済みの部分を $VALUE$ に保存しました。",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRangeResponse": {
+    "message": "配信サーバーから指定したバイト範囲を取得できませんでした。"
+  },
+  "hlsOutputFormat": {
+    "message": "保存形式"
+  },
+  "hlsOutputFormatInfo": {
+    "message": "MP4 は H.264 映像と AAC 音声を再エンコードせずに保存します。MPEG-TS は配信元の形式で保存します。"
+  },
+  "hlsMp4Unsupported": {
+    "message": "この配信を MP4 に変換できませんでした。元の形式で保存するには「MPEG-TS」を選んでください。"
+  },
+  "hlsMp4SegmentTooLarge": {
+    "message": "MP4 変換で処理できるサイズを超えたセグメントがあります。元の形式で保存するには「MPEG-TS」を選んでください。"
+  },
+  "hlsMp4Failed": {
+    "message": "MP4 変換機能を読み込めませんでした。Reelport を再読み込みしてからやり直してください。"
+  },
+  "hlsAnalyze": {
+    "message": "m3u8 を解析"
+  },
+  "hlsImportFile": {
+    "message": "m3u8 ファイル"
+  },
+  "hlsImportUrl": {
+    "message": "m3u8 URL または基準URL"
+  },
+  "hlsInputMissing": {
+    "message": "m3u8 ファイルを選ぶか、有効な HTTP(S) URL を入力してください。"
+  },
+  "hlsBaseRequired": {
+    "message": "相対パスを解決するには、配信元の m3u8 URL を入力してください。"
+  },
+  "hlsSnapshot": {
+    "message": "ライブの取得済み一覧 · $COUNT$ セグメント · $FORMAT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "format": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsSelectLargest": {
+    "message": "最大容量の画質を選ぶ"
+  },
+  "hlsAnalyzingSizes": {
+    "message": "容量を確認中 · $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsNoSizeComparison": {
+    "message": "比較できる容量を取得できませんでした。"
+  },
+  "hlsSources": {
+    "message": "ダウンロード元"
+  },
+  "hlsMeasure": {
+    "message": "ファイルサイズを取得"
+  },
+  "hlsSourceExport": {
+    "message": "URL 一覧を保存"
+  },
+  "hlsMoreSources": {
+    "message": "さらに表示"
+  },
+  "hlsEstimate": {
+    "message": "約 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSourceTotal": {
+    "message": "取得元の合計 $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsSourceCount": {
+    "message": "$VALUE$ 件の URL",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsCopySource": {
+    "message": "URL をコピー"
+  },
+  "hlsSourceCopied": {
+    "message": "URL をコピーしました。"
+  },
+  "hlsSomeUnknown": {
+    "message": "一部の配信元から容量を取得できませんでした。"
+  },
+  "fileTypeTabs": {
+    "message": "ファイル形式"
+  },
+  "allFileTypes": {
+    "message": "すべて"
+  },
+  "checkingMediaSizes": {
+    "message": "ファイルサイズを確認中…"
+  },
+  "noEligibleMedia": {
+    "message": "表示できる動画がありません"
+  },
+  "mp4DisplayRule": {
+    "message": "1 MB を超える MP4 を表示します。プレーヤーの動画やダウンロードリンクは、容量が不明でも表示します。"
+  },
+  "hlsHttpError": {
+    "message": "$ORIGIN$ が HTTP $STATUS$ を返しました。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      },
+      "origin": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsStaleUrl": {
+    "message": "$ORIGIN$ が HTTP $STATUS$ を返しました。動画を再生し直して、最新の HLS 候補を開いてください。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      },
+      "origin": {
+        "content": "$2"
+      }
+    }
+  },
+  "hlsRetrySignedIn": {
+    "message": "ログイン状態で再試行"
+  },
+  "hlsHtmlResponse": {
+    "message": "m3u8 の代わりに Web ページが返されました。"
+  },
+  "hlsLoginPage": {
+    "message": "m3u8 の代わりに Web ページが返されました。ログインが必要な配信は $ORIGIN$ でログインしてから再試行してください。",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsEncrypted": {
+    "message": "このプレイリストのセグメントは暗号化されています。"
+  },
+  "mediaSelection": {
+    "message": "動画候補を整理"
+  },
+  "mediaSelectionHelp": {
+    "message": "再生元を優先し、小さい補助動画、重複、HLS の分割ファイルを整理します。クリックで切り替えます。"
+  },
+  "selectionEmpty": {
+    "message": "主要な動画が見つかりません"
+  },
+  "selectionEmptyHint": {
+    "message": "フィルターアイコンを押すと、整理した候補を表示できます。"
+  },
+  "confirmSaveLocation": {
+    "message": "動画ごとに保存先を選ぶ"
+  },
+  "downloadComplete": {
+    "message": "$VALUE$ を保存しました",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadInProgress": {
+    "message": "$VALUE$ をダウンロード中",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadPaused": {
+    "message": "一時停止中 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadCanceled": {
+    "message": "キャンセル済み · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadNoSpace": {
+    "message": "空き容量が不足しています · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadAccessDenied": {
+    "message": "保存先に書き込めません · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadNetwork": {
+    "message": "接続が切断されました · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "downloadInterrupted": {
+    "message": "ダウンロード中断 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRecordSource": {
+    "message": "元のタブを録画"
+  },
+  "hlsRecordSourceInfo": {
+    "message": "元のタブを録画 · $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hlsRecordingSourceGone": {
+    "message": "元のタブが閉じられたか、別のページに移動しました。"
+  },
+  "hlsRecordingBusy": {
+    "message": "別のタブの録画を終了してから、もう一度お試しください。"
+  },
+  "hlsRecordingOpenSource": {
+    "message": "元のタブを開き、そのタブで Reelport から録画を開始してください。"
+  },
+  "hlsOpenSource": {
+    "message": "元のタブを開く"
+  },
+  "hlsAudio": {
+    "message": "音声"
+  },
+  "hlsAudioDefault": {
+    "message": "既定"
+  },
+  "hlsSeparateAudioLive": {
+    "message": "映像と音声の配信が両方終了すると、別プレイリストの音声も保存できます。"
+  },
+  "hlsSeparateAudioFormat": {
+    "message": "この形式の分離音声は MP4 に結合できません。"
+  },
+  "hlsSeparateAudioTiming": {
+    "message": "映像と音声のタイムラインを同期できませんでした。"
+  }
+}

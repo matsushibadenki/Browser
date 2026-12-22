@@ -79,7 +79,7 @@ public:
     ZoomPopover(QWidget* parent, QAction& zoom_level)
         : Popover(parent)
     {
-        setAccessibleName("Page zoom");
+        setAccessibleName(QObject::tr("Page zoom"));
         card().setObjectName("LadybirdZoomPopover");
         card().setFixedWidth(148);
 
@@ -119,7 +119,7 @@ public:
 
         auto* footer = new QHBoxLayout;
         footer->addStretch(1);
-        auto* reset = new QPushButton("Reset", &card());
+        auto* reset = new QPushButton(QObject::tr("Reset"), &card());
         reset->setObjectName("LadybirdPopoverLink");
         reset->setCursor(Qt::PointingHandCursor);
         QObject::connect(reset, &QPushButton::clicked, this, [this] {
@@ -490,18 +490,18 @@ void Tab::initialize(Optional<u64> hub_view_id)
 void Tab::create_tab_context_menu()
 {
     // The application's reload action reloads the current tab, so this one is the tab's own, showing the same shortcuts.
-    auto* reload_tab_action = create_action(*this, "Reload"sv, [this]() {
+    auto* reload_tab_action = create_action(*this, ak_string_from_qstring(QObject::tr("Reload")), [this]() {
         if (is_loaded())
             view().reload();
     });
     set_shortcut_hint(*reload_tab_action, *Application::the().reload_action());
 
-    auto* duplicate_tab_action = new QAction("&Duplicate Tab", this);
+    auto* duplicate_tab_action = new QAction(QObject::tr("&Duplicate Tab"), this);
     QObject::connect(duplicate_tab_action, &QAction::triggered, this, [this]() {
         m_window->duplicate_tab(*this);
     });
 
-    m_pin_tab_action = new QAction("&Pin Tab", this);
+    m_pin_tab_action = new QAction(QObject::tr("&Pin Tab"), this);
     QObject::connect(m_pin_tab_action, &QAction::triggered, this, [this]() {
         if (m_is_pinned)
             m_window->unpin_tab(*this);
@@ -514,28 +514,28 @@ void Tab::create_tab_context_menu()
         m_window->open_new_tab(BrowserWindow::TabLocation::after_tab(*this));
     });
 
-    auto* mute_tab_action = new QAction("&Mute Tab", this);
+    auto* mute_tab_action = new QAction(QObject::tr("&Mute Tab"), this);
     QObject::connect(mute_tab_action, &QAction::triggered, this, [this]() {
         if (is_loaded())
             view().toggle_page_mute_state();
     });
 
-    auto* unload_tab_action = new QAction("&Unload Tab", this);
+    auto* unload_tab_action = new QAction(QObject::tr("&Unload Tab"), this);
     QObject::connect(unload_tab_action, &QAction::triggered, this, [this]() {
         m_window->unload_tab(*this);
     });
 
-    auto* move_to_new_window_action = new QAction("Move to New &Window", this);
+    auto* move_to_new_window_action = new QAction(QObject::tr("Move to New &Window"), this);
     QObject::connect(move_to_new_window_action, &QAction::triggered, this, [this]() {
         m_window->detach_tab_to_new_window(tab_index(), m_window->mapToGlobal(QPoint(m_window->width() / 4, m_window->height() / 4)));
     });
 
-    auto* copy_link_action = new QAction("Copy &Link", this);
+    auto* copy_link_action = new QAction(QObject::tr("Copy &Link"), this);
     QObject::connect(copy_link_action, &QAction::triggered, this, [this]() {
         QGuiApplication::clipboard()->setText(qstring_from_ak_string(url().serialize()));
     });
 
-    auto* close_tab_action = new QAction("&Close Tab", this);
+    auto* close_tab_action = new QAction(QObject::tr("&Close Tab"), this);
     // NB: The shortcuts belong to the application's actions. The menu only shows them.
     close_tab_action->setShortcut(QKeySequence(QKeySequence::Close));
     close_tab_action->setShortcutContext(Qt::WidgetShortcut);
@@ -556,7 +556,7 @@ void Tab::create_tab_context_menu()
         }
     });
 
-    auto* close_other_tabs_action = new QAction("Cl&ose Other Tabs", this);
+    auto* close_other_tabs_action = new QAction(QObject::tr("Cl&ose Other Tabs"), this);
     QObject::connect(close_other_tabs_action, &QAction::triggered, this, [this]() {
         // As with closing the following tabs, activate this tab first if the current tab is among those closing.
         if (auto* current = m_window->current_tab(); current && current != this && !current->is_pinned())
@@ -569,7 +569,7 @@ void Tab::create_tab_context_menu()
         }
     });
 
-    m_context_menu = new QMenu("Context menu", this);
+    m_context_menu = new QMenu(QObject::tr("Context menu"), this);
     m_context_menu->addAction(new_tab_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(reload_tab_action);
@@ -1156,7 +1156,7 @@ void Tab::update_chrome_style()
 void Tab::show_translation_menu()
 {
     if (!m_translation_menu) {
-        m_translation_menu = new QMenu("Translation", this);
+        m_translation_menu = new QMenu(QObject::tr("Translation"), this);
         view().populate_translation_menu(*m_translation_menu);
         m_location_edit->follow_translation_menu(*m_translation_menu);
     }
@@ -1172,8 +1172,8 @@ void Tab::describe_display_sharing()
 void Tab::show_display_sharing_menu()
 {
     if (!m_display_sharing_menu) {
-        m_display_sharing_menu = new QMenu("Sharing", this);
-        add_menu_action(*m_display_sharing_menu, "Stop sharing"sv, [this] { view().stop_sharing_display(); });
+        m_display_sharing_menu = new QMenu(QObject::tr("Sharing"), this);
+        add_menu_action(*m_display_sharing_menu, ak_string_from_qstring(QObject::tr("Stop sharing")), [this] { view().stop_sharing_display(); });
         m_location_edit->follow_in_use_menu(WebView::TabIndicator::SharingDisplay, *m_display_sharing_menu);
     }
     auto& chip = m_location_edit->in_use_chip(WebView::TabIndicator::SharingDisplay);

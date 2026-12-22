@@ -1,0 +1,537 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		008DC3EA4B72A2D20E86478C /* filter-packs.js in Resources */ = {isa = PBXBuildFile; fileRef = BFA6859653CD3F0DDE1D4F7A /* filter-packs.js */; };
+		0568C7A39FD16A8EA770D539 /* manager.js in Resources */ = {isa = PBXBuildFile; fileRef = 47644D60D709A3BC5842B2EA /* manager.js */; };
+		10AEF5B5FFB6CCD7C02B615B /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = BFE2EA07E22763F36EF47C3E /* manifest.json */; };
+		3BDA2E1779449F9CD34BA31F /* repairs.js in Resources */ = {isa = PBXBuildFile; fileRef = 29E654A76FE390FA186882CC /* repairs.js */; };
+		3E1C35FC5AF71A5BE58412B6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D69E2B8DC1DA25F02F7D8946 /* Assets.xcassets */; };
+		4BC07C8FE5BD526676487C4F /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = 9DD996E7BE76AFD62AFA5013 /* content.js */; };
+		6727431420C726DE25C3FE4D /* filter-updates.js in Resources */ = {isa = PBXBuildFile; fileRef = B2FFD8748364E919152BE5D0 /* filter-updates.js */; };
+		7B8B1E178F122D06F9E42BB1 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = BF988C93E75E1A792B4AEDB5 /* popup.css */; };
+		7FF036F3BACF2AD9323BC63E /* WebShieldApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 791AFF8D660350D2D72A9A1F /* WebShieldApp.swift */; };
+		8249AB38888B5736A78BF84E /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF23280AB10CBAC74BBA7AAC /* SafariWebExtensionHandler.swift */; };
+		99CAF18B5DCAFAC747DCACA0 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 8D378D04F9214DA341437C93 /* popup.html */; };
+		9C90968C2679A969F056108D /* ui.js in Resources */ = {isa = PBXBuildFile; fileRef = 9211C9418C369F60D5774BF4 /* ui.js */; };
+		9D569231A192F5B4E1536BE7 /* policy.js in Resources */ = {isa = PBXBuildFile; fileRef = BE68520B10F9E462D4C2D8BA /* policy.js */; };
+		C32A7C0331A94CF5BC4FE276 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = EB301ECEAF6A152FFC35E7B0 /* Localizable.strings */; };
+		CD125F44E39E9ACCA4192E08 /* manager.html in Resources */ = {isa = PBXBuildFile; fileRef = 1CFAD26A39FBE424E6E60204 /* manager.html */; };
+		CD199A1CD3B20E0582931810 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = B4C46CE09346ECFB42C4868F /* popup.js */; };
+		D48233666CE0473204FC3C6C /* manager.css in Resources */ = {isa = PBXBuildFile; fileRef = 1D1D8E3D98077D233F778AE0 /* manager.css */; };
+		DDA4E2C9F0871414A776BD50 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 507869DABD6B330674A03F85 /* background.js */; };
+		EA65B1CBC220132D84510E49 /* style.css in Resources */ = {isa = PBXBuildFile; fileRef = C1BDD6461AAB265C4BBD0790 /* style.css */; };
+		EAF2C2471CCD5EC4358A93A1 /* _locales in Resources */ = {isa = PBXBuildFile; fileRef = D891E162AFA3F940184380A2 /* _locales */; };
+		F0F210948DE6D16689DCDF8F /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4FA75900DB063A6B4917618C /* icons */; };
+		F969CAC88034678C67ABDF5C /* WebShieldExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F9000DDCCADF007F778892E9 /* WebShieldExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B860302D402335A63628B15C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0E6D01251E3389AD6AAA4563 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A00214D9DE689BD8B0460FA;
+			remoteInfo = WebShieldExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		3E6EC610B23A59C8C1FD3C87 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F969CAC88034678C67ABDF5C /* WebShieldExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		100013A75209DB1FEF003874 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		1CFAD26A39FBE424E6E60204 /* manager.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = manager.html; sourceTree = "<group>"; };
+		1D1D8E3D98077D233F778AE0 /* manager.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = manager.css; sourceTree = "<group>"; };
+		29E654A76FE390FA186882CC /* repairs.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = repairs.js; sourceTree = "<group>"; };
+		47644D60D709A3BC5842B2EA /* manager.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = manager.js; sourceTree = "<group>"; };
+		4FA75900DB063A6B4917618C /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = Extension/icons; sourceTree = SOURCE_ROOT; };
+		507869DABD6B330674A03F85 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		703570D14073FA769CA35638 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		791AFF8D660350D2D72A9A1F /* WebShieldApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShieldApp.swift; sourceTree = "<group>"; };
+		8D378D04F9214DA341437C93 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		9211C9418C369F60D5774BF4 /* ui.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = ui.js; sourceTree = "<group>"; };
+		9DD996E7BE76AFD62AFA5013 /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
+		B2FFD8748364E919152BE5D0 /* filter-updates.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "filter-updates.js"; sourceTree = "<group>"; };
+		B4C46CE09346ECFB42C4868F /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
+		BE68520B10F9E462D4C2D8BA /* policy.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = policy.js; sourceTree = "<group>"; };
+		BF988C93E75E1A792B4AEDB5 /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = popup.css; sourceTree = "<group>"; };
+		BFA6859653CD3F0DDE1D4F7A /* filter-packs.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "filter-packs.js"; sourceTree = "<group>"; };
+		BFE2EA07E22763F36EF47C3E /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		C1BDD6461AAB265C4BBD0790 /* style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = style.css; sourceTree = "<group>"; };
+		C3AB0D8C34B5D5ABF2142818 /* WebShield.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WebShield.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D69E2B8DC1DA25F02F7D8946 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D891E162AFA3F940184380A2 /* _locales */ = {isa = PBXFileReference; lastKnownFileType = folder; name = _locales; path = Extension/_locales; sourceTree = SOURCE_ROOT; };
+		DF23280AB10CBAC74BBA7AAC /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		E4727D9F058B17AEA7A11574 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F9000DDCCADF007F778892E9 /* WebShieldExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WebShieldExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		22FE4BB1D2A2466A799820D8 /* NativeExtension */ = {
+			isa = PBXGroup;
+			children = (
+				DF23280AB10CBAC74BBA7AAC /* SafariWebExtensionHandler.swift */,
+			);
+			path = NativeExtension;
+			sourceTree = "<group>";
+		};
+		4861975BE2CCB8A58D0613B7 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				D69E2B8DC1DA25F02F7D8946 /* Assets.xcassets */,
+				791AFF8D660350D2D72A9A1F /* WebShieldApp.swift */,
+				EB301ECEAF6A152FFC35E7B0 /* Localizable.strings */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		57709DC90407CEB65C429B95 = {
+			isa = PBXGroup;
+			children = (
+				D891E162AFA3F940184380A2 /* _locales */,
+				4FA75900DB063A6B4917618C /* icons */,
+				4861975BE2CCB8A58D0613B7 /* App */,
+				C162DE1150EA0CF984896150 /* Extension */,
+				22FE4BB1D2A2466A799820D8 /* NativeExtension */,
+				C89A653244B36EC3E01E4593 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C162DE1150EA0CF984896150 /* Extension */ = {
+			isa = PBXGroup;
+			children = (
+				507869DABD6B330674A03F85 /* background.js */,
+				9DD996E7BE76AFD62AFA5013 /* content.js */,
+				BFA6859653CD3F0DDE1D4F7A /* filter-packs.js */,
+				B2FFD8748364E919152BE5D0 /* filter-updates.js */,
+				1D1D8E3D98077D233F778AE0 /* manager.css */,
+				1CFAD26A39FBE424E6E60204 /* manager.html */,
+				47644D60D709A3BC5842B2EA /* manager.js */,
+				BFE2EA07E22763F36EF47C3E /* manifest.json */,
+				BE68520B10F9E462D4C2D8BA /* policy.js */,
+				BF988C93E75E1A792B4AEDB5 /* popup.css */,
+				8D378D04F9214DA341437C93 /* popup.html */,
+				B4C46CE09346ECFB42C4868F /* popup.js */,
+				29E654A76FE390FA186882CC /* repairs.js */,
+				C1BDD6461AAB265C4BBD0790 /* style.css */,
+				9211C9418C369F60D5774BF4 /* ui.js */,
+			);
+			path = Extension;
+			sourceTree = "<group>";
+		};
+		C89A653244B36EC3E01E4593 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C3AB0D8C34B5D5ABF2142818 /* WebShield.app */,
+				F9000DDCCADF007F778892E9 /* WebShieldExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5A00214D9DE689BD8B0460FA /* WebShieldExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 42C515A43F0339AFF5698519 /* Build configuration list for PBXNativeTarget "WebShieldExtension" */;
+			buildPhases = (
+				EA21E080866E6CA8335B584C /* Sources */,
+				D136751F0E52AEC33194C65A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WebShieldExtension;
+			packageProductDependencies = (
+			);
+			productName = WebShieldExtension;
+			productReference = F9000DDCCADF007F778892E9 /* WebShieldExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		D5A8431E7DB7CBB55A7CF3D9 /* WebShield */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B52217DCE91E817218B5143D /* Build configuration list for PBXNativeTarget "WebShield" */;
+			buildPhases = (
+				6AA9B9D95A8F645645344B11 /* Sources */,
+				220481381E21BD54B3B6B5D8 /* Resources */,
+				3E6EC610B23A59C8C1FD3C87 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EEBF1CF58595CE3639933514 /* PBXTargetDependency */,
+			);
+			name = WebShield;
+			packageProductDependencies = (
+			);
+			productName = WebShield;
+			productReference = C3AB0D8C34B5D5ABF2142818 /* WebShield.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0E6D01251E3389AD6AAA4563 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					5A00214D9DE689BD8B0460FA = {
+						ProvisioningStyle = Automatic;
+					};
+					D5A8431E7DB7CBB55A7CF3D9 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 684A2A5B49923EB41F7626AE /* Build configuration list for PBXProject "WebShield" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				ja,
+				"zh-Hans",
+			);
+			mainGroup = 57709DC90407CEB65C429B95;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C89A653244B36EC3E01E4593 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D5A8431E7DB7CBB55A7CF3D9 /* WebShield */,
+				5A00214D9DE689BD8B0460FA /* WebShieldExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		220481381E21BD54B3B6B5D8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3E1C35FC5AF71A5BE58412B6 /* Assets.xcassets in Resources */,
+				C32A7C0331A94CF5BC4FE276 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D136751F0E52AEC33194C65A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EAF2C2471CCD5EC4358A93A1 /* _locales in Resources */,
+				DDA4E2C9F0871414A776BD50 /* background.js in Resources */,
+				4BC07C8FE5BD526676487C4F /* content.js in Resources */,
+				008DC3EA4B72A2D20E86478C /* filter-packs.js in Resources */,
+				6727431420C726DE25C3FE4D /* filter-updates.js in Resources */,
+				F0F210948DE6D16689DCDF8F /* icons in Resources */,
+				D48233666CE0473204FC3C6C /* manager.css in Resources */,
+				CD125F44E39E9ACCA4192E08 /* manager.html in Resources */,
+				0568C7A39FD16A8EA770D539 /* manager.js in Resources */,
+				10AEF5B5FFB6CCD7C02B615B /* manifest.json in Resources */,
+				9D569231A192F5B4E1536BE7 /* policy.js in Resources */,
+				7B8B1E178F122D06F9E42BB1 /* popup.css in Resources */,
+				99CAF18B5DCAFAC747DCACA0 /* popup.html in Resources */,
+				CD199A1CD3B20E0582931810 /* popup.js in Resources */,
+				3BDA2E1779449F9CD34BA31F /* repairs.js in Resources */,
+				EA65B1CBC220132D84510E49 /* style.css in Resources */,
+				9C90968C2679A969F056108D /* ui.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6AA9B9D95A8F645645344B11 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7FF036F3BACF2AD9323BC63E /* WebShieldApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA21E080866E6CA8335B584C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8249AB38888B5736A78BF84E /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EEBF1CF58595CE3639933514 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A00214D9DE689BD8B0460FA /* WebShieldExtension */;
+			targetProxy = B860302D402335A63628B15C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		EB301ECEAF6A152FFC35E7B0 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				E4727D9F058B17AEA7A11574 /* en */,
+				100013A75209DB1FEF003874 /* ja */,
+				703570D14073FA769CA35638 /* zh-Hans */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		6C3BFF35EC97E82AAF45D198 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/Sandbox.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_execute;
+				PRODUCT_BUNDLE_IDENTIFIER = com.webshield.safari;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		768956D4837AC978895D8368 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/Sandbox.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACH_O_TYPE = mh_execute;
+				PRODUCT_BUNDLE_IDENTIFIER = com.webshield.safari;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		7CAC036C4BB8DEBF670DFC13 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 6;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.6.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		DBA84B09F485EECC37880F96 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/Sandbox.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = NativeExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.webshield.safari.Extension;
+				PRODUCT_NAME = "WebShield Extension";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		EB77E835334EEBF681E89377 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/Sandbox.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = NativeExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.webshield.safari.Extension;
+				PRODUCT_NAME = "WebShield Extension";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		F3676CE3C1F51FD19177E800 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 6;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.6.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		42C515A43F0339AFF5698519 /* Build configuration list for PBXNativeTarget "WebShieldExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DBA84B09F485EECC37880F96 /* Debug */,
+				EB77E835334EEBF681E89377 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		684A2A5B49923EB41F7626AE /* Build configuration list for PBXProject "WebShield" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7CAC036C4BB8DEBF670DFC13 /* Debug */,
+				F3676CE3C1F51FD19177E800 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B52217DCE91E817218B5143D /* Build configuration list for PBXNativeTarget "WebShield" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				768956D4837AC978895D8368 /* Debug */,
+				6C3BFF35EC97E82AAF45D198 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 0E6D01251E3389AD6AAA4563 /* Project object */;
+}

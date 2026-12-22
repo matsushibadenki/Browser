@@ -19,6 +19,9 @@ enum class MentionCertificateSetting : u8 {
     Invalid,
     Both,
 };
+
+// The browser and each WebContent process set this once at startup, before loading documents.
+FETCH_API void set_generated_pages_locale(StringView);
 FETCH_API ErrorOr<String> load_error_page(URL::URL const&, StringView error_message, MentionCertificateSetting, bool is_certificate_error);
 FETCH_API ErrorOr<String> load_file_directory_page(URL::URL const&);
 
