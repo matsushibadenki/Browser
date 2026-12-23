@@ -15,6 +15,7 @@
 #include <AK/Vector.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibGfx/Color.h>
+#include <LibGfx/DecodedImageFrame.h>
 #include <LibGfx/Forward.h>
 #include <LibGfx/Rect.h>
 #include <LibIPC/Forward.h>
@@ -102,6 +103,22 @@ enum class PrintTextOrientation : u8 {
     Sideways,
 };
 
+inline constexpr size_t maximum_print_margin_inline_images = 4;
+
+struct PrintMarginBackgroundImage {
+    Gfx::DecodedImageFrame frame;
+    Gfx::FloatRect area;
+    Gfx::FloatRect tile;
+    bool repeat_x { true };
+    bool repeat_y { true };
+};
+
+struct PrintMarginInlineImage {
+    Gfx::DecodedImageFrame frame;
+    Gfx::FloatSize size;
+    u32 text_offset;
+};
+
 struct PrintMarginBox {
     u32 page_index { 0 };
     Gfx::FloatRect rect;
@@ -115,12 +132,17 @@ struct PrintMarginBox {
     Array<float, 4> text_insets {};
     Array<float, 4> border_widths {};
     Array<Color, 4> border_colors {};
+    i32 z_index { 0 };
     u16 font_weight { 400 };
     bool italic { false };
+    bool is_page_border { false };
     PrintMarginAlignment horizontal_alignment { PrintMarginAlignment::Center };
     PrintMarginAlignment vertical_alignment { PrintMarginAlignment::Center };
     PrintWritingMode writing_mode { PrintWritingMode::Horizontal };
     PrintTextOrientation text_orientation { PrintTextOrientation::Mixed };
+    Optional<PrintMarginBackgroundImage> background_image {};
+    Vector<PrintMarginInlineImage, 1> inline_images {};
+    bool paints_before_document_content() const { return z_index < 0 || is_page_border; }
     bool is_vertical() const { return writing_mode != PrintWritingMode::Horizontal; }
 };
 
@@ -163,7 +185,20 @@ inline Gfx::FloatRect print_margin_text_rect(PrintMarginBox const& box)
 struct PrintMarginTextRun {
     Utf16View text;
     bool upright;
+    PrintMarginInlineImage const* image { nullptr };
 };
+
+struct PrintMarginLineMetrics {
+    float height;
+    float baseline;
+};
+
+inline float print_margin_image_inline_size(PrintMarginBox const& box, PrintMarginInlineImage const& image)
+{
+    return box.is_vertical() ? image.size.height() : image.size.width();
+}
+
+WEBCOMMON_API PrintMarginLineMetrics print_margin_line_metrics(PrintMarginBox const&, Utf16View, float height, float baseline);
 
 WEBCOMMON_API Utf16View print_margin_text_for_layout(PrintMarginBox const&);
 WEBCOMMON_API Vector<PrintMarginTextRun> print_margin_text_runs(PrintMarginBox const&, Utf16View);
@@ -178,6 +213,7 @@ struct PrintDecoration {
 };
 
 struct PrintSnapshot {
+    // Each compressed page is a tightly packed premultiplied BGRA raster of the document.
     Optional<Core::AnonymousBuffer> data;
     Vector<u32> page_sizes;
     Vector<Gfx::FloatSize> paper_sizes;

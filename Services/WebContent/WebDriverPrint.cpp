@@ -16,6 +16,7 @@
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/LocalNavigable.h>
+#include <LibWeb/HTML/SharedResourceRequest.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/WebDriver/Properties.h>
@@ -183,24 +184,28 @@ Web::WebDriver::Response WebDriverConnection::print_page(JsonValue payload)
             auto job = parse_print_options(payload).release_value();
             auto* active_document = connection->current_top_level_browsing_context()->active_document();
             auto& navigable = *active_document->navigable();
-            auto snapshot = navigable.capture_print_snapshot(job.settings);
-            if (!active_document->font_computer().has_pending_rendering_fonts()) {
+            Vector<GC::Root<Web::HTML::SharedResourceRequest>> pending_images;
+            auto snapshot = navigable.capture_print_snapshot(job.settings, &pending_images);
+            if (pending_images.is_empty() && !active_document->font_computer().has_pending_rendering_fonts()) {
                 connection->driver_execution_complete(encode_print_document(navigable, job, move(snapshot)));
                 return;
             }
 
-            // Margin-box measuring can initiate a web font load. Allow it
-            // to finish and remeasure before encoding the PDF.
+            // Margin-box measuring can start loading fonts and images that
+            // are only used in print. Remeasure when they are ready.
             auto deadline = MonotonicTime::now() + AK::Duration::from_seconds(2);
-            connection->m_print_fonts_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(20),
-                [connection, document = GC::Weak { *active_document }, job = move(job), deadline] {
+            connection->m_print_resources_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(20),
+                [connection, document = GC::Weak { *active_document }, job = move(job), pending_images = move(pending_images), deadline]() mutable {
                     if (!connection)
                         return;
                     auto open = connection->ensure_current_top_level_browsing_context_is_open();
                     auto* current = open.is_error() ? nullptr : connection->current_top_level_browsing_context()->active_document();
-                    if (current && current == document.ptr().ptr() && current->font_computer().has_pending_rendering_fonts() && MonotonicTime::now() < deadline)
+                    if (current && current == document.ptr().ptr() && MonotonicTime::now() < deadline
+                        && (current->font_computer().has_pending_rendering_fonts()
+                            || any_of(pending_images, [](auto const& image) { return image->is_fetching(); })))
                         return;
-                    connection->m_print_fonts_timer->stop();
+                    connection->m_print_resources_timer->stop();
+                    pending_images.clear();
                     if (open.is_error()) {
                         connection->driver_execution_complete(open.release_error());
                         return;
@@ -212,7 +217,7 @@ Web::WebDriver::Response WebDriverConnection::print_page(JsonValue payload)
                     auto& navigable = *current->navigable();
                     connection->driver_execution_complete(encode_print_document(navigable, job, navigable.capture_print_snapshot(job.settings)));
                 });
-            connection->m_print_fonts_timer->start();
+            connection->m_print_resources_timer->start();
         }));
         document->page().client().request_frame();
     }));

@@ -5,6 +5,7 @@
  */
 
 #include <LibWebCommon/Page/PrintSnapshot.h>
+#include <UI/Qt/Icon.h>
 #include <UI/Qt/PrintPreviewDialog.h>
 #include <UI/Qt/StringUtils.h>
 
@@ -325,25 +326,32 @@ QImage PrintPreviewDialog::read_page(int index) const
     if (size == 0)
         return {};
 
-    // Print snapshots are tightly packed 32-bit BGRx pages. Decode into a fixed-size destination.
+    // Keep the document raster transparent until the margin boxes and paper are composed.
     auto bitmap_size = Web::print_bitmap_size(m_paper_sizes[index]);
-    QImage image(bitmap_size.width(), bitmap_size.height(), QImage::Format_RGB32);
+    QImage document(bitmap_size.width(), bitmap_size.height(), QImage::Format_ARGB32_Premultiplied);
+    if (document.isNull())
+        return {};
+    unsigned long result_size = document.sizeInBytes();
+    auto* source = m_snapshot.data<u8>() + m_page_offsets[index];
+    if (uncompress(document.bits(), &result_size, source, size) != Z_OK || result_size != static_cast<unsigned long>(document.sizeInBytes()))
+        return {};
+
+    // Paint the same sheet at the same resolution for preview and export.
+    auto is_on_page = [index](auto const& box) { return box.page_index == static_cast<u32>(index); };
+    auto has_lower_boxes = any_of(m_margin_boxes, [&](auto const& box) {
+        return is_on_page(box) && box.paints_before_document_content();
+    });
+    QImage image = has_lower_boxes ? QImage(document.size(), QImage::Format_RGB32) : AK::move(document);
     if (image.isNull())
         return {};
-    unsigned long result_size = image.sizeInBytes();
-    auto* source = m_snapshot.data<u8>() + m_page_offsets[index];
-    if (uncompress(image.bits(), &result_size, source, size) != Z_OK || result_size != static_cast<unsigned long>(image.sizeInBytes()))
-        return {};
     image.setColorSpace(QColorSpace::SRgb);
-
-    // Paint the same sheet at the same resolution for the preview and the exported PDF.
+    if (has_lower_boxes)
+        image.fill(Qt::white);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::TextAntialiasing);
     auto to_qcolor = [](Color color) { return QColor(color.red(), color.green(), color.blue(), color.alpha()); };
-    for (auto const& box : m_margin_boxes) {
-        if (box.page_index != static_cast<u32>(index))
-            continue;
+    auto paint_box = [&](Web::PrintMarginBox const& box) {
         constexpr auto scale = Web::print_pixels_per_css_pixel;
         auto raster_rect = [](Gfx::FloatRect rect, Color color) {
             auto scaled = rect.scaled(scale);
@@ -353,6 +361,23 @@ QImage PrintPreviewDialog::read_page(int index) const
         auto bounds = Web::print_margin_paint_rect(box);
         if (box.background.alpha())
             painter.fillRect(qt_rect(raster_rect(bounds, box.background)), to_qcolor(box.background));
+        if (auto const& background = box.background_image; background.has_value()) {
+            auto bitmap = background->frame.bitmap_sharing_pixels();
+            auto texture = image_borrowing_bitmap(*bitmap);
+            QBrush brush;
+            brush.setTextureImage(texture);
+            auto tile = background->tile.scaled(scale);
+            QTransform transform;
+            transform.translate(tile.x(), tile.y());
+            transform.scale(tile.width() / texture.width(), tile.height() / texture.height());
+            brush.setTransform(transform);
+            auto clip = Web::snap_print_rect(background->area.scaled(scale));
+            if (!background->repeat_x)
+                clip.intersect({ tile.x(), clip.y(), tile.width(), clip.height() });
+            if (!background->repeat_y)
+                clip.intersect({ clip.x(), tile.y(), clip.width(), tile.height() });
+            painter.fillRect(qt_rect(clip), brush);
+        }
         auto const& widths = box.border_widths;
         auto const& colors = box.border_colors;
         if (widths[0] > 0 && widths[1] > 0 && widths[2] > 0 && widths[3] > 0
@@ -379,7 +404,7 @@ QImage PrintPreviewDialog::read_page(int index) const
             }
         }
         if (box.text.is_empty())
-            continue;
+            return;
 
         QFont font(box.font_family.is_empty() ? QStringLiteral("serif") : qstring_from_utf16_string(box.font_family));
         font.setPixelSize(max(1, qRound(box.font_size * Web::print_pixels_per_css_pixel)));
@@ -394,46 +419,79 @@ QImage PrintPreviewDialog::read_page(int index) const
             : box.vertical_alignment == Web::PrintMarginAlignment::End                       ? Qt::AlignBottom
                                                                                              : Qt::AlignVCenter;
         auto text_rect = Web::print_margin_text_rect(box).scaled(Web::print_pixels_per_css_pixel);
-        if (box.is_vertical()) {
+        if (box.is_vertical() || !box.inline_images.is_empty()) {
             QFontMetricsF metrics(font);
             auto advance = [&](Utf16View text) {
                 return metrics.horizontalAdvance(qstring_from_utf16_string(Utf16String::from_utf16(text)));
             };
             auto measure = [&](Utf16View text) -> float {
                 qreal length = 0;
-                for (auto const& run : Web::print_margin_text_runs(box, text))
-                    length += run.upright ? font.pixelSize() : advance(run.text);
+                for (auto const& run : Web::print_margin_text_runs(box, text)) {
+                    if (run.image)
+                        length += Web::print_margin_image_inline_size(box, *run.image) * scale;
+                    else
+                        length += run.upright ? font.pixelSize() : advance(run.text);
+                }
                 return length;
             };
-            auto lines = Web::print_margin_text_lines(box, text_rect.height(), [&](Utf16View text) { return measure(text); });
-            auto line_height = box.line_height > 0 ? box.line_height * Web::print_pixels_per_css_pixel : metrics.height();
+            auto inline_extent = box.is_vertical() ? text_rect.height() : text_rect.width();
+            auto block_extent = box.is_vertical() ? text_rect.width() : text_rect.height();
+            auto lines = Web::print_margin_text_lines(box, inline_extent, [&](Utf16View text) { return measure(text); });
+            auto line_height = box.line_height > 0 ? box.line_height * scale : metrics.height();
             auto baseline = (line_height - metrics.height()) / 2 + metrics.ascent();
             auto align = [](Web::PrintMarginAlignment alignment) { return static_cast<qreal>(to_underlying(alignment)) / 2; };
-            auto block_offset = (text_rect.width() - line_height * lines.size()) * align(box.vertical_alignment);
-            painter.save();
-            painter.translate(text_rect.right(), text_rect.top());
-            painter.rotate(90);
+            Vector<Web::PrintMarginLineMetrics, 4> line_metrics;
+            float total_height = 0;
             for (auto line : lines) {
-                auto x = (text_rect.height() - measure(line)) * align(box.horizontal_alignment);
-                auto y = box.writing_mode == Web::PrintWritingMode::VerticalLeftToRight ? text_rect.width() - block_offset - line_height : block_offset;
-                for (auto const& run : Web::print_margin_text_runs(box, line)) {
+                auto resolved = Web::print_margin_line_metrics(box, line, line_height / scale, baseline / scale);
+                resolved.height *= scale;
+                resolved.baseline *= scale;
+                total_height += resolved.height;
+                line_metrics.append(resolved);
+            }
+            auto block_offset = (block_extent - total_height) * align(box.vertical_alignment);
+            painter.save();
+            if (box.is_vertical()) {
+                painter.translate(text_rect.right(), text_rect.top());
+                painter.rotate(90);
+            } else {
+                painter.translate(text_rect.left(), text_rect.top());
+            }
+            for (size_t index = 0; index < lines.size(); ++index) {
+                auto const& line = line_metrics[index];
+                auto x = (inline_extent - measure(lines[index])) * align(box.horizontal_alignment);
+                auto y = box.writing_mode == Web::PrintWritingMode::VerticalLeftToRight ? block_extent - block_offset - line.height : block_offset;
+                for (auto const& run : Web::print_margin_text_runs(box, lines[index])) {
+                    if (run.image) {
+                        auto bitmap = run.image->frame.bitmap_sharing_pixels();
+                        auto size = run.image->size.scaled(scale);
+                        painter.save();
+                        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                        painter.translate(x, y + line.baseline);
+                        if (box.is_vertical())
+                            painter.rotate(-90);
+                        painter.drawImage(QRectF(0, box.is_vertical() ? 0 : -size.height(), size.width(), size.height()), image_borrowing_bitmap(*bitmap));
+                        painter.restore();
+                        x += Web::print_margin_image_inline_size(box, *run.image) * scale;
+                        continue;
+                    }
                     auto text = qstring_from_utf16_string(Utf16String::from_utf16(run.text));
                     if (run.upright) {
                         painter.save();
-                        painter.translate(x, y + line_height / 2);
+                        painter.translate(x, y + line.height / 2);
                         painter.rotate(-90);
-                        painter.drawText(QPointF(-advance(run.text) / 2, baseline), text);
+                        painter.drawText(QPointF(-advance(run.text) / 2, line.baseline), text);
                         painter.restore();
                         x += font.pixelSize();
                     } else {
-                        painter.drawText(QPointF(x, y + baseline), text);
+                        painter.drawText(QPointF(x, y + line.baseline), text);
                         x += advance(run.text);
                     }
                 }
-                block_offset += line_height;
+                block_offset += line.height;
             }
             painter.restore();
-            continue;
+            return;
         }
         auto text = qstring_from_utf16_string(box.text);
         auto layout_text = text.replace(QChar(u'\n'), QChar::LineSeparator);
@@ -458,8 +516,24 @@ QImage PrintPreviewDialog::read_page(int index) const
         else if (vertical_alignment == Qt::AlignBottom)
             y += spare_height;
         layout.draw(&painter, QPointF(text_rect.x(), y));
+    };
+    if (has_lower_boxes) {
+        for (auto const& box : m_margin_boxes) {
+            if (is_on_page(box) && box.paints_before_document_content())
+                paint_box(box);
+        }
+        painter.drawImage(0, 0, document);
+    } else {
+        painter.setCompositionMode(QPainter::CompositionMode_DestinationOver);
+        painter.fillRect(image.rect(), Qt::white);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    }
+    for (auto const& box : m_margin_boxes) {
+        if (is_on_page(box) && !box.paints_before_document_content())
+            paint_box(box);
     }
     painter.end();
+    image.reinterpretAsFormat(QImage::Format_RGB32);
     return image;
 }
 

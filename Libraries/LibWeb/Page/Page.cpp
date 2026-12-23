@@ -50,6 +50,7 @@
 #include <LibWeb/HTML/RemoteNavigable.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
+#include <LibWeb/HTML/SharedResourceRequest.h>
 #include <LibWeb/HTML/TagNames.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/WindowProxy.h>
@@ -1514,15 +1515,46 @@ void Page::show_print_preview(DOM::Document& document)
         return;
     }
 
-    auto snapshot = document.navigable()->capture_print_snapshot();
-    if (!m_client->page_did_request_print_preview(m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), move(snapshot.paper_sizes), move(snapshot.margin_boxes)))
-        print_preview_closed(m_print_request_id);
+    auto send_preview = [](Page& page, PrintSnapshot snapshot) {
+        if (!page.m_client->page_did_request_print_preview(page.m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), move(snapshot.paper_sizes), move(snapshot.margin_boxes)))
+            page.print_preview_closed(page.m_print_request_id);
+    };
+    Vector<GC::Root<HTML::SharedResourceRequest>> pending_images;
+    auto snapshot = document.navigable()->capture_print_snapshot({}, &pending_images);
+    if (pending_images.is_empty()) {
+        send_preview(*this, move(snapshot));
+        return;
+    }
+
+    auto deadline = MonotonicTime::now() + AK::Duration::from_seconds(2);
+    m_print_resources_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(20),
+        [page = GC::Weak { *this }, request_id = m_print_request_id, deadline, pending_images = move(pending_images), send_preview]() mutable {
+            if (!page)
+                return;
+            auto* document = page->m_printing_document.ptr();
+            if (document && document->is_fully_active() && MonotonicTime::now() < deadline
+                && any_of(pending_images, [](auto const& image) { return image->is_fetching(); }))
+                return;
+            page->m_print_resources_timer->stop();
+            pending_images.clear();
+            if (!document || !document->is_fully_active()) {
+                page->print_preview_closed(request_id);
+                return;
+            }
+            send_preview(*page, document->navigable()->capture_print_snapshot());
+        });
+    m_print_resources_timer->start();
 }
 
 void Page::print_preview_closed(u64 request_id)
 {
     if (!m_printing_document || request_id != m_print_request_id || m_finishing_print_job)
         return;
+    if (auto timer = move(m_print_resources_timer)) {
+        timer->stop();
+        // The timer's callback can close the preview while it is running.
+        Core::deferred_invoke([timer = move(timer)] { });
+    }
     // A listener may call print() again. Keep the job registered until its last event has returned.
     TemporaryChange finishing { m_finishing_print_job, true };
     m_printing_document->finish_printing();

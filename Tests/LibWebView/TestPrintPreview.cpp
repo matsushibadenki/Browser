@@ -17,6 +17,12 @@
 
 #include <zlib.h>
 
+static Color print_preview_pixel_on_white(ReadonlyBytes pixel)
+{
+    auto white = 255 - pixel[3];
+    return Color(pixel[2] + white, pixel[1] + white, pixel[0] + white);
+}
+
 TEST_CASE(window_print_captures_print_media_and_finishes_after_preview)
 {
     Test::HeadlessTestEnvironment environment { "TestPrintPreview"sv };
@@ -192,7 +198,7 @@ TEST_CASE(print_page_size_margins_and_breaks)
             EXPECT_EQ(output_size, byte_count);
             auto pixel = [&](int x, int y) {
                 auto index = (static_cast<size_t>(y) * size.width() + x) * 4;
-                return Color(pixels[index + 2], pixels[index + 1], pixels[index]);
+                return print_preview_pixel_on_white(pixels.bytes().slice(index, 4));
             };
             EXPECT_EQ(pixel(55, 68), Color(expected[page]));
             EXPECT_EQ(pixel(45, 68), Color(Color::White));
@@ -314,7 +320,7 @@ TEST_CASE(print_page_selectors_margins_and_running_page_numbers)
                 auto pixel_x = static_cast<size_t>(x * Web::print_pixels_per_css_pixel);
                 auto pixel_y = static_cast<size_t>(y * Web::print_pixels_per_css_pixel);
                 auto index = (pixel_y * size.width() + pixel_x) * 4;
-                return Color(pixels[index + 2], pixels[index + 1], pixels[index]);
+                return print_preview_pixel_on_white(pixels.bytes().slice(index, 4));
             };
             EXPECT_EQ(pixel(left[page] - 2, top[page] + 2), Color(Color::White));
             EXPECT_EQ(pixel(left[page] + 2, top[page] - 2), Color(Color::White));
@@ -412,7 +418,7 @@ TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_proper
                 auto x = static_cast<size_t>(css_x * Web::print_pixels_per_css_pixel);
                 auto y = static_cast<size_t>(css_y * Web::print_pixels_per_css_pixel);
                 auto offset = (y * size.width() + x) * 4;
-                return Color(bitmap[offset + 2], bitmap[offset + 1], bitmap[offset]);
+                return print_preview_pixel_on_white(bitmap.bytes().slice(offset, 4));
             };
             EXPECT_EQ(pixel_at(page == 0 ? 330 : 410, 40), page == 0 ? Color::Green : Color::Blue);
             EXPECT_EQ(pixel_at(page == 0 ? 20 : 95, 40), Color::White);
@@ -490,12 +496,136 @@ TEST_CASE(print_reflows_natural_and_named_pages)
             offset += sizes[i];
             auto pixel = [&](int x, int y) {
                 auto index = (static_cast<size_t>(y * Web::print_pixels_per_css_pixel) * size.width() + static_cast<size_t>(x * Web::print_pixels_per_css_pixel)) * 4;
-                return Color(pixels[index + 2], pixels[index + 1], pixels[index]);
+                return print_preview_pixel_on_white(pixels.bytes().slice(index, 4));
             };
             EXPECT_EQ(pixel(left[i] - 2, 25), Color::White);
             EXPECT_EQ(pixel(left[i] + 2, 25), colors[i]);
             EXPECT_EQ(pixel(375, bottom[i] - 2), colors[i]);
             EXPECT_EQ(pixel(375, bottom[i] + 2), Color::White);
+        }
+    };
+    view->run_javascript("print()"_string);
+    loop.spin_until([&] { return received; });
+}
+
+TEST_CASE(print_preview_keeps_the_document_transparent_for_margin_box_stacking)
+{
+    Test::HeadlessTestEnvironment environment { "TestPrintMarginStacking"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 800, 600 });
+
+    auto& loop = Core::EventLoop::current();
+    bool loaded = false;
+    view->on_load_finish = [&](auto const&) { loaded = true; };
+    loop.spin_until([&] { return loaded; });
+
+    loaded = false;
+    view->load_html(R"HTML(<!doctype html>
+        <style>
+        @page {
+            size: 200px;
+            margin: 40px;
+            @top-right-corner { content: ""; z-index: -1; background: cyan }
+            @bottom-right-corner { content: ""; z-index: 1; background: yellow }
+            @top-left-corner { content: ""; z-index: -1; background: red }
+        }
+        body { margin: 0 }
+        div { width: 40px; height: 40px; background: white }
+        </style>
+        <div></div>
+    )HTML"sv);
+    loop.spin_until([&] { return loaded; });
+
+    bool received = false;
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+        received = true;
+        complete(false);
+        EXPECT(snapshot.has_value());
+        EXPECT_EQ(sizes.size(), 1u);
+        EXPECT_EQ(paper_sizes.size(), 1u);
+        EXPECT_EQ(boxes.size(), 3u);
+        if (!snapshot.has_value() || sizes.size() != 1 || paper_sizes.size() != 1 || boxes.size() != 3)
+            return;
+
+        EXPECT_EQ(boxes[0].background, Color::Red);
+        EXPECT_EQ(boxes[1].background, Color(0, 255, 255));
+        EXPECT_EQ(boxes[2].background, Color::Yellow);
+        EXPECT_EQ(boxes[0].z_index, -1);
+        EXPECT_EQ(boxes[1].z_index, -1);
+        EXPECT_EQ(boxes[2].z_index, 1);
+
+        auto bitmap_size = Web::print_bitmap_size(paper_sizes.first());
+        auto byte_count = static_cast<size_t>(bitmap_size.width()) * bitmap_size.height() * 4;
+        auto bitmap = MUST(ByteBuffer::create_uninitialized(byte_count));
+        unsigned long output_size = byte_count;
+        EXPECT_EQ(uncompress(bitmap.data(), &output_size, snapshot->data<u8>(), sizes.first()), Z_OK);
+        EXPECT_EQ(output_size, byte_count);
+        auto alpha_at = [&](int css_x, int css_y) {
+            auto x = static_cast<size_t>(css_x * Web::print_pixels_per_css_pixel);
+            auto y = static_cast<size_t>(css_y * Web::print_pixels_per_css_pixel);
+            return bitmap[(y * bitmap_size.width() + x) * 4 + 3];
+        };
+        EXPECT_EQ(alpha_at(50, 50), 255);
+        EXPECT_EQ(alpha_at(90, 50), 0);
+    };
+    view->run_javascript("print()"_string);
+    loop.spin_until([&] { return received; });
+}
+
+TEST_CASE(print_preview_loads_images_referenced_only_in_margin_boxes)
+{
+    Test::HeadlessTestEnvironment environment { "TestPrintMarginImages"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 800, 600 });
+
+    auto& loop = Core::EventLoop::current();
+    bool loaded = false;
+    view->on_load_finish = [&](auto const&) { loaded = true; };
+    loop.spin_until([&] { return loaded; });
+
+    loaded = false;
+    view->load_html(R"HTML(<!doctype html>
+        <style>
+        @page {
+            size: 200px;
+            margin: 40px;
+            @top-center {
+                content: "";
+                background-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAFklEQVR4nGNk+M/wn4GBgYGJAQrgDAAwPAIEhlbRNwAAAABJRU5ErkJggg==);
+            }
+            @bottom-left {
+                content: "A " url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAFklEQVR4nGNk+M/wn4GBgYGJAQrgDAAwPAIEhlbRNwAAAABJRU5ErkJggg==) " B";
+            }
+        }
+        </style>
+        <p>Print images</p>
+    )HTML"sv);
+    loop.spin_until([&] { return loaded; });
+
+    bool received = false;
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+        received = true;
+        complete(false);
+        EXPECT(snapshot.has_value());
+        EXPECT_EQ(boxes.size(), 2u);
+        if (boxes.size() != 2)
+            return;
+
+        EXPECT(boxes[0].background_image.has_value());
+        if (auto const& background = boxes[0].background_image; background.has_value()) {
+            EXPECT_EQ(background->area, (Gfx::FloatRect { 40, 0, 120, 40 }));
+            EXPECT_EQ(background->tile.size(), (Gfx::FloatSize { 2, 3 }));
+            EXPECT(background->repeat_x && background->repeat_y);
+        }
+        EXPECT_EQ(boxes[1].text, "A \ufffc B"_utf16);
+        EXPECT_EQ(boxes[1].inline_images.size(), 1u);
+        if (!boxes[1].inline_images.is_empty()) {
+            EXPECT_EQ(boxes[1].inline_images.first().text_offset, 2u);
+            EXPECT_EQ(boxes[1].inline_images.first().size, (Gfx::FloatSize { 2, 3 }));
         }
     };
     view->run_javascript("print()"_string);

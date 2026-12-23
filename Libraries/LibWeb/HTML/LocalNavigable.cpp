@@ -81,6 +81,7 @@
 #include <LibWeb/HTML/SessionHistoryEntry.h>
 #include <LibWeb/HTML/SourceSnapshotParams.h>
 #include <LibWeb/HTML/StructuredSerialize.h>
+#include <LibWeb/HTML/SharedResourceRequest.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/HTML/WindowProxy.h>
 #include <LibWeb/Layout/LayoutRustFFI.h>
@@ -4966,12 +4967,17 @@ static Vector<PrintFlowBlock> print_flow_blocks(DOM::Document& document, Layout:
     return blocks;
 }
 
-PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settings)
+PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settings, Vector<GC::Root<SharedResourceRequest>>* pending_margin_images)
 {
     if (!has_compositor_context() || !compositor_context().ready_for_frame())
         return {};
 
     auto document = GC::Root { *active_document() };
+    CSS::PrintPageImages images { settings.print_backgrounds, {}, {} };
+    ScopeGuard collect_pending_images { [&] {
+        if (pending_margin_images)
+            *pending_margin_images = move(images.pending);
+    } };
     Gfx::FloatSize default_area {
         max(1.f, settings.paper.width() - settings.margins[1] - settings.margins[3]),
         max(1.f, settings.paper.height() - settings.margins[0] - settings.margins[2]),
@@ -5321,7 +5327,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         }
         CSS::PrintPageCounters counters;
         for (size_t index = 0; index < sheet_styles.size(); ++index)
-            sheet_styles[index].append_margin_boxes(*document, result.margin_boxes, counters, index, sheet_styles.size(), first_elements[index]);
+            sheet_styles[index].append_margin_boxes(*document, result.margin_boxes, counters, images, index, sheet_styles.size(), first_elements[index]);
         auto output = Core::AnonymousBuffer::create_with_size(bytes.size());
         if (output.is_error())
             return {};
@@ -5347,7 +5353,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         auto page_class = snapshot.page_classes[index];
         auto const& style = page_styles[page_class];
         auto fallback = style.paper == page_style.paper ? style : CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper);
-        fallback.append_margin_boxes(*document, snapshot.margin_boxes, counters, index, snapshot.page_classes.size());
+        fallback.append_margin_boxes(*document, snapshot.margin_boxes, counters, images, index, snapshot.page_classes.size());
     }
     return snapshot;
 }

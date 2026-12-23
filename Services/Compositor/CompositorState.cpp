@@ -917,7 +917,7 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
         return Error::from_string_literal("Print job exceeds page limit");
     auto output_height = static_cast<int>(scaled_height);
 
-    auto bitmap = TRY(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRx8888, Web::print_bitmap_size(paper_size)));
+    auto bitmap = TRY(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, Web::print_bitmap_size(paper_size)));
     auto target = Gfx::PaintingSurface::wrap_bitmap(*bitmap);
     auto const raw_size = bitmap->size_in_bytes();
     auto compressed_page = TRY(ByteBuffer::create_uninitialized(compressBound(raw_size)));
@@ -970,7 +970,7 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
         for (; next_break < break_offsets.size() && raster_offset(break_offsets[next_break]) <= printed_height; ++next_break) {
             auto kind = static_cast<Web::PrintBreak>(break_kinds[next_break]);
             if ((kind == Web::PrintBreak::OddPage && !next_page_is_odd()) || (kind == Web::PrintBreak::EvenPage && next_page_is_odd())) {
-                target->canvas().clear(SK_ColorWHITE);
+                target->canvas().clear(SK_ColorTRANSPARENT);
                 TRY(store_page(page_class(true)));
             }
         }
@@ -1003,7 +1003,7 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
         auto fragment = precise_rect;
         fragment.set_height(min(precise_rect.height(), static_cast<float>(precise_end - printed_origin)));
         auto painted_rect = Gfx::enclosing_int_rect(fragment).intersected(target->rect());
-        target->canvas().clear(SK_ColorWHITE);
+        target->canvas().clear(SK_ColorTRANSPARENT);
         // The propagated root background covers the page area, including
         // the unoccupied space after a short fragment or a forced break.
         if (page_background.alpha()) {
@@ -1063,18 +1063,21 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
             int consecutive_empty_rows = 0;
             for (int y = raster_end - 1; y >= max(painted_rect.top(), raster_end - maximum_break_adjustment); --y) {
                 ReadonlySpan<u32> pixels { bitmap->scanline(y) + painted_rect.x(), static_cast<size_t>(painted_rect.width()) };
-                if (!all_of(pixels, [](u32 pixel) { return (pixel & 0x00ffffff) == 0x00ffffff; })) {
+                if (!all_of(pixels, [](u32 pixel) {
+                        // White and transparent both appear white on an empty sheet.
+                        return (pixel & 0x00ffffff) == (pixel >> 24) * 0x010101;
+                    })) {
                     consecutive_empty_rows = 0;
                     continue;
                 }
                 if (++consecutive_empty_rows == minimum_whitespace_band) {
                     auto white_start = min(y + minimum_whitespace_band, raster_rect.y() + page_capacity);
                     end = earlier_keep_together_boundary(printed_height, printed_height + white_start - raster_rect.y(), page_capacity);
-                    SkPaint white;
-                    white.setColor(SK_ColorWHITE);
+                    SkPaint erase;
+                    erase.setBlendMode(SkBlendMode::kClear);
                     target->canvas().drawRect(SkRect::MakeLTRB(painted_rect.left(), raster_rect.y() + end - printed_height,
                                                   painted_rect.right(), painted_rect.bottom()),
-                        white);
+                        erase);
                     break;
                 }
             }

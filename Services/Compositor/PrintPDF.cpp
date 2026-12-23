@@ -7,11 +7,14 @@
 #include <AK/ScopeGuard.h>
 #include <Compositor/FontSkia.h>
 #include <Compositor/PrintPDF.h>
+#include <Compositor/SkiaUtils.h>
 #include <LibWebCommon/Page/PrintSnapshot.h>
 #include <core/SkBitmap.h>
 #include <core/SkCanvas.h>
 #include <core/SkColorSpace.h>
 #include <core/SkFont.h>
+#include <core/SkImage.h>
+#include <core/SkShader.h>
 #include <core/SkRRect.h>
 #include <hb.h>
 #include <zlib.h>
@@ -38,6 +41,18 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     if (paint_background && box.background.alpha()) {
         paint.setColor(color(box.background));
         canvas.drawRect(raster_rect(bounds, box.background), paint);
+    }
+    if (paint_background && box.background_image.has_value()) {
+        auto const& background = *box.background_image;
+        if (auto image = Gfx::sk_image_from_decoded_image_frame(background.frame)) {
+            auto tile = background.tile.scaled(scale);
+            auto transform = SkMatrix::Scale(tile.width() / image->width(), tile.height() / image->height());
+            transform.postTranslate(tile.x(), tile.y());
+            SkPaint image_paint;
+            image_paint.setShader(image->makeShader(background.repeat_x ? SkTileMode::kRepeat : SkTileMode::kDecal,
+                background.repeat_y ? SkTileMode::kRepeat : SkTileMode::kDecal, SkSamplingOptions { SkFilterMode::kLinear }, &transform));
+            canvas.drawRect(sk_rect(Web::snap_print_rect(background.area.scaled(scale))), image_paint);
+        }
     }
     auto const& widths = box.border_widths;
     auto const& colors = box.border_colors;
@@ -99,7 +114,14 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     auto descent = nearbyintf(metrics.descent);
     auto line_height = box.line_height > 0 ? box.line_height : ascent + descent + nearbyintf(metrics.line_gap);
     auto baseline = metrics.ascent + (line_height - metrics.ascent - metrics.descent) / 2;
-    auto block_offset = (text_rect.height() - line_height * lines.size()) * align(box.vertical_alignment);
+    Vector<Web::PrintMarginLineMetrics, 4> line_metrics;
+    float total_height = 0;
+    for (auto line : lines) {
+        auto resolved = Web::print_margin_line_metrics(box, line, line_height, baseline);
+        total_height += resolved.height;
+        line_metrics.append(resolved);
+    }
+    auto block_offset = (text_rect.height() - total_height) * align(box.vertical_alignment);
     bool reverse_columns = box.writing_mode == Web::PrintWritingMode::VerticalLeftToRight;
     paint.setColor(color(box.color));
     // The font's edging controls glyph coverage, as in display-list replay.
@@ -108,19 +130,34 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     ScopeGuard cleanup { [&] { hb_buffer_destroy(shaping_buffer); } };
     Vector<SkGlyphID> glyph_ids;
     Vector<SkPoint> glyph_positions;
-    for (auto line : lines) {
-        auto block_start = text_rect.y() + (reverse_columns ? text_rect.height() - block_offset - line_height : block_offset);
-        auto runs = Web::print_margin_text_runs(box, line);
+    for (size_t line_index = 0; line_index < lines.size(); ++line_index) {
+        auto const& line = line_metrics[line_index];
+        auto block_start = text_rect.y() + (reverse_columns ? text_rect.height() - block_offset - line.height : block_offset);
+        auto runs = Web::print_margin_text_runs(box, lines[line_index]);
         float inline_advance = 0;
         Vector<float, 4> run_advances;
         for (auto const& run : runs) {
-            auto advance = run.upright ? gfx_font->pixel_size() : gfx_font->width(run.text);
+            auto advance = run.image ? Web::print_margin_image_inline_size(box, *run.image)
+                                     : run.upright ? gfx_font->pixel_size() : gfx_font->width(run.text);
             run_advances.append(advance);
             inline_advance += advance;
         }
         auto x = text_rect.x() + (text_rect.width() - inline_advance) * align(box.horizontal_alignment);
         for (size_t run_index = 0; run_index < runs.size(); ++run_index) {
             auto const& run = runs[run_index];
+            if (run.image) {
+                if (auto image = Gfx::sk_image_from_decoded_image_frame(run.image->frame)) {
+                    auto size = run.image->size;
+                    SkAutoCanvasRestore restore_image(&canvas, true);
+                    canvas.translate(x, block_start + line.baseline);
+                    if (box.is_vertical())
+                        canvas.rotate(-90);
+                    auto rect = SkRect::MakeXYWH(0, box.is_vertical() ? 0 : -size.height(), size.width(), size.height());
+                    canvas.drawImageRect(image, rect, SkSamplingOptions { SkFilterMode::kLinear });
+                }
+                x += run_advances[run_index];
+                continue;
+            }
             auto utf8 = run.text.to_utf8();
             if (utf8.is_error())
                 continue;
@@ -147,10 +184,10 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
                 advance += (run.upright ? -position.y_advance : position.x_advance) / Gfx::text_shaping_resolution;
             }
             if (count) {
-                auto origin = SkPoint { x, block_start + baseline };
+                auto origin = SkPoint { x, block_start + line.baseline };
                 SkAutoCanvasRestore restore_run(&canvas, true);
                 if (run.upright) {
-                    canvas.translate(x, block_start + line_height / 2);
+                    canvas.translate(x, block_start + line.height / 2);
                     canvas.rotate(-90);
                     origin = { 0, 0 };
                 } else if (!box.is_vertical() && runs.size() == 1) {
@@ -162,7 +199,7 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
             }
             x += run_advances[run_index];
         }
-        block_offset += line_height;
+        block_offset += line.height;
     }
 }
 
@@ -228,7 +265,7 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
 
         auto paper = paper_sizes[index];
         auto bitmap_size = Web::print_bitmap_size(paper);
-        auto info = SkImageInfo::Make(bitmap_size.width(), bitmap_size.height(), kBGRA_8888_SkColorType, kOpaque_SkAlphaType, SkColorSpace::MakeSRGB());
+        auto info = SkImageInfo::Make(bitmap_size.width(), bitmap_size.height(), kBGRA_8888_SkColorType, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
         auto rgb_size = static_cast<size_t>(bitmap_size.width()) * bitmap_size.height() * 3;
         TRY(rgb.try_resize(rgb_size));
         TRY(compressed_rgb.try_resize(compressBound(rgb_size)));
@@ -243,18 +280,36 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
         if (uncompress(static_cast<u8*>(bitmap.getPixels()), &size, compressed, page_size) != Z_OK || size != info.computeMinByteSize())
             return Error::from_string_literal("Could not decode a printed page");
         SkCanvas sheet(bitmap);
-        for (size_t margin = 0; margin < margin_boxes.size(); ++margin) {
-            auto const& box = margin_boxes[margin];
-            if (box.page_index != index)
-                continue;
-            if (!Web::is_valid_print_margin_rect(box.rect, paper))
-                return Error::from_string_literal("Invalid print margin box");
-            auto const& description = fonts[margin];
-            RefPtr<Gfx::Font> font;
-            if (auto typeface = registered_typefaces.get(description.typeface_id); typeface.has_value() && !description.is_invisible)
-                font = (*typeface)->font(description.point_size, description.variation_settings, {}, description.synthesis, description.metrics_overrides, description.palette);
-            paint_margin_box(sheet, box, font.ptr(), print_backgrounds);
+        auto paint_boxes = [&](bool before_document_content) -> ErrorOr<void> {
+            for (size_t margin = 0; margin < margin_boxes.size(); ++margin) {
+                auto const& box = margin_boxes[margin];
+                if (box.page_index != index || box.paints_before_document_content() != before_document_content)
+                    continue;
+                if (!Web::is_valid_print_margin_rect(box.rect, paper))
+                    return Error::from_string_literal("Invalid print margin box");
+                auto const& description = fonts[margin];
+                RefPtr<Gfx::Font> font;
+                if (auto typeface = registered_typefaces.get(description.typeface_id); typeface.has_value() && !description.is_invisible)
+                    font = (*typeface)->font(description.point_size, description.variation_settings, {}, description.synthesis, description.metrics_overrides, description.palette);
+                paint_margin_box(sheet, box, font.ptr(), print_backgrounds);
+            }
+            return {};
+        };
+
+        // Composite the paper and the lower boxes together below the document
+        // raster. The alpha channel distinguishes blank paper from white content.
+        SkPaint behind;
+        behind.setBlendMode(SkBlendMode::kDstOver);
+        if (any_of(margin_boxes, [index](auto const& box) { return box.page_index == index && box.paints_before_document_content(); })) {
+            sheet.saveLayer(nullptr, &behind);
+            sheet.clear(SK_ColorWHITE);
+            TRY(paint_boxes(true));
+            sheet.restore();
+        } else {
+            behind.setColor(SK_ColorWHITE);
+            sheet.drawPaint(behind);
         }
+        TRY(paint_boxes(false));
         auto* destination = rgb.data();
         for (int y = 0; y < bitmap.height(); ++y) {
             auto const* source = reinterpret_cast<u8 const*>(bitmap.getAddr32(0, y));

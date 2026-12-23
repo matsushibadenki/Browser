@@ -172,7 +172,7 @@ private:
     GC::Ptr<Web::DOM::DocumentObserver> m_document_observer;
     GC::Ptr<Web::HTML::NavigationObserver> m_navigation_observer;
     GC::Ptr<GC::Timer> m_navigation_timer;
-    RefPtr<Core::Timer> m_print_fonts_timer;
+    RefPtr<Core::Timer> m_print_resources_timer;
 };
 
 }

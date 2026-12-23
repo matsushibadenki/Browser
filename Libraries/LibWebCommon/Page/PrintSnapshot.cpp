@@ -21,7 +21,7 @@ Utf16View print_margin_text_for_layout(PrintMarginBox const& box)
     return text;
 }
 
-Vector<PrintMarginTextRun> print_margin_text_runs(PrintMarginBox const& box, Utf16View text)
+static Vector<PrintMarginTextRun> text_runs(PrintMarginBox const& box, Utf16View text)
 {
     if (text.is_empty())
         return {};
@@ -53,13 +53,51 @@ Vector<PrintMarginTextRun> print_margin_text_runs(PrintMarginBox const& box, Utf
     return runs;
 }
 
+Vector<PrintMarginTextRun> print_margin_text_runs(PrintMarginBox const& box, Utf16View text)
+{
+    if (box.inline_images.is_empty() || text.is_empty())
+        return text_runs(box, text);
+
+    // The line breaker returns views into the box text. Each image occupies
+    // one U+FFFC code unit, so substrings can share the same image offsets.
+    auto start = static_cast<size_t>(text.utf16_span().data() - box.text.utf16_view().utf16_span().data());
+    auto end = start + text.length_in_code_units();
+    auto position = start;
+    Vector<PrintMarginTextRun> runs;
+    for (auto const& image : box.inline_images) {
+        if (image.text_offset < start || image.text_offset >= end)
+            continue;
+        runs.extend(text_runs(box, text.substring_view(position - start, image.text_offset - position)));
+        runs.append({ {}, false, &image });
+        position = image.text_offset + 1;
+    }
+    runs.extend(text_runs(box, text.substring_view(position - start)));
+    return runs;
+}
+
+PrintMarginLineMetrics print_margin_line_metrics(PrintMarginBox const& box, Utf16View line, float height, float baseline)
+{
+    auto ascent = baseline;
+    if (!box.inline_images.is_empty()) {
+        for (auto const& run : print_margin_text_runs(box, line)) {
+            if (run.image)
+                ascent = max(ascent, box.is_vertical() ? run.image->size.width() : run.image->size.height());
+        }
+    }
+    return { height + ascent - baseline, ascent };
+}
+
 float print_margin_text_advance(PrintMarginBox const& box, Gfx::Font const& font, Utf16View text)
 {
-    if (!box.is_vertical())
+    if (!box.is_vertical() && box.inline_images.is_empty())
         return font.width(text);
     float advance = 0;
-    for (auto const& run : print_margin_text_runs(box, text))
-        advance += run.upright ? font.pixel_size() : font.width(run.text);
+    for (auto const& run : print_margin_text_runs(box, text)) {
+        if (run.image)
+            advance += print_margin_image_inline_size(box, *run.image);
+        else
+            advance += run.upright ? font.pixel_size() : font.width(run.text);
+    }
     return advance;
 }
 
@@ -113,12 +151,28 @@ ErrorOr<void> IPC::encode(Encoder& encoder, Web::PrintMarginBox const& box)
         TRY(encoder.encode(box.border_widths[side]));
         TRY(encoder.encode(box.border_colors[side]));
     }
+    TRY(encoder.encode(box.z_index));
+    TRY(encoder.encode(box.is_page_border));
     TRY(encoder.encode(box.font_weight));
     TRY(encoder.encode(box.italic));
     TRY(encoder.encode(box.horizontal_alignment));
     TRY(encoder.encode(box.vertical_alignment));
     TRY(encoder.encode(box.writing_mode));
     TRY(encoder.encode(box.text_orientation));
+    TRY(encoder.encode(box.background_image.has_value()));
+    if (auto const& image = box.background_image; image.has_value()) {
+        TRY(encoder.encode(image->frame));
+        TRY(encoder.encode(image->area));
+        TRY(encoder.encode(image->tile));
+        TRY(encoder.encode(image->repeat_x));
+        TRY(encoder.encode(image->repeat_y));
+    }
+    TRY(encoder.encode(static_cast<u32>(box.inline_images.size())));
+    for (auto const& image : box.inline_images) {
+        TRY(encoder.encode(image.frame));
+        TRY(encoder.encode(image.size));
+        TRY(encoder.encode(image.text_offset));
+    }
     return {};
 }
 
@@ -144,6 +198,8 @@ ErrorOr<Web::PrintMarginBox> IPC::decode(Decoder& decoder)
                 && box.text_insets[side] <= 8192))
             return Error::from_string_literal("Invalid print margin box insets");
     }
+    box.z_index = TRY(decoder.decode<i32>());
+    box.is_page_border = TRY(decoder.decode<bool>());
     box.font_weight = TRY(decoder.decode<u16>());
     box.italic = TRY(decoder.decode<bool>());
     box.horizontal_alignment = TRY(decoder.decode<Web::PrintMarginAlignment>());
@@ -162,6 +218,36 @@ ErrorOr<Web::PrintMarginBox> IPC::decode(Decoder& decoder)
         || box.horizontal_alignment > Web::PrintMarginAlignment::End
         || box.vertical_alignment > Web::PrintMarginAlignment::End)
         return Error::from_string_literal("Invalid print margin box");
+    auto valid_size = [](Gfx::FloatSize size) {
+        return size.width() > 0 && size.height() > 0 && size.width() <= 8192 && size.height() <= 8192;
+    };
+    auto valid_frame = [](Gfx::DecodedImageFrame const& frame) {
+        return frame.size_in_bytes() <= Web::maximum_print_snapshot_size;
+    };
+    if (TRY(decoder.decode<bool>())) {
+        auto frame = TRY(decoder.decode<Gfx::DecodedImageFrame>());
+        auto area = TRY(decoder.decode<Gfx::FloatRect>());
+        auto tile = TRY(decoder.decode<Gfx::FloatRect>());
+        auto repeat_x = TRY(decoder.decode<bool>());
+        auto repeat_y = TRY(decoder.decode<bool>());
+        if (!valid_frame(frame) || !valid_size(area.size()) || !valid_size(tile.size())
+            || !isfinite(area.x()) || !isfinite(area.y()) || !isfinite(tile.x()) || !isfinite(tile.y()))
+            return Error::from_string_literal("Invalid print margin background image");
+        box.background_image = Web::PrintMarginBackgroundImage { move(frame), area, tile, repeat_x, repeat_y };
+    }
+    auto image_count = TRY(decoder.decode<u32>());
+    if (image_count > Web::maximum_print_margin_inline_images)
+        return Error::from_string_literal("Too many print margin images");
+    auto text = box.text.utf16_view();
+    for (u32 index = 0; index < image_count; ++index) {
+        auto frame = TRY(decoder.decode<Gfx::DecodedImageFrame>());
+        auto size = TRY(decoder.decode<Gfx::FloatSize>());
+        auto offset = TRY(decoder.decode<u32>());
+        if (!valid_frame(frame) || !valid_size(size) || offset >= text.length_in_code_units() || text.code_unit_at(offset) != 0xfffc
+            || (!box.inline_images.is_empty() && offset <= box.inline_images.last().text_offset))
+            return Error::from_string_literal("Invalid print margin inline image");
+        box.inline_images.append({ move(frame), size, offset });
+    }
     return box;
 }
 

@@ -6,11 +6,13 @@
 
 #include <AK/Array.h>
 #include <AK/HashTable.h>
+#include <AK/InsertionSort.h>
 #include <AK/NumericLimits.h>
 #include <AK/UnicodeUtils.h>
 #include <AK/Utf16StringBuilder.h>
 #include <LibGfx/FontCascadeList.h>
 #include <LibWeb/CSS/CalculationResolutionContext.h>
+#include <LibWeb/CSS/Fetch.h>
 #include <LibWeb/CSS/FontFaceSnapshot.h>
 #include <LibWeb/CSS/FontResolution.h>
 #include <LibWeb/CSS/Parser/RustSyntaxParsing.h>
@@ -23,9 +25,13 @@
 #include <LibWeb/CSS/StyleValues/LengthStyleValue.h>
 #include <LibWeb/CSS/StyleValues/PercentageStyleValue.h>
 #include <LibWeb/CSS/StyleValues/StyleValueList.h>
+#include <LibWeb/CSS/StyleValues/URLStyleValue.h>
+#include <LibWeb/DOMURL/DOMURL.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Element.h>
+#include <LibWeb/HTML/DecodedImageData.h>
 #include <LibWeb/HTML/HTMLElement.h>
+#include <LibWeb/HTML/SharedResourceRequest.h>
 #include <LibWeb/Layout/NodeArena.h>
 #include <LibWeb/Layout/RenderDocument.h>
 #include <LibWeb/Page/Page.h>
@@ -308,11 +314,164 @@ static Utf16String margin_font_family(StyleValue const& value)
     }
 }
 
+Optional<PrintPageImage> PrintPageImages::image_for(StyleValue const& value, DOM::Document& document)
+{
+    if (!value.is_image())
+        return {};
+    auto const* payload = value.rust_style_value_data();
+    auto load = [&]() -> Optional<PrintPageImage> {
+        auto const& data = *payload->image._0;
+        auto url = url_from_rust_data(data.url, data.url_type, data.url_modifiers);
+        RuleOrDeclaration rule {
+            .environment_settings_object = document.relevant_settings_object(),
+            .value = RuleOrDeclaration::Rule {},
+            .style_resource_base_url = data.resource_context.has_base_url ? DOMURL::parse(url_text_from_rust_data(data.resource_context.base_url)) : OptionalNone {},
+            .parent_style_sheet_origin_clean = data.resource_context.has_parent_style_sheet_origin_clean ? Optional<bool> { data.resource_context.parent_style_sheet_origin_clean } : OptionalNone {},
+        };
+        auto request = fetch_an_external_image_for_a_stylesheet(url, rule, document);
+        if (!request)
+            return {};
+        if (request->is_fetching()) {
+            pending.append(GC::Root { *request });
+            return {};
+        }
+        auto image = request->image_data();
+        if (!image)
+            return {};
+        auto natural = image->natural_size();
+        auto width = natural.width.value_or(300).to_float();
+        auto height = natural.height.value_or(150).to_float();
+        if (natural.aspect_ratio.has_value()) {
+            auto ratio = natural.aspect_ratio->numerator().to_double() / natural.aspect_ratio->denominator().to_double();
+            if (natural.width.has_value() && !natural.height.has_value())
+                height = width / ratio;
+            if (!natural.width.has_value() && natural.height.has_value())
+                width = height * ratio;
+        }
+        if (!(width > 0 && width <= 8192 && height > 0 && height <= 8192))
+            return {};
+        auto resolution = min(print_pixels_per_css_pixel, 8192.f / max(width, height));
+        auto frame = image->default_frame({ max(1, static_cast<int>(round(width * resolution))), max(1, static_cast<int>(round(height * resolution))) });
+        if (!frame.has_value() || frame->size_in_bytes() > maximum_print_snapshot_size)
+            return {};
+        return PrintPageImage { frame.release_value(), { width, height } };
+    };
+    return loaded.ensure(payload, load);
+}
+
+static Optional<PrintMarginBackgroundImage> resolve_margin_background_image(DOM::Document& document, PrintPageImages& images, PrintMarginBox const& box, MarginProperties const& properties, Length::ResolutionContext context)
+{
+    if (!images.print_backgrounds)
+        return {};
+    auto first_layer = [&](PropertyID property) -> RefPtr<StyleValue const> {
+        auto value = properties.get(property);
+        if (!value.has_value())
+            return {};
+        if ((*value)->is_value_list()) {
+            auto layers = (*value)->as_value_list().values();
+            return layers.is_empty() ? nullptr : RefPtr<StyleValue const> { layers.first() };
+        }
+        return *value;
+    };
+    auto image_value = first_layer(PropertyID::BackgroundImage);
+    if (!image_value)
+        return {};
+    auto image = images.image_for(*image_value, document);
+    if (!image.has_value())
+        return {};
+
+    auto box_rect = [&](PropertyID property, Keyword fallback) {
+        auto value = first_layer(property);
+        auto keyword = value ? value->to_keyword() : fallback;
+        auto bounds = print_margin_paint_rect(box);
+        if (keyword == Keyword::ContentBox)
+            return print_margin_text_rect(box);
+        if (keyword == Keyword::PaddingBox) {
+            auto const& inset = box.border_widths;
+            return Gfx::FloatRect { bounds.x() + inset[3], bounds.y() + inset[0], bounds.width() - inset[3] - inset[1], bounds.height() - inset[0] - inset[2] };
+        }
+        return bounds;
+    };
+    auto positioning_area = box_rect(PropertyID::BackgroundOrigin, Keyword::PaddingBox);
+    auto clip = box_rect(PropertyID::BackgroundClip, Keyword::BorderBox);
+    if (positioning_area.is_empty() || clip.is_empty())
+        return {};
+    context.font_metrics.font_size = box.font_size;
+    auto size = image->size;
+    if (auto value = first_layer(PropertyID::BackgroundSize)) {
+        if (auto keyword = value->to_keyword(); keyword == Keyword::Cover || keyword == Keyword::Contain) {
+            auto x = positioning_area.width() / size.width();
+            auto y = positioning_area.height() / size.height();
+            size.scale_by(keyword == Keyword::Cover ? max(x, y) : min(x, y));
+        } else if (value->is_background_size()) {
+            auto const& dimensions = *value->rust_style_value_data()->background_size._0;
+            auto length = [&](auto const& data, float basis) -> Optional<double> {
+                auto item = StyleValue::adopt_rust_style_value_data(StyleValueFFI::rust_style_value_retain(static_cast<StyleValueFFI::StyleValueData const*>(data.pointer)));
+                if (item->to_keyword() == Keyword::Auto)
+                    return {};
+                return resolve_length(*item, context, Length::make_px(basis));
+            };
+            auto width = length(dimensions.size_x, positioning_area.width());
+            auto height = length(dimensions.size_y, positioning_area.height());
+            auto ratio = size.width() / size.height();
+            size = {
+                static_cast<float>(width.value_or(height.has_value() ? *height * ratio : size.width())),
+                static_cast<float>(height.value_or(width.has_value() ? *width / ratio : size.height())),
+            };
+        }
+    }
+    if (size.is_empty() || size.width() > 8192 || size.height() > 8192)
+        return {};
+    auto position = [&](PropertyID property, float available) -> float {
+        auto value = first_layer(property);
+        if (!value)
+            return 0;
+        auto basis = Length::make_px(available);
+        if (value->is_edge()) {
+            auto const& edge = value->rust_style_value_data()->edge;
+            float offset = 0;
+            if (edge.offset.pointer) {
+                auto length = StyleValue::adopt_rust_style_value_data(StyleValueFFI::rust_style_value_retain(static_cast<StyleValueFFI::StyleValueData const*>(edge.offset.pointer)));
+                offset = resolve_length(*length, context, basis).value_or(0);
+            }
+            if (edge.has_edge) {
+                switch (static_cast<PositionEdge>(edge.edge)) {
+                case PositionEdge::Right:
+                case PositionEdge::Bottom:
+                    return available - offset;
+                case PositionEdge::Center:
+                    return available / 2;
+                default:
+                    break;
+                }
+            }
+            return offset;
+        }
+        if (value->to_keyword() == Keyword::Center)
+            return available / 2;
+        if (first_is_one_of(value->to_keyword(), Keyword::Right, Keyword::Bottom))
+            return available;
+        return resolve_length(*value, context, basis).value_or(0);
+    };
+    bool repeat_x = true;
+    bool repeat_y = true;
+    if (auto repeat = first_layer(PropertyID::BackgroundRepeat); repeat && repeat->is_repeat_style()) {
+        auto const& style = repeat->rust_style_value_data()->repeat_style;
+        repeat_x = style.repeat_x != to_underlying(Repetition::NoRepeat);
+        repeat_y = style.repeat_y != to_underlying(Repetition::NoRepeat);
+    }
+    auto x = positioning_area.x() + position(PropertyID::BackgroundPositionX, positioning_area.width() - size.width());
+    auto y = positioning_area.y() + position(PropertyID::BackgroundPositionY, positioning_area.height() - size.height());
+    return PrintMarginBackgroundImage { move(image->frame), clip, { x, y, size.width(), size.height() }, repeat_x, repeat_y };
+}
+
 struct MarginContent {
     Utf16StringBuilder text;
     StyleValue const* quotes;
-    DOM::Document const& document;
+    DOM::Document& document;
     Layout::BegunRead const& read;
+    PrintPageImages& images;
+    Vector<PrintMarginInlineImage, 1>& inline_images;
     CounterValues const& page_counters;
     CounterValues const& margin_counters;
     DocumentCounters const& document_counters;
@@ -322,16 +481,20 @@ struct MarginContent {
 
 static void append_margin_content(MarginContent&, StyleValue const&);
 
-static Utf16String margin_text(StyleValue const& content, StyleValue const* quotes, bool preserves_newlines, DOM::Document const& document, Layout::BegunRead const& read, CounterValues const& page_counters, CounterValues const& margin_counters, DocumentCounters const& document_counters, u32 page_count)
+static Utf16String margin_text(StyleValue const& content, StyleValue const* quotes, bool preserves_newlines, DOM::Document& document, Layout::BegunRead const& read, PrintPageImages& images, PrintMarginBox& box, CounterValues const& page_counters, CounterValues const& margin_counters, DocumentCounters const& document_counters, u32 page_count)
 {
-    MarginContent result { {}, quotes, document, read, page_counters, margin_counters, document_counters, page_count };
+    MarginContent result { {}, quotes, document, read, images, box.inline_images, page_counters, margin_counters, document_counters, page_count };
     append_margin_content(result, content);
     auto string = result.text.to_string();
     if (preserves_newlines)
         return string;
     Utf16StringBuilder collapsed;
     bool pending_space = false;
+    size_t image_index = 0;
+    size_t offset = 0;
     for (auto character : string.utf16_view()) {
+        auto start = offset;
+        offset += character > 0xffff ? 2 : 1;
         if (first_is_one_of(character, U' ', U'\t', U'\r', U'\n', U'\f')) {
             pending_space = !collapsed.is_empty();
             continue;
@@ -339,6 +502,8 @@ static Utf16String margin_text(StyleValue const& content, StyleValue const* quot
         if (pending_space)
             collapsed.append_code_point(' ');
         pending_space = false;
+        if (image_index < box.inline_images.size() && box.inline_images[image_index].text_offset == start)
+            box.inline_images[image_index++].text_offset = collapsed.length_in_code_units();
         collapsed.append_code_point(character);
     }
     return collapsed.to_string();
@@ -387,8 +552,9 @@ RefPtr<Gfx::Font const> resolve_print_margin_font(DOM::Document const& document,
     auto text = box.text.utf16_view();
     Gfx::Font const* first_visible = nullptr;
     HashTable<Gfx::Font const*> checked;
+    auto needs_glyph = [&](u32 code_point) { return code_point > 0x20 && (code_point != 0xfffc || box.inline_images.is_empty()); };
     for (auto code_point : text) {
-        if (code_point <= 0x20 || (first_visible && first_visible->horizontal_advance_of_code_point(code_point).has_value()))
+        if (!needs_glyph(code_point) || (first_visible && first_visible->horizontal_advance_of_code_point(code_point).has_value()))
             continue;
         auto const& candidate = cascade->font_for_code_point(code_point);
         if (candidate.is_invisible() || checked.set(&candidate) != AK::HashSetResult::InsertedNewEntry)
@@ -396,7 +562,7 @@ RefPtr<Gfx::Font const> resolve_print_margin_font(DOM::Document const& document,
         if (!first_visible)
             first_visible = &candidate;
         if (all_of(text, [&](u32 character) {
-                return character <= 0x20 || candidate.horizontal_advance_of_code_point(character).has_value();
+                return !needs_glyph(character) || candidate.horizontal_advance_of_code_point(character).has_value();
             }))
             return &candidate;
     }
@@ -524,13 +690,18 @@ static MarginBoxGeometry measure_margin_box(DOM::Document const& document, Print
     if (auto font = resolve_print_margin_font(document, text_style)) {
         auto& inline_dimension = box.is_vertical() ? vertical : horizontal;
         auto& block_dimension = box.is_vertical() ? horizontal : vertical;
-        size_t lines = 0;
+        auto const& metrics = font->pixel_metrics();
+        auto line_height = box.line_height > 0
+            ? box.line_height
+            : nearbyintf(metrics.ascent) + nearbyintf(metrics.descent) + nearbyintf(metrics.line_gap);
+        auto baseline = metrics.ascent + (line_height - metrics.ascent - metrics.descent) / 2;
+        float block_extent = 0;
         for (auto line : print_margin_text_for_layout(text_style).split_view('\n', SplitBehavior::KeepEmpty)) {
-            ++lines;
+            block_extent += print_margin_line_metrics(text_style, line, line_height, baseline).height;
             inline_dimension.max_content = max(inline_dimension.max_content, print_margin_text_advance(text_style, *font, line));
             if (!box.is_vertical()) {
                 for (auto word : line.split_view(' ', SplitBehavior::Nothing))
-                    inline_dimension.min_content = max(inline_dimension.min_content, font->width(word));
+                    inline_dimension.min_content = max(inline_dimension.min_content, print_margin_text_advance(text_style, *font, word));
             }
         }
         if (box.is_vertical()) {
@@ -538,11 +709,7 @@ static MarginBoxGeometry measure_margin_box(DOM::Document const& document, Print
             for (auto segment : print_margin_text_lines(text_style, 0, [&](Utf16View text) { return advance(text); }))
                 inline_dimension.min_content = max(inline_dimension.min_content, advance(segment));
         }
-        auto const& metrics = font->pixel_metrics();
-        auto line_height = box.line_height > 0
-            ? box.line_height
-            : nearbyintf(metrics.ascent) + nearbyintf(metrics.descent) + nearbyintf(metrics.line_gap);
-        block_dimension.max_content = block_dimension.min_content = lines * line_height;
+        block_dimension.max_content = block_dimension.min_content = block_extent;
     }
     auto set_dimensions = [&](MarginDimension& dimension, PropertyID size, PropertyID minimum, PropertyID maximum, float available_size) {
         auto sizing = properties.get(PropertyID::BoxSizing);
@@ -617,12 +784,14 @@ static Gfx::FloatSize resolve_fixed_extent(MarginDimension const& dimension, flo
     return { start, extent };
 }
 
-static void append_resolved_margin_boxes(DOM::Document const& document, Layout::BegunRead const& read, PrintPageStyle const& style, Vector<PrintMarginBox>& output, CounterValues const& page_counters, DocumentCounters const& document_counters, u32 page_index, u32 page_count)
+static void append_resolved_margin_boxes(DOM::Document& document, Layout::BegunRead const& read, PrintPageStyle const& style, Vector<PrintMarginBox>& output, PrintPageImages& images, CounterValues const& page_counters, DocumentCounters const& document_counters, u32 page_index, u32 page_count)
 {
     auto const& [rules, context, border_area, page_border, inherited, inherited_axes, line_height, page_directives, inherited_newlines] = style.margins->data;
+    auto first_box = output.size();
     if (page_border.has_value()) {
         auto border = *page_border;
         border.page_index = page_index;
+        border.is_page_border = true;
         output.append(move(border));
     }
     using Align = PrintMarginAlignment;
@@ -646,6 +815,14 @@ static void append_resolved_margin_boxes(DOM::Document const& document, Layout::
             return {};
         auto box = resolve_margin_box(properties, context, inherited, line_height.ptr());
         box.writing_mode = print_writing_mode(margin_axes(rules.find(name)->value, inherited_axes).writing_mode);
+        if (auto z_index = properties.get(PropertyID::ZIndex); z_index.has_value()) {
+            if ((*z_index)->is_integer())
+                box.z_index = (*z_index)->rust_style_value_data()->integer.value;
+            else if ((*z_index)->is_calculated()) {
+                if (auto number = (*z_index)->as_calculated().resolve_number({ .length_resolution_context = context }); number.has_value() && isfinite(*number))
+                    box.z_index = static_cast<i32>(clamp(floor(*number + 0.5), static_cast<double>(NumericLimits<i32>::min()), static_cast<double>(NumericLimits<i32>::max())));
+            }
+        }
         CounterDirectives directives;
         constexpr Array counter_properties { PropertyID::CounterReset, PropertyID::CounterIncrement, PropertyID::CounterSet };
         for (size_t operation = 0; operation < counter_properties.size(); ++operation) {
@@ -659,7 +836,7 @@ static void append_resolved_margin_boxes(DOM::Document const& document, Layout::
         auto whitespace = properties.get(PropertyID::WhiteSpaceCollapse);
         bool preserves_newlines = whitespace.has_value() ? first_is_one_of((*whitespace)->to_keyword(), Keyword::Preserve, Keyword::PreserveBreaks, Keyword::BreakSpaces) : inherited_newlines;
         auto quotes = properties.get(PropertyID::Quotes);
-        box.text = margin_text(**content, quotes.value_or(nullptr), preserves_newlines, document, read, page_counters, local, document_counters, page_count);
+        box.text = margin_text(**content, quotes.value_or(nullptr), preserves_newlines, document, read, images, box, page_counters, local, document_counters, page_count);
         return measure_margin_box(document, move(box), properties, context, available);
     };
     auto place_box = [&](PrintMarginBox box, Utf16String const& name, Gfx::FloatRect rect, Align horizontal, Align vertical) {
@@ -667,6 +844,7 @@ static void append_resolved_margin_boxes(DOM::Document const& document, Layout::
             return;
         box.rect = rect;
         auto const& properties = mapped_rules.find(name)->value;
+        box.background_image = resolve_margin_background_image(document, images, box, properties, context);
         // Defaults describe physical page edges. The renderer takes alignment
         // in the box's inline and block directions.
         if (box.is_vertical()) {
@@ -713,7 +891,9 @@ static void append_resolved_margin_boxes(DOM::Document const& document, Layout::
             auto const& c = dimensions[2];
             Array extents { a.outer_max(), b.outer_max(), c.outer_max() };
             if (boxes[1].has_value()) {
-                if (!b.length.has_value() && !a.length.has_value() && !c.length.has_value()
+                if (!b.length.has_value() && !boxes[0].has_value() && !boxes[2].has_value()) {
+                    extents[1] = length;
+                } else if (!b.length.has_value() && !a.length.has_value() && !c.length.has_value()
                     && a.outer_max() == 0 && b.outer_max() == 0 && c.outer_max() == 0) {
                     extents[1] = length / 3;
                 } else if (!b.length.has_value()) {
@@ -755,7 +935,9 @@ static void append_resolved_margin_boxes(DOM::Document const& document, Layout::
             if (changed)
                 extents = allocate();
         }
-        for (size_t i = 0; i < boxes.size(); ++i) {
+        for (size_t slot = 0; slot < boxes.size(); ++slot) {
+            // The bottom and left bands run in the opposite direction to their physical axes.
+            auto i = outer_edge_at_start == horizontal ? slot : boxes.size() - 1 - slot;
             if (!boxes[i].has_value())
                 continue;
             auto along = dimension(i);
@@ -783,18 +965,22 @@ static void append_resolved_margin_boxes(DOM::Document const& document, Layout::
     auto right = clamp(border_area.right(), left, style.paper.width());
     auto top = clamp(border_area.top(), 0.f, style.paper.height());
     auto bottom = clamp(border_area.bottom(), top, style.paper.height());
+    // CSS Paged Media § 3.1 orders equal z-index margin boxes clockwise.
+    place_corner("top-left-corner"_utf16, { 0, 0, left, top }, true, true);
     place_band({ "top-left"_utf16, "top-center"_utf16, "top-right"_utf16 },
         { left, 0, right - left, top }, true, true);
-    place_band({ "bottom-left"_utf16, "bottom-center"_utf16, "bottom-right"_utf16 },
-        { left, bottom, right - left, style.paper.height() - bottom }, true, false);
-    place_band({ "left-top"_utf16, "left-middle"_utf16, "left-bottom"_utf16 },
-        { 0, top, left, bottom - top }, false, true);
+    place_corner("top-right-corner"_utf16, { right, 0, style.paper.width() - right, top }, false, true);
     place_band({ "right-top"_utf16, "right-middle"_utf16, "right-bottom"_utf16 },
         { right, top, style.paper.width() - right, bottom - top }, false, false);
-    place_corner("top-left-corner"_utf16, { 0, 0, left, top }, true, true);
-    place_corner("top-right-corner"_utf16, { right, 0, style.paper.width() - right, top }, false, true);
-    place_corner("bottom-left-corner"_utf16, { 0, bottom, left, style.paper.height() - bottom }, true, false);
     place_corner("bottom-right-corner"_utf16, { right, bottom, style.paper.width() - right, style.paper.height() - bottom }, false, false);
+    place_band({ "bottom-left"_utf16, "bottom-center"_utf16, "bottom-right"_utf16 },
+        { left, bottom, right - left, style.paper.height() - bottom }, true, false);
+    place_corner("bottom-left-corner"_utf16, { 0, bottom, left, style.paper.height() - bottom }, true, false);
+    place_band({ "left-top"_utf16, "left-middle"_utf16, "left-bottom"_utf16 },
+        { 0, top, left, bottom - top }, false, true);
+
+    auto page_boxes = output.span().slice(first_box);
+    insertion_sort(page_boxes, [](auto const& a, auto const& b) { return a.z_index < b.z_index; });
 }
 
 static void append_margin_content(MarginContent& result, StyleValue const& value)
@@ -810,6 +996,13 @@ static void append_margin_content(MarginContent& result, StyleValue const& value
     } else if (value.is_value_list()) {
         for (auto const& item : value.as_value_list().values())
             append_margin_content(result, *item);
+    } else if (value.is_image()) {
+        if (result.inline_images.size() >= maximum_print_margin_inline_images)
+            return;
+        if (auto image = result.images.image_for(value, result.document); image.has_value()) {
+            result.inline_images.append({ move(image->frame), image->size, static_cast<u32>(text.length_in_code_units()) });
+            text.append_code_point(0xfffc);
+        }
     } else if (value.is_string()) {
         auto string = css_string_from_rust(&value.rust_style_value_data()->string.string);
         auto length = min(remaining, string.length_in_code_units());
@@ -865,7 +1058,7 @@ static void append_margin_content(MarginContent& result, StyleValue const& value
     }
 }
 
-void PrintPageStyle::append_margin_boxes(DOM::Document const& document, Vector<PrintMarginBox>& output, PrintPageCounters& counters, u32 page_index, u32 page_count, u32 first_element) const
+void PrintPageStyle::append_margin_boxes(DOM::Document& document, Vector<PrintMarginBox>& output, PrintPageCounters& counters, PrintPageImages& images, u32 page_index, u32 page_count, u32 first_element) const
 {
     auto const* arena = document.layout_node_arena_if_created();
     if (!arena)
@@ -883,7 +1076,7 @@ void PrintPageStyle::append_margin_boxes(DOM::Document const& document, Vector<P
             counters.ensure(Utf16FlyString { string }).append(value);
         });
     auto page_counters = make_page_counters(counters, margins->data.counter_directives, document_counters);
-    append_resolved_margin_boxes(document, read, *this, output, page_counters, document_counters, page_index, page_count);
+    append_resolved_margin_boxes(document, read, *this, output, images, page_counters, document_counters, page_index, page_count);
 }
 
 PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSettings const& settings, u8 page_class, Optional<Gfx::FloatSize> paper, Utf16View page_name)

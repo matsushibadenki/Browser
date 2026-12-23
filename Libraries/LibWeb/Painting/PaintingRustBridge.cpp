@@ -555,7 +555,10 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
             // NB: The container of a local root lives in another process, which replicates its used color scheme.
             opaque_canvas = document.navigable()->container_state().element.used_color_scheme != color_scheme;
         }
-        inputs.canvas_fill_rect = config.canvas_fill_rect;
+        // Defer the default white print canvas so negative-z margin boxes can
+        // show through. A dark Canvas still belongs to the document's color scheme.
+        if (!config.for_printing || color_scheme == CSS::PreferredColorScheme::Dark)
+            inputs.canvas_fill_rect = config.canvas_fill_rect;
         inputs.canvas_color = CSS::SystemColor::canvas(color_scheme);
         inputs.opaque_canvas = opaque_canvas;
         Gfx::IntRect bitmap_rect { {}, device_viewport_rect.size() };

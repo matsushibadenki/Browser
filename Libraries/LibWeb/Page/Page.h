@@ -809,6 +809,7 @@ private:
     Optional<Utf16String> m_pending_dialog_text;
     Optional<Empty> m_pending_alert_response;
     GC::Ptr<DOM::Document> m_printing_document;
+    RefPtr<Core::Timer> m_print_resources_timer;
     u64 m_print_request_id { 0 };
     bool m_finishing_print_job { false };
     Optional<bool> m_pending_before_unload_response;
