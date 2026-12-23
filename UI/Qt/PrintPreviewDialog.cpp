@@ -467,10 +467,17 @@ QImage PrintPreviewDialog::read_page(int index) const
                         auto size = run.image->size.scaled(scale);
                         painter.save();
                         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-                        painter.translate(x, y + line.baseline);
-                        if (box.is_vertical())
+                        Gfx::FloatRect rect { static_cast<float>(x), static_cast<float>(y + line.baseline - size.height()), size.width(), size.height() };
+                        if (box.is_vertical()) {
+                            painter.translate(x, y + line.baseline);
                             painter.rotate(-90);
-                        painter.drawImage(QRectF(0, box.is_vertical() ? 0 : -size.height(), size.width(), size.height()), image_borrowing_bitmap(*bitmap));
+                            rect = { 0, 0, size.width(), size.height() };
+                        } else {
+                            rect.translate_by(text_rect.location());
+                            rect = Web::snap_print_rect(Web::print_margin_device_rect(rect.scaled(1.f / scale), box.border_snap_scale).scaled(scale));
+                            rect.translate_by(-text_rect.location());
+                        }
+                        painter.drawImage(qt_rect(rect), image_borrowing_bitmap(*bitmap));
                         painter.restore();
                         x += Web::print_margin_image_inline_size(box, *run.image) * scale;
                         continue;

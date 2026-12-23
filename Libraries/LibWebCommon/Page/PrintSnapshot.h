@@ -154,15 +154,18 @@ inline bool is_valid_print_margin_rect(Gfx::FloatRect rect, Gfx::FloatSize paper
         && rect.height() > 0 && rect.height() <= 3 * paper.height();
 }
 
+inline Gfx::FloatRect print_margin_device_rect(Gfx::FloatRect rect, float scale)
+{
+    // Layout rounds the origin and size independently at the document's device scale.
+    return { round(rect.x() * scale) / scale, round(rect.y() * scale) / scale,
+        round(rect.width() * scale) / scale, round(rect.height() * scale) / scale };
+}
+
 inline Gfx::FloatRect print_margin_paint_rect(PrintMarginBox const& box)
 {
     if (box.border_widths[0] == 0 && box.border_widths[1] == 0 && box.border_widths[2] == 0 && box.border_widths[3] == 0)
         return box.rect;
-    // Document borders snap their origin and size independently before the
-    // page is rasterized. Apply the same rule to the page and margin borders.
-    auto scale = box.border_snap_scale;
-    return { round(box.rect.x() * scale) / scale, round(box.rect.y() * scale) / scale,
-        round(box.rect.width() * scale) / scale, round(box.rect.height() * scale) / scale };
+    return print_margin_device_rect(box.rect, box.border_snap_scale);
 }
 
 inline Array<Gfx::FloatRect, 4> print_margin_border_rects(PrintMarginBox const& box)

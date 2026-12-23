@@ -149,11 +149,16 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
                 if (auto image = Gfx::sk_image_from_decoded_image_frame(run.image->frame)) {
                     auto size = run.image->size;
                     SkAutoCanvasRestore restore_image(&canvas, true);
-                    canvas.translate(x, block_start + line.baseline);
-                    if (box.is_vertical())
+                    Gfx::FloatRect rect { x, block_start + line.baseline - size.height(), size.width(), size.height() };
+                    if (box.is_vertical()) {
+                        canvas.translate(x, block_start + line.baseline);
                         canvas.rotate(-90);
-                    auto rect = SkRect::MakeXYWH(0, box.is_vertical() ? 0 : -size.height(), size.width(), size.height());
-                    canvas.drawImageRect(image, rect, SkSamplingOptions { SkFilterMode::kLinear });
+                        rect = { 0, 0, size.width(), size.height() };
+                    } else {
+                        canvas.resetMatrix();
+                        rect = Web::snap_print_rect(Web::print_margin_device_rect(rect, box.border_snap_scale).scaled(scale));
+                    }
+                    canvas.drawImageRect(image, sk_rect(rect), SkSamplingOptions { SkFilterMode::kLinear });
                 }
                 x += run_advances[run_index];
                 continue;

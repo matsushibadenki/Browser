@@ -11,6 +11,7 @@
 #include <AK/UnicodeUtils.h>
 #include <AK/Utf16StringBuilder.h>
 #include <LibGfx/FontCascadeList.h>
+#include <LibUnicode/TextMapping.h>
 #include <LibWeb/CSS/CalculationResolutionContext.h>
 #include <LibWeb/CSS/Fetch.h>
 #include <LibWeb/CSS/FontFaceSnapshot.h>
@@ -34,6 +35,7 @@
 #include <LibWeb/HTML/SharedResourceRequest.h>
 #include <LibWeb/Layout/NodeArena.h>
 #include <LibWeb/Layout/RenderDocument.h>
+#include <LibWeb/Namespace.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWebCommon/Page/PrintSnapshot.h>
 
@@ -468,6 +470,7 @@ static Optional<PrintMarginBackgroundImage> resolve_margin_background_image(DOM:
 struct MarginContent {
     Utf16StringBuilder text;
     StyleValue const* quotes;
+    ReadonlySpan<u16> quote_language;
     DOM::Document& document;
     Layout::BegunRead const& read;
     PrintPageImages& images;
@@ -483,7 +486,13 @@ static void append_margin_content(MarginContent&, StyleValue const&);
 
 static Utf16String margin_text(StyleValue const& content, StyleValue const* quotes, bool preserves_newlines, DOM::Document& document, Layout::BegunRead const& read, PrintPageImages& images, PrintMarginBox& box, CounterValues const& page_counters, CounterValues const& margin_counters, DocumentCounters const& document_counters, u32 page_count)
 {
-    MarginContent result { {}, quotes, document, read, images, box.inline_images, page_counters, margin_counters, document_counters, page_count };
+    Vector<u16, 16> language;
+    if (auto* root = document.document_element()) {
+        auto tag = root->get_attribute_ns(Namespace::XML, "lang"_utf16_fly_string).value_or(root->get_attribute_value("lang"_utf16_fly_string));
+        for (size_t i = 0; i < tag.length_in_code_units(); ++i)
+            language.append(tag.code_unit_at(i));
+    }
+    MarginContent result { {}, quotes, language.span(), document, read, images, box.inline_images, page_counters, margin_counters, document_counters, page_count };
     append_margin_content(result, content);
     auto string = result.text.to_string();
     if (preserves_newlines)
@@ -1028,6 +1037,15 @@ static void append_margin_content(MarginContent& result, StyleValue const& value
             if (quote.length_in_code_units() <= remaining)
                 text.append(quote.view());
         } else {
+            if (!result.quote_language.is_empty()) {
+                u16 const* units = nullptr;
+                auto length = unicode_quotation_mark(result.quote_language.data(), result.quote_language.size(), opening, depth != 0, &units);
+                if (length) {
+                    if (length <= remaining)
+                        text.append(Utf16View { reinterpret_cast<char16_t const*>(units), length });
+                    return;
+                }
+            }
             text.append_code_point(depth == 0 ? (opening ? 0x201c : 0x201d) : (opening ? 0x2018 : 0x2019));
         }
     } else if (value.is_counter()) {

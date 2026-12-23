@@ -8,6 +8,7 @@
 #include <LibIPC/Decoder.h>
 #include <LibIPC/Encoder.h>
 #include <LibUnicode/CharacterTypes.h>
+#include <LibUnicode/CharacterTypes.h>
 #include <LibUnicode/Segmenter.h>
 #include <LibWebCommon/Page/PrintSnapshot.h>
 
@@ -25,7 +26,29 @@ static Vector<PrintMarginTextRun> text_runs(PrintMarginBox const& box, Utf16View
 {
     if (text.is_empty())
         return {};
-    if (!box.is_vertical() || box.text_orientation == PrintTextOrientation::Sideways
+    if (!box.is_vertical()) {
+        // The inline formatter shapes a space by itself. Keep LTR margin
+        // text on the same advances, including after closing punctuation.
+        if (!text.contains(' ') || any_of(text, [](u32 unit) {
+                using Unicode::BidiClass;
+                return first_is_one_of(Unicode::bidirectional_class(unit), BidiClass::RightToLeft, BidiClass::RightToLeftArabic,
+                    BidiClass::RightToLeftEmbedding, BidiClass::RightToLeftOverride, BidiClass::RightToLeftIsolate, BidiClass::ArabicNumber);
+            }))
+            return { { text, false } };
+
+        Vector<PrintMarginTextRun> runs;
+        auto start = 0uz;
+        for (auto space = text.find_code_unit_offset(' '); space.has_value(); space = text.find_code_unit_offset(' ', start)) {
+            if (*space > start)
+                runs.append({ text.substring_view(start, *space - start), false });
+            runs.append({ text.substring_view(*space, 1), false });
+            start = *space + 1;
+        }
+        if (start < text.length_in_code_units())
+            runs.append({ text.substring_view(start), false });
+        return runs;
+    }
+    if (box.text_orientation == PrintTextOrientation::Sideways
         || (box.text_orientation == PrintTextOrientation::Mixed && text.has_ascii_storage()))
         return { { text, false } };
 
@@ -84,13 +107,11 @@ PrintMarginLineMetrics print_margin_line_metrics(PrintMarginBox const& box, Utf1
                 ascent = max(ascent, box.is_vertical() ? run.image->size.width() : run.image->size.height());
         }
     }
-    return { height + ascent - baseline, ascent };
+    return { height + (ascent - baseline), ascent };
 }
 
 float print_margin_text_advance(PrintMarginBox const& box, Gfx::Font const& font, Utf16View text)
 {
-    if (!box.is_vertical() && box.inline_images.is_empty())
-        return font.width(text);
     float advance = 0;
     for (auto const& run : print_margin_text_runs(box, text)) {
         if (run.image)
