@@ -5244,9 +5244,16 @@ static void dispatch_print_event(HTML::Window& window, Utf16FlyString const& eve
     window.dispatch_event(Event::create(event_name, HighResolutionTime::current_high_resolution_time(HTML::relevant_settings_object(window))));
 }
 
-// https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#printing-steps
-void Document::run_the_printing_steps()
+void Document::set_print_when_loaded(bool desktop_layout)
 {
+    m_desktop_print_when_loaded |= desktop_layout;
+    set_loading_flag(RustFFI::DocumentLoadingFlag::PrintWhenLoaded, true);
+}
+
+// https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#printing-steps
+void Document::run_the_printing_steps(bool desktop_layout)
+{
+    desktop_layout |= exchange(m_desktop_print_when_loaded, false);
     if (!is_fully_active() || unload_counter() > 0 || has_flag(active_sandboxing_flag_set(), HTML::SandboxingFlagSet::SandboxedModals))
         return;
 
@@ -5268,7 +5275,7 @@ void Document::run_the_printing_steps()
     }
 
     // Snapshot the documents before returning to script. The preview and its eventual response are asynchronous.
-    page().show_print_preview(*this);
+    page().show_print_preview(*this, desktop_layout);
 }
 
 void Document::finish_printing()

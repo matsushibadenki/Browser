@@ -107,6 +107,7 @@ public:
     // the Browser asked the client for, of a context the client owns, has them paint.
     void prepare_remote_descendants_for_screenshot(ConnectionFromWebContent& client, Compositing::ScreenshotRequestId, Web::CompositorContextId);
     ErrorOr<Web::PrintSnapshot> capture_print_snapshot(ConnectionFromWebContent&, Web::CompositorContextId, Gfx::IntRect, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together, Gfx::Color page_background, ReadonlySpan<Web::PrintDecoration> decorations);
+    ErrorOr<Gfx::ShareableBitmap> capture_continuous_print_image(ConnectionFromWebContent&, Web::CompositorContextId, Gfx::IntRect, double device_scale);
     void screenshot_frame_ready(ConnectionFromWebContent& client, Compositing::ScreenshotRequestId, Web::CompositorContextId, Gfx::IntSize, Gfx::IntPoint origin);
     void cancel_screenshot(Compositing::ScreenshotRequestId);
     void did_paint_contexts_for_screenshot(ConnectionFromWebContent& painter, u64 preparation_id);

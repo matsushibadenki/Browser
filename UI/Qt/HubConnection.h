@@ -242,7 +242,7 @@ private:
     virtual void view_enter_tooltip_area(u64 view_id, ByteString tooltip) override;
     virtual void view_leave_tooltip_area(u64 view_id) override;
     virtual void view_content_blocking_change(u64 view_id, WebView::ContentBlockingSnapshot snapshot) override;
-    virtual void view_request_print_preview(u64, u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>) override;
+    virtual void view_request_print_preview(u64, u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>) override;
     virtual void view_request_alert(u64 view_id, Utf16String message) override;
     virtual void view_request_confirm(u64 view_id, Utf16String message) override;
     virtual void view_request_prompt(u64 view_id, Utf16String message, Utf16String default_value) override;

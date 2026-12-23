@@ -14,8 +14,10 @@
 #include <UI/Qt/Theme.h>
 
 #include <QAbstractButton>
+#include <QAbstractItemDelegate>
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QCursor>
 #include <QElapsedTimer>
 #include <QFont>
@@ -2593,11 +2595,35 @@ public:
         return QProxyStyle::pixelMetric(metric, option, widget);
     }
 
+    virtual QRect subControlRect(ComplexControl control, QStyleOptionComplex const* option, SubControl sub_control, QWidget const* widget) const override
+    {
+        auto rect = QProxyStyle::subControlRect(control, option, sub_control, widget);
+        if (control != CC_ComboBox || sub_control != SC_ComboBoxListBoxPopup)
+            return rect;
+        auto* combo = qobject_cast<QComboBox const*>(widget);
+        if (!combo || !styleHint(SH_ComboBox_Popup, option, widget, nullptr))
+            return rect;
+
+        // Qt otherwise bases the popup width on the closed control, which does not include our menu row insets.
+        QStyleOptionViewItem row;
+        row.initFrom(combo);
+        row.decorationSize = combo->iconSize();
+        int widest_row = 0;
+        auto const* delegate = combo->itemDelegate();
+        for (int i = 0; i < combo->count(); ++i) {
+            auto index = combo->model()->index(i, combo->modelColumn(), combo->rootModelIndex());
+            widest_row = qMax(widest_row, delegate->sizeHint(row, index).width());
+        }
+        rect.setWidth(qMax(rect.width(), widest_row + 2 * MENU_PADDING));
+        return rect;
+    }
+
     virtual void drawControl(ControlElement element, QStyleOption const* option, QPainter* painter, QWidget const* widget) const override
     {
         if (element == CE_MenuItem) {
             if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
-                paint_menu_item(*item, *painter, styleHint(SH_UnderlineShortcut, option, widget, nullptr) != 0, is<WidthLimitedMenu>(widget));
+                auto elide_label = is<WidthLimitedMenu>(widget) || qobject_cast<QComboBox const*>(widget);
+                paint_menu_item(*item, *painter, styleHint(SH_UnderlineShortcut, option, widget, nullptr) != 0, elide_label);
                 return;
             }
         }
@@ -2614,7 +2640,11 @@ public:
                     return { contents_size.width(), MENU_SEPARATOR_HEIGHT };
                 // A select's options have no shortcuts, and sit in compact rows like the options of a list box.
                 bool const is_select_dropdown = widget && widget->objectName() == QLatin1StringView("LadybirdSelectDropdown");
-                auto width = contents_size.width() + (2 * MENU_ROW_INSET) + (is_select_dropdown ? 0 : MENU_SHORTCUT_GAP);
+                bool const is_combo_box_item = qobject_cast<QComboBox const*>(widget);
+                auto width = is_combo_box_item ? item->fontMetrics.size(Qt::TextSingleLine | Qt::TextShowMnemonic, item->text).width() : contents_size.width();
+                width += 2 * MENU_ROW_INSET;
+                if (!is_select_dropdown && !is_combo_box_item)
+                    width += MENU_SHORTCUT_GAP;
                 if (menu_item_has_leading_column(*item))
                     width += MENU_ICON_SIZE + MENU_ICON_GAP;
                 if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
@@ -2626,6 +2656,8 @@ public:
                     auto const text_height = QFontMetrics(widget->font()).height() + (2 * SELECT_DROPDOWN_ROW_VERTICAL_INSET);
                     return { width, qMax(SELECT_DROPDOWN_ROW_HEIGHT, text_height) };
                 }
+                if (is_combo_box_item)
+                    return { width, qMax(MENU_ROW_HEIGHT, item->fontMetrics.height() + 2 * SELECT_DROPDOWN_ROW_VERTICAL_INSET) };
                 return { width, MENU_ROW_HEIGHT };
             }
         }

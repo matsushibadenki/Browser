@@ -852,16 +852,53 @@ void CompositorState::request_screenshot(Compositing::ScreenshotRequestId reques
 
 static Compositing::RustFFI::CanvasAtStart canvas_at_start_of(RustFFI::TargetState const&);
 
+static constexpr int maximum_print_source_extent = 1 << 24;
+
+static bool is_valid_print_source(Gfx::IntRect area, double device_scale)
+{
+    return !area.is_empty() && area.width() <= maximum_print_source_extent && area.height() <= maximum_print_source_extent
+        && area.x() >= -maximum_print_source_extent && area.x() <= maximum_print_source_extent
+        && area.y() >= -maximum_print_source_extent && area.y() <= maximum_print_source_extent
+        && device_scale >= 0.01 && device_scale <= 100;
+}
+
+ErrorOr<Gfx::ShareableBitmap> CompositorState::capture_continuous_print_image(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale)
+{
+    if (check_context_owner(context_id, client.web_content_client_id()) != ContextOwnerCheckResult::OwnedByClient || !is_valid_print_source(area, device_scale))
+        return Error::from_string_literal("Invalid continuous print area");
+
+    // Render at print resolution where possible. Reduce the scale uniformly for long pages.
+    auto width = static_cast<double>(area.width());
+    auto height = static_cast<double>(area.height());
+    auto scale = min(Web::print_pixels_per_css_pixel / device_scale,
+        min(Web::maximum_continuous_print_dimension / max(width, height),
+            sqrt(Web::maximum_continuous_print_pixels / (width * height))));
+    Gfx::IntSize size { max(1, static_cast<int>(floor(width * scale))), max(1, static_cast<int>(floor(height * scale))) };
+    auto bitmap = TRY(Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, size));
+    auto target = Gfx::PaintingSurface::wrap_bitmap(*bitmap);
+    target->canvas().clear(SK_ColorWHITE);
+    auto start = canvas_at_start_of({
+        .scale_x = static_cast<float>(scale),
+        .scale_y = static_cast<float>(scale),
+        .translate_x = static_cast<float>(-area.x() * scale),
+        .translate_y = static_cast<float>(-area.y() * scale),
+        .device_clip = target->rect(),
+    });
+    auto const& resources = presented_context(context_id).page_painter_resources;
+    SkiaPainter painter { *target, start, resources, PainterOptions { .draws_text_unhinted_and_uncached = true } };
+    auto raster_painter = painter.raster_painter();
+    if (!RustFFI::compositor_core_replay_for_print(m_core, context_id.value(), &raster_painter, now_nanoseconds()))
+        return Error::from_string_literal("Print frame unavailable");
+    return Gfx::ShareableBitmap { move(bitmap), Gfx::ShareableBitmap::ConstructWithKnownGoodBitmap };
+}
+
 ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together, Gfx::Color page_background, ReadonlySpan<Web::PrintDecoration> decorations)
 {
     if (check_context_owner(context_id, client.web_content_client_id()) != ContextOwnerCheckResult::OwnedByClient)
         return Error::from_string_literal("Invalid print context");
 
-    constexpr int maximum_source_extent = 1 << 24;
-    if (area.is_empty() || area.width() > maximum_source_extent || area.height() > maximum_source_extent
-        || area.x() < -maximum_source_extent || area.x() > maximum_source_extent
-        || area.y() < -maximum_source_extent || area.y() > maximum_source_extent
-        || !(device_scale >= 0.01 && device_scale <= 100))
+    constexpr int maximum_source_extent = maximum_print_source_extent;
+    if (!is_valid_print_source(area, device_scale))
         return Error::from_string_literal("Invalid print area");
 
     if (!Web::is_valid_print_paper(paper_size)

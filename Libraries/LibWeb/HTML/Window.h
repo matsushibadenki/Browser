@@ -146,7 +146,11 @@ public:
     // https://html.spec.whatwg.org/multipage/interaction.html#close-watcher-manager
     DOM::RustFFI::CloseWatcherManagerField& close_watcher_manager() { return m_close_watcher_manager; }
 
-    void print();
+    enum class PrintLayout : u8 {
+        Paper,
+        Desktop,
+    };
+    void print(PrintLayout = PrintLayout::Paper);
 
     void queue_posted_message(SerializedTransferRecord, Variant<Utf16String, URL::Origin> const& target_origin, URL::Origin const& source_origin, GC::Ptr<WindowProxy> source);
 

@@ -5,9 +5,12 @@
  */
 
 #include <AK/JsonArray.h>
+#include <AK/Platform.h>
 #include <AK/Vector.h>
 #include <LibWebView/StringConversionsMacOS.h>
 #include <LibWebView/WebUI/SettingsUI.h>
+
+#if defined(AK_OS_MACOS)
 
 #include <CoreAudio/CoreAudio.h>
 
@@ -69,12 +72,6 @@ static JsonObject current_audio_output_status()
         if (format.mFormatID == kAudioFormatLinearPCM && format.mBitsPerChannel > 0 && !depths.contains_slow(format.mBitsPerChannel))
             depths.append(format.mBitsPerChannel);
     }
-    if (rates.is_empty()) {
-        auto rate = audio_property<Float64>(*device, kAudioDevicePropertyNominalSampleRate);
-        if (rate.has_value() && *rate > 0 && __builtin_isfinite(*rate))
-            rates.append(*rate);
-    }
-
     // A default-device switch can invalidate the snapshot while the properties are being read.
     if (audio_property<AudioDeviceID>(kAudioObjectSystemObject, kAudioHardwarePropertyDefaultOutputDevice) != device)
         return {};
@@ -97,3 +94,5 @@ void SettingsUI::load_audio_output_status()
 }
 
 }
+
+#endif

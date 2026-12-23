@@ -512,7 +512,7 @@ private:
     virtual void did_evaluate_javascript_in_debugger_frame(u64 request_id, Optional<String> error, DebuggerEvaluationResult result) override;
     virtual void did_get_debugger_object_properties(u64 request_id, Optional<String> error, DebuggerObjectProperties properties) override;
     virtual void did_get_debugger_source_positions(u64 request_id, Vector<DebuggerSourcePosition> positions) override;
-    virtual void did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>) override;
+    virtual void did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>) override;
     virtual void did_request_alert(Utf16String message) override;
     virtual void did_request_before_unload(Web::HTML::CrossProcessId check_id, String source) override;
     virtual void did_request_confirm(Utf16String message) override;

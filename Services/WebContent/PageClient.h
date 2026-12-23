@@ -289,7 +289,7 @@ private:
     virtual void page_did_request_hyperlink_download(Web::HTML::SerializedEnvironmentSettingsObject const&, URL::URL const&, Optional<ByteString> const& proposed_filename, Web::ReferrerPolicy::ReferrerPolicy) override;
     virtual void page_did_change_accessibility_focus(Web::UniqueNodeID) override;
 
-    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>) override;
+    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>) override;
     virtual void page_did_request_alert(Utf16String const&) override;
     virtual void page_did_request_before_unload(Web::HTML::CrossProcessId check_id, String const&) override;
     virtual void page_did_request_confirm(Utf16String const&) override;

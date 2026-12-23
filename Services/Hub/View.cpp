@@ -427,7 +427,7 @@ void View::forward_callbacks_to_ui(bool is_tab)
     on_enter_tooltip_area = forward_event<Messages::HubClient::ViewEnterTooltipArea>(*this);
     on_leave_tooltip_area = forward_event<Messages::HubClient::ViewLeaveTooltipArea>(*this);
     on_content_blocking_change = forward_event<Messages::HubClient::ViewContentBlockingChange>(*this);
-    on_request_print_preview = [this](auto snapshot, auto page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Function<void(bool)> on_answer) {
+    on_request_print_preview = [this](auto snapshot, auto page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Optional<Gfx::ShareableBitmap> continuous_image, Function<void(bool)> on_answer) {
         auto* ui = ConnectionFromUI::the();
         if (!ui) {
             on_answer(false);
@@ -435,7 +435,7 @@ void View::forward_callbacks_to_ui(bool is_tab)
         }
         auto answer_id = Replies::expect_view_answer(ui->service(), view_id(), move(on_answer));
         push_state_to_ui();
-        ui->send<Messages::HubClient::ViewRequestPrintPreview>(view_id(), answer_id, move(snapshot), move(page_sizes), move(paper_sizes), move(margin_boxes));
+        ui->send<Messages::HubClient::ViewRequestPrintPreview>(view_id(), answer_id, move(snapshot), move(page_sizes), move(paper_sizes), move(margin_boxes), move(continuous_image));
     };
     on_request_alert = forward_event<Messages::HubClient::ViewRequestAlert>(*this);
     on_request_confirm = forward_event<Messages::HubClient::ViewRequestConfirm>(*this);

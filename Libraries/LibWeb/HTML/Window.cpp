@@ -1057,7 +1057,7 @@ GC::Ref<MediaCapture::MediaDevices> Window::media_devices()
 }
 
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-print
-void Window::print()
+void Window::print(PrintLayout layout)
 {
     // 1. Let document be this's associated Document.
     auto& document = associated_document();
@@ -1072,12 +1072,12 @@ void Window::print()
 
     // 4. If document is ready for post-load tasks, then run the printing steps for document.
     if (document.ready_for_post_load_tasks()) {
-        document.run_the_printing_steps();
+        document.run_the_printing_steps(layout == PrintLayout::Desktop);
         return;
     }
 
     // 5. Otherwise, set document's print when loaded flag.
-    document.set_print_when_loaded();
+    document.set_print_when_loaded(layout == PrintLayout::Desktop);
 }
 
 extern "C" {

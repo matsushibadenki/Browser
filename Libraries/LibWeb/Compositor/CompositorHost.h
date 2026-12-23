@@ -20,6 +20,7 @@
 #include <LibCompositing/Video/VideoFrameHold.h>
 #include <LibCompositing/Video/VideoSinkHandle.h>
 #include <LibGfx/Bitmap.h>
+#include <LibGfx/ShareableBitmap.h>
 #include <LibGfx/ColorSpace.h>
 #include <LibGfx/Point.h>
 #include <LibGfx/Rect.h>
@@ -115,6 +116,7 @@ public:
     void hurry_rendering_opportunity();
     void prepare_remote_descendants_for_screenshot(Compositing::ScreenshotRequestId, Function<void()>&& callback);
     PrintSnapshot capture_print_snapshot(Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background, Vector<Web::PrintDecoration> decorations = {});
+    Optional<Gfx::ShareableBitmap> capture_continuous_print_image(Gfx::IntRect, double device_scale);
     Optional<Core::AnonymousBuffer> encode_print_pdf(PrintSnapshot, Vector<Compositing::DisplayListFontDescription>, Vector<Compositing::TypefaceRegistration>, Vector<u8> pages, bool print_backgrounds);
     [[nodiscard]] bool name_screenshot_frame(Compositing::ScreenshotRequestId, Gfx::IntSize, Gfx::IntPoint origin);
     // Sends the canvas commands a frame may sample ahead of it, and answers whether the compositor can be reached.
@@ -206,6 +208,7 @@ public:
     void hurry_rendering_opportunity(Web::CompositorContextId);
     void prepare_remote_descendants_for_screenshot(Web::CompositorContextId, Compositing::ScreenshotRequestId, Function<void()>&& callback);
     PrintSnapshot capture_print_snapshot(Web::CompositorContextId, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background, Vector<Web::PrintDecoration> decorations);
+    Optional<Gfx::ShareableBitmap> capture_continuous_print_image(Web::CompositorContextId, Gfx::IntRect, double device_scale);
     Optional<Core::AnonymousBuffer> encode_print_pdf(Web::CompositorContextId, PrintSnapshot, Vector<Compositing::DisplayListFontDescription>, Vector<Compositing::TypefaceRegistration>, Vector<u8> pages, bool print_backgrounds);
     [[nodiscard]] bool name_screenshot_frame(Web::CompositorContextId, Compositing::ScreenshotRequestId, Gfx::IntSize, Gfx::IntPoint origin);
 

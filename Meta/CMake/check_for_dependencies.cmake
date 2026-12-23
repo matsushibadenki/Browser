@@ -207,7 +207,7 @@ if (ENABLE_GUI_TARGETS AND NOT ANDROID)
     endif()
 
     if (NOT APPLE)
-        list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
+        list(APPEND LADYBIRD_QT_COMPONENTS Positioning PrintSupport)
     endif()
 
     if (APPLE)

@@ -471,6 +471,22 @@ PrintSnapshot CompositorHost::capture_print_snapshot(Web::CompositorContextId co
     return { response.value().take_snapshot(), move(sizes), move(paper_sizes), {}, response.value().take_page_classes() };
 }
 
+Optional<Gfx::ShareableBitmap> CompositorContextHandle::capture_continuous_print_image(Gfx::IntRect area, double device_scale)
+{
+    return m_host.capture_continuous_print_image(m_context_id, area, device_scale);
+}
+
+Optional<Gfx::ShareableBitmap> CompositorHost::capture_continuous_print_image(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale)
+{
+    auto* connection = compositor_connection();
+    if (!connection)
+        return {};
+    auto response = connection->try_capture_continuous_print_image(context_id, area, device_scale);
+    if (response.is_error())
+        return {};
+    return response.release_value();
+}
+
 Optional<Core::AnonymousBuffer> CompositorContextHandle::encode_print_pdf(PrintSnapshot snapshot, Vector<Compositing::DisplayListFontDescription> fonts, Vector<Compositing::TypefaceRegistration> typefaces, Vector<u8> pages, bool print_backgrounds)
 {
     return m_host.encode_print_pdf(m_context_id, move(snapshot), move(fonts), move(typefaces), move(pages), print_backgrounds);

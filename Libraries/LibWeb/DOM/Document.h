@@ -847,9 +847,9 @@ public:
     bool load_event_still_needed() const { return !m_ready_for_post_load_tasks || m_opened_contents_still_loading; }
 
     // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#print-when-loaded
-    void set_print_when_loaded() { set_loading_flag(RustFFI::DocumentLoadingFlag::PrintWhenLoaded, true); }
+    void set_print_when_loaded(bool desktop_layout);
 
-    void run_the_printing_steps();
+    void run_the_printing_steps(bool desktop_layout = false);
     void finish_printing();
     bool is_in_print_media() const { return m_in_print_media; }
     void set_print_media(bool, Optional<CSSPixelSize> page_area = {});
@@ -1963,6 +1963,7 @@ private:
     bool m_in_print_media { false };
     Optional<CSSPixelSize> m_print_page_area;
     Vector<GC::Ref<HTML::Window>> m_print_event_windows;
+    bool m_desktop_print_when_loaded { false };
     bool m_opened_contents_still_loading { false };
 
     Optional<String> m_pending_text_directives;

@@ -335,6 +335,7 @@ public:
     // Commits the frame that brings the compositor context up to date to the render owner, which presents it beside the
     // event loop: a new display list, or what changed for the one it has. Answers whether it committed one.
     bool commit_frame(PaintConfig);
+    bool publish_print_frame(Vector<GC::Root<LocalNavigable>> const&, Gfx::IntSize, bool print_backgrounds);
     void paint_next_frame();
     // Commits a frame that sends the compositor the render state's visual context tree, whose structure the display
     // list the compositor has was not recorded against, for a test of the compositor.
@@ -361,6 +362,7 @@ public:
     // corner is at origin, in device pixels from the viewport's. Calls the callback once the frame has been named to the
     // compositor, or once it won't be, which the Browser is told of.
     PrintSnapshot capture_print_snapshot(PrintSettings const& = {}, Vector<GC::Root<SharedResourceRequest>>* pending_margin_images = nullptr);
+    Optional<Gfx::ShareableBitmap> capture_continuous_print_image(CSSPixels minimum_layout_width);
     void render_screenshot(Compositing::ScreenshotRequestId, Gfx::IntSize, PaintConfig, Function<void(Compositor::ScreenshotResult)>&& callback, Gfx::IntPoint origin = {});
 
     // Tells the clock lanes of the active document whether a task begins or the event loop goes idle: a task that begins

@@ -33,6 +33,9 @@ inline constexpr float default_print_margin = 12 * css_pixels_per_millimeter;
 inline constexpr u32 maximum_print_pages = 100;
 inline constexpr size_t maximum_print_snapshot_size = 128 * MiB;
 inline constexpr size_t maximum_print_breaks = 65536;
+inline constexpr int desktop_print_width = 1280;
+inline constexpr int maximum_continuous_print_dimension = 32767;
+inline constexpr size_t maximum_continuous_print_pixels = 24 * MiB;
 
 inline bool is_valid_print_paper(Gfx::FloatSize paper)
 {
@@ -69,6 +72,7 @@ struct PrintSettings {
     float scale { 1 };
     bool shrink_to_fit { true };
     bool print_backgrounds { true };
+    float minimum_layout_width { 0 };
 };
 
 enum class PrintBreak : u8 {

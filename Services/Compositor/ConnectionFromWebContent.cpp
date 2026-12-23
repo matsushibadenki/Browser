@@ -343,6 +343,14 @@ Messages::CompositorWebContentServer::CapturePrintSnapshotResponse ConnectionFro
     return { move(snapshot.data), move(snapshot.page_sizes), move(snapshot.page_classes) };
 }
 
+Messages::CompositorWebContentServer::CaptureContinuousPrintImageResponse ConnectionFromWebContent::capture_continuous_print_image(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale)
+{
+    auto result = m_compositor_state->capture_continuous_print_image(*this, context_id, area, device_scale);
+    if (result.is_error())
+        return { {} };
+    return { result.release_value() };
+}
+
 Messages::CompositorWebContentServer::EncodePrintPdfResponse ConnectionFromWebContent::encode_print_pdf(Web::CompositorContextId context_id, Core::AnonymousBuffer snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Vector<Compositing::DisplayListFontDescription> fonts, Vector<Compositing::TypefaceRegistration> typefaces, Vector<u8> pages, bool print_backgrounds)
 {
     if (m_compositor_state->check_context_owner(context_id, web_content_client_id()) != CompositorState::ContextOwnerCheckResult::OwnedByClient)

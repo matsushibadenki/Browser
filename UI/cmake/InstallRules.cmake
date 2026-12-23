@@ -195,6 +195,9 @@ if (vcpkg_runtime_dependencies)
     endif()
 
     # Qt loads these at runtime. Add them to the dependency set to collect their shared libraries as well.
+    if (LINUX AND qt_plugins AND TARGET Qt6::QCupsPrinterSupportPlugin)
+        list(APPEND qt_plugins printsupport/QCupsPrinterSupportPlugin)
+    endif()
     if (qt_plugins)
         foreach (plugin IN LISTS qt_plugins)
             cmake_path(GET plugin PARENT_PATH plugin_type)

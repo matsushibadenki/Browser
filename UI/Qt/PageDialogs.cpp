@@ -8,6 +8,7 @@
 
 #include <AK/ScopeGuard.h>
 #include <LibCore/BrowserVersion.h>
+#include <LibGfx/Bitmap.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebCommon/Page/PrintSnapshot.h>
@@ -166,7 +167,7 @@ void PageDialogs::connect_javascript_dialogs()
         return is_asking_to_sign_in() || m_page_cover->covers_page();
     };
 
-    m_view.on_request_print_preview = [this, cannot_ask](auto snapshot, auto page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Function<void(bool)> on_answer) {
+    m_view.on_request_print_preview = [this, cannot_ask](auto snapshot, auto page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Optional<Gfx::ShareableBitmap> continuous_image, Function<void(bool)> on_answer) {
         if (m_print_preview || !m_view.isVisible() || m_suppress_javascript_dialogs_until_navigation
             || m_javascript_dialogs_blocked_for_document || cannot_ask()) {
             on_answer(false);
@@ -197,7 +198,19 @@ void PageDialogs::connect_javascript_dialogs()
             on_answer(result == QDialog::Accepted);
         };
 
+        if (continuous_image.has_value()) {
+            auto* bitmap = continuous_image->bitmap();
+            if (!bitmap || bitmap->width() > Web::maximum_continuous_print_dimension || bitmap->height() > Web::maximum_continuous_print_dimension
+                || bitmap->size_in_bytes() > Web::maximum_continuous_print_pixels * sizeof(u32))
+                continuous_image.clear();
+        }
         if (!valid_snapshot()) {
+            snapshot.clear();
+            page_sizes.clear();
+            paper_sizes.clear();
+            margin_boxes.clear();
+        }
+        if (!snapshot.has_value() && !continuous_image.has_value()) {
             auto* error = new QMessageBox(QMessageBox::Warning, translate_browser_message("Print Preview"sv),
                 translate_browser_message("The page could not be prepared for printing."sv), QMessageBox::Close, &m_view);
             error->button(QMessageBox::Close)->setText(translate_browser_message("Close"sv));
@@ -205,7 +218,7 @@ void PageDialogs::connect_javascript_dialogs()
             error->setAttribute(Qt::WA_DeleteOnClose);
             m_print_preview = error;
         } else {
-            m_print_preview = new PrintPreviewDialog(snapshot.release_value(), move(page_sizes), move(paper_sizes), move(margin_boxes), &m_view);
+            m_print_preview = new PrintPreviewDialog(snapshot.has_value() ? snapshot.release_value() : Core::AnonymousBuffer {}, move(page_sizes), move(paper_sizes), move(margin_boxes), move(continuous_image), &m_view);
         }
 
         connect(m_print_preview.data(), &QDialog::finished, this, move(on_finished));

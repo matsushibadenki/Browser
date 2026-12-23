@@ -387,7 +387,7 @@ public:
     void did_request_alert(Utf16String const& message);
     void alert_closed();
     bool begin_printing(DOM::Document&);
-    void show_print_preview(DOM::Document&);
+    void show_print_preview(DOM::Document&, bool desktop_layout);
     void print_preview_closed(u64 request_id);
 
     bool did_request_before_unload(HTML::CrossProcessId check_id, String const& source, HTML::EventLoop&);
@@ -1095,7 +1095,7 @@ public:
     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Optional<Gfx::Bitmap const&>, HTML::FaviconChangeCause) { }
     virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
     virtual void page_did_request_alert(Utf16String const&) { }
-    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>) { return false; }
+    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>) { return false; }
     virtual void page_did_request_before_unload(HTML::CrossProcessId, String const&) { }
     virtual void page_did_request_confirm(Utf16String const&) { }
     virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) { }

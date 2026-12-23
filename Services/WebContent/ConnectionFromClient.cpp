@@ -4098,7 +4098,7 @@ void ConnectionFromClient::print_page(Web::PageId page_id)
 {
     if (auto page = this->page(page_id); page.has_value() && page->page().has_local_traversable()) {
         if (auto window = page->page().local_traversable()->active_window())
-            window->print();
+            window->print(Web::HTML::Window::PrintLayout::Desktop);
     }
 }
 

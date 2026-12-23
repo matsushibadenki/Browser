@@ -4967,6 +4967,61 @@ static Vector<PrintFlowBlock> print_flow_blocks(DOM::Document& document, Layout:
     return blocks;
 }
 
+bool LocalNavigable::publish_print_frame(Vector<GC::Root<LocalNavigable>> const& descendants, Gfx::IntSize whole_document_size, bool print_backgrounds)
+{
+    page().prepare_canvas_contexts_for_compositing();
+    for (auto& descendant : descendants.in_reverse()) {
+        if (descendant.ptr() == this || !descendant->active_document() || !descendant->has_compositor_context())
+            continue;
+        descendant->active_document()->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
+        descendant->commit_frame({ .for_printing = true, .suppress_backgrounds = !print_backgrounds });
+    }
+    if (!commit_frame({ .for_printing = true, .suppress_backgrounds = !print_backgrounds, .records_whole_document = true, .canvas_fill_rect = Gfx::IntRect { {}, whole_document_size } }))
+        return false;
+    main_thread_event_loop().take_committed_frames_in();
+    return has_compositor_context();
+}
+
+Optional<Gfx::ShareableBitmap> LocalNavigable::capture_continuous_print_image(CSSPixels minimum_layout_width)
+{
+    if (!has_compositor_context() || !compositor_context().ready_for_frame())
+        return {};
+
+    auto document = GC::Root { *active_document() };
+    auto screen_viewport = viewport_rect();
+    CSSPixelSize desktop_viewport { max(screen_viewport.width(), minimum_layout_width), max(CSSPixels { 1 }, screen_viewport.height()) };
+    document->set_print_media(true, desktop_viewport);
+    auto descendants = hosted_inclusive_descendant_navigables();
+    for (auto& descendant : descendants) {
+        if (descendant.ptr() != this && descendant->active_document())
+            descendant->active_document()->set_print_media(true);
+    }
+    ScopeGuard restore_screen_media { [&] {
+        for (auto& descendant : descendants) {
+            if (auto child_document = descendant->active_document())
+                child_document->set_print_media(false);
+            descendant->set_needs_to_record_display_list();
+        }
+        page().client().request_frame();
+    } };
+
+    document->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
+    CSSPixelRect bounds { {}, desktop_viewport };
+    {
+        Layout::ForcedReadScope read { *document };
+        auto* box = document->layout_node(read);
+        if (!box || !Painting::has_committed_box(*box))
+            return {};
+        if (auto overflow = Painting::scrollable_overflow_rect(*box); overflow.has_value())
+            bounds = bounds.united(*overflow);
+    }
+    bounds.translate_by(-screen_viewport.location());
+    auto area = page().enclosing_device_rect(bounds).to_type<int>();
+    if (!publish_print_frame(descendants, area.size(), true))
+        return {};
+    return compositor_context().capture_continuous_print_image(area, page().client().device_pixels_per_css_pixel());
+}
+
 PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settings, Vector<GC::Root<SharedResourceRequest>>* pending_margin_images)
 {
     if (!has_compositor_context() || !compositor_context().ready_for_frame())
@@ -4982,7 +5037,12 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         max(1.f, settings.paper.width() - settings.margins[1] - settings.margins[3]),
         max(1.f, settings.paper.height() - settings.margins[0] - settings.margins[2]),
     };
-    document->set_print_media(true, CSSPixelSize { default_area.width(), default_area.height() });
+    auto layout_area = [&](float width, float height) -> CSSPixelSize {
+        if (width >= settings.minimum_layout_width || width <= 0)
+            return { width, height };
+        return { settings.minimum_layout_width, height * settings.minimum_layout_width / width };
+    };
+    document->set_print_media(true, layout_area(default_area.width(), default_area.height()));
     document->update_style();
     auto page_style = CSS::resolve_print_page_style(*document, settings);
     Array<CSS::PrintPageStyle, print_page_class_count> page_styles;
@@ -4997,7 +5057,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         if (!(page_class & print_page_blank))
             flow_width = min(flow_width, fallback.content_area.width());
     }
-    CSSPixelSize print_area { flow_width / settings.scale, page_style.content_area.height() / settings.scale };
+    auto print_area = layout_area(flow_width / settings.scale, page_style.content_area.height() / settings.scale);
     auto const scroll_origin = viewport_rect().location();
     auto descendants = hosted_inclusive_descendant_navigables();
     document->set_print_media(true, print_area);
@@ -5167,20 +5227,6 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         quick_sort(keep_together, [](auto const& a, auto const& b) { return a.y() > b.y(); });
     }
 
-    auto publish_print_frame = [&](Gfx::IntSize whole_document_size) {
-        page().prepare_canvas_contexts_for_compositing();
-        for (auto& descendant : descendants.in_reverse()) {
-            if (descendant.ptr() == this || !descendant->active_document() || !descendant->has_compositor_context())
-                continue;
-            descendant->active_document()->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
-            descendant->commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds });
-        }
-        if (!commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds, .records_whole_document = true, .canvas_fill_rect = Gfx::IntRect { {}, whole_document_size } }))
-            return false;
-        main_thread_event_loop().take_committed_frames_in();
-        return has_compositor_context();
-    };
-
     auto page_background = [&]() -> Color {
         if (!settings.print_backgrounds)
             return Color::Transparent;
@@ -5194,7 +5240,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             return {};
         bool has_named_pages = any_of(initial_blocks, [](auto const& block) { return !block.page_name.is_empty(); });
         auto viewport_for = [&](CSS::PrintPageStyle const& style) {
-            return CSSPixelSize { style.content_area.width() / settings.scale, style.content_area.height() / settings.scale };
+            return layout_area(style.content_area.width() / settings.scale, style.content_area.height() / settings.scale);
         };
         bool vertical = writing_mode != CSS::WritingMode::HorizontalTb;
         if (!vertical && !has_named_pages && all_of(page_styles, [&](auto const& style) {
@@ -5268,11 +5314,13 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             CSSPixelRect slice { 0, start, inline_extent, end - start };
             CSSPixelSize frame { inline_extent, max(viewport.height(), blocks.last().end) };
             auto destination = style.content_area;
+            auto page_scale = settings.minimum_layout_width > 0 ? min(settings.scale, style.content_area.width() / viewport.width().to_float()) : settings.scale;
+            auto page_device_scale = page().client().device_pixels_per_css_pixel() / page_scale;
             if (vertical) {
                 auto extent = end - start;
                 auto x = writing_mode == CSS::WritingMode::VerticalRl ? viewport.width() - end : start;
                 slice = { x, 0, extent, inline_extent };
-                auto physical_width = extent.to_float() * settings.scale;
+                auto physical_width = extent.to_float() * page_scale;
                 if (writing_mode == CSS::WritingMode::VerticalRl)
                     destination.set_x(destination.right() - physical_width);
                 destination.set_width(physical_width);
@@ -5288,17 +5336,17 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             // border that rounded independently of the document's end edge.
             if (!vertical && next == blocks.size())
                 source.set_height(max(source.height(), device_edge(slice.height())));
-            destination.set_x(round(destination.x() * device_scale) / device_scale);
-            destination.set_y(round(destination.y() * device_scale) / device_scale);
+            destination.set_x(round(destination.x() * page_device_scale) / page_device_scale);
+            destination.set_y(round(destination.y() * page_device_scale) / page_device_scale);
             if (source.is_empty())
                 return {};
             auto frame_size = page().enclosing_device_rect({ {}, frame }).size().to_type<int>();
-            if (!publish_print_frame(frame_size))
+            if (!publish_print_frame(descendants, frame_size, settings.print_backgrounds))
                 return {};
             Vector<Gfx::FloatRect> same_page_areas;
             for (size_t i = 0; i < print_page_class_count; ++i)
                 same_page_areas.append(destination);
-            auto page = compositor_context().capture_print_snapshot(source, device_scale, style.paper, move(same_page_areas), first_page_is_right, settings.shrink_to_fit, {}, {}, {}, page_background());
+            auto page = compositor_context().capture_print_snapshot(source, page_device_scale, style.paper, move(same_page_areas), first_page_is_right, settings.shrink_to_fit, {}, {}, {}, page_background());
             if (!page.data.has_value() || page.page_sizes.is_empty() || (!continuous && page.page_sizes.size() != 1)
                 || page.page_sizes.size() > maximum_print_pages - sheet
                 || page.data->size() > maximum_print_snapshot_size - bytes.size())
@@ -5343,7 +5391,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         document->set_print_media(true, print_area);
         document->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
     }
-    if (!publish_print_frame(area.size()))
+    if (!publish_print_frame(descendants, area.size(), settings.print_backgrounds))
         return {};
     snapshot = compositor_context().capture_print_snapshot(area, device_scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background(), move(decorations));
     CSS::PrintPageCounters counters;

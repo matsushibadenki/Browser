@@ -8,6 +8,7 @@
 #include <AK/Array.h>
 #include <AK/LexicalPath.h>
 #include <LibCore/EventLoop.h>
+#include <LibGfx/Bitmap.h>
 #include <LibGfx/Color.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibTest/TestCase.h>
@@ -21,6 +22,67 @@ static Color print_preview_pixel_on_white(ReadonlyBytes pixel)
 {
     auto white = 255 - pixel[3];
     return Color(pixel[2] + white, pixel[1] + white, pixel[0] + white);
+}
+
+TEST_CASE(print_menu_uses_desktop_layout_and_captures_an_unbroken_image)
+{
+    Test::HeadlessTestEnvironment environment { "TestDesktopPrintPreview"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 640, 480 });
+
+    auto& loop = Core::EventLoop::current();
+    bool loaded = false;
+    view->on_load_finish = [&](auto const&) { loaded = true; };
+    loop.spin_until([&] { return loaded; });
+    loaded = false;
+    view->load_html(R"HTML(<!doctype html>
+      <style>
+        @page { size: 400px 300px; margin: 0 }
+        body { margin: 0 }
+        #first { height: 350px; background: red }
+        @media (min-width: 1100px) { #first { background: lime } }
+        #last { height: 500px; background: blue; break-before: page }
+      </style>
+      <div id="first"></div><div id="last"></div>
+    )HTML"sv);
+    loop.spin_until([&] { return loaded; });
+
+    bool received_preview = false;
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, auto sizes, auto papers, auto boxes, Optional<Gfx::ShareableBitmap> whole_page, auto finish) {
+        received_preview = true;
+        finish(false);
+        EXPECT(snapshot.has_value());
+        EXPECT_EQ(sizes.size(), 2u);
+        EXPECT_EQ(papers.size(), 2u);
+        EXPECT(boxes.is_empty());
+        if (snapshot.has_value() && sizes.size() == 2 && papers.size() == 2) {
+            size_t offset = 0;
+            constexpr Array expected { Color::Green, Color::Blue };
+            for (size_t i = 0; i < sizes.size(); ++i) {
+                auto size = Web::print_bitmap_size(papers[i]);
+                auto pixels = MUST(ByteBuffer::create_uninitialized(static_cast<size_t>(size.width()) * size.height() * 4));
+                unsigned long byte_count = pixels.size();
+                EXPECT_EQ(uncompress(pixels.data(), &byte_count, snapshot->data<u8>() + offset, sizes[i]), Z_OK);
+                EXPECT_EQ(print_preview_pixel_on_white(pixels.bytes().slice((25 * size.width() + 25) * 4, 4)), Color(expected[i]));
+                offset += sizes[i];
+            }
+        }
+        EXPECT(whole_page.has_value() && whole_page->is_valid());
+        if (whole_page.has_value() && whole_page->is_valid()) {
+            auto const& bitmap = *whole_page->bitmap();
+            Gfx::IntSize expected_size { 4000, 2656 };
+            EXPECT_EQ(bitmap.size(), expected_size);
+            if (bitmap.size() == expected_size) {
+                EXPECT_EQ(bitmap.get_pixel(100, 1080), Color(Color::Green));
+                EXPECT_EQ(bitmap.get_pixel(100, 1105), Color(Color::Blue));
+                EXPECT_EQ(bitmap.get_pixel(100, bitmap.height() - 5), Color(Color::Blue));
+            }
+        }
+    };
+    view->print_page();
+    loop.spin_until([&] { return received_preview; });
 }
 
 TEST_CASE(window_print_captures_print_media_and_finishes_after_preview)
@@ -87,7 +149,7 @@ TEST_CASE(window_print_captures_print_media_and_finishes_after_preview)
 
     Function<void(bool)> complete_preview;
     size_t previews = 0;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox>, Function<void(bool)> on_answer) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>, Function<void(bool)> on_answer) {
         EXPECT_EQ(paper_sizes.size(), page_sizes.size());
         auto paper_size = paper_sizes.is_empty() ? Gfx::FloatSize {} : paper_sizes.first();
         ++previews;
@@ -176,7 +238,7 @@ TEST_CASE(print_page_size_margins_and_breaks)
     loop.spin_until([&] { return loaded; });
 
     bool received_preview = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox>, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         EXPECT_EQ(paper_sizes.size(), page_sizes.size());
         auto paper_size = paper_sizes.is_empty() ? Gfx::FloatSize {} : paper_sizes.first();
         received_preview = true;
@@ -212,7 +274,7 @@ TEST_CASE(print_page_size_margins_and_breaks)
     loop.spin_until([&] { return received_preview; });
 
     received_preview = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox>, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox>, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         EXPECT_EQ(paper_sizes.size(), page_sizes.size());
         auto paper_size = paper_sizes.is_empty() ? Gfx::FloatSize {} : paper_sizes.first();
         received_preview = true;
@@ -280,7 +342,7 @@ TEST_CASE(print_page_selectors_margins_and_running_page_numbers)
     loop.spin_until([&] { return loaded; });
 
     bool received_preview = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         EXPECT_EQ(paper_sizes.size(), page_sizes.size());
         auto paper_size = paper_sizes.is_empty() ? Gfx::FloatSize {} : paper_sizes.first();
         received_preview = true;
@@ -377,7 +439,7 @@ TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_proper
     loop.spin_until([&] { return loaded; });
 
     bool received = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         EXPECT_EQ(paper_sizes.size(), sizes.size());
         received = true;
         complete(false);
@@ -471,7 +533,7 @@ TEST_CASE(print_reflows_natural_and_named_pages)
     loop.spin_until([&] { return loaded; });
 
     bool received = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         EXPECT_EQ(paper_sizes.size(), sizes.size());
         received = true;
         complete(false);
@@ -540,7 +602,7 @@ TEST_CASE(print_preview_keeps_the_document_transparent_for_margin_box_stacking)
     loop.spin_until([&] { return loaded; });
 
     bool received = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> boxes, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         received = true;
         complete(false);
         EXPECT(snapshot.has_value());
@@ -608,7 +670,7 @@ TEST_CASE(print_preview_loads_images_referenced_only_in_margin_boxes)
     loop.spin_until([&] { return loaded; });
 
     bool received = false;
-    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox> boxes, Optional<Gfx::ShareableBitmap>, Function<void(bool)> complete) {
         received = true;
         complete(false);
         EXPECT(snapshot.has_value());

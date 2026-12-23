@@ -1508,27 +1508,33 @@ bool Page::begin_printing(DOM::Document& document)
     return true;
 }
 
-void Page::show_print_preview(DOM::Document& document)
+void Page::show_print_preview(DOM::Document& document, bool desktop_layout)
 {
     if (!document.is_fully_active()) {
         print_preview_closed(m_print_request_id);
         return;
     }
 
-    auto send_preview = [](Page& page, PrintSnapshot snapshot) {
-        if (!page.m_client->page_did_request_print_preview(page.m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), move(snapshot.paper_sizes), move(snapshot.margin_boxes)))
+    auto settings = PrintSettings {
+        .minimum_layout_width = desktop_layout ? max(CSSPixels { desktop_print_width }, document.viewport_rect().width()).to_float() : 0,
+    };
+    auto send_preview = [settings](Page& page, DOM::Document& document, PrintSnapshot snapshot) {
+        Optional<Gfx::ShareableBitmap> image;
+        if (settings.minimum_layout_width > 0)
+            image = document.navigable()->capture_continuous_print_image(CSSPixels { settings.minimum_layout_width });
+        if (!page.m_client->page_did_request_print_preview(page.m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), move(snapshot.paper_sizes), move(snapshot.margin_boxes), move(image)))
             page.print_preview_closed(page.m_print_request_id);
     };
     Vector<GC::Root<HTML::SharedResourceRequest>> pending_images;
-    auto snapshot = document.navigable()->capture_print_snapshot({}, &pending_images);
+    auto snapshot = document.navigable()->capture_print_snapshot(settings, &pending_images);
     if (pending_images.is_empty()) {
-        send_preview(*this, move(snapshot));
+        send_preview(*this, document, move(snapshot));
         return;
     }
 
     auto deadline = MonotonicTime::now() + AK::Duration::from_seconds(2);
     m_print_resources_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(20),
-        [page = GC::Weak { *this }, request_id = m_print_request_id, deadline, pending_images = move(pending_images), send_preview]() mutable {
+        [page = GC::Weak { *this }, request_id = m_print_request_id, deadline, pending_images = move(pending_images), send_preview, settings]() mutable {
             if (!page)
                 return;
             auto* document = page->m_printing_document.ptr();
@@ -1541,7 +1547,7 @@ void Page::show_print_preview(DOM::Document& document)
                 page->print_preview_closed(request_id);
                 return;
             }
-            send_preview(*page, document->navigable()->capture_print_snapshot());
+            send_preview(*page, *document, document->navigable()->capture_print_snapshot(settings));
         });
     m_print_resources_timer->start();
 }
