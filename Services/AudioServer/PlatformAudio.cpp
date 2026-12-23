@@ -10,7 +10,7 @@ namespace Audio {
 
 #if !defined(AUDIOSERVER_PLAYBACK_BACKEND)
 
-NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState, u32, PlaybackStream::AudioDataRequestCallback)
+NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState, u32, PlaybackStream::AudioDataRequestCallback, PlaybackQuality)
 {
     return PlaybackStream::CreatePromise::rejected(Error::from_string_literal("No platform audio backend"));
 }

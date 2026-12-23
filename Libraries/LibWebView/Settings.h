@@ -253,6 +253,7 @@ struct WEBVIEW_API SettingsData {
     bool m_restore_previous_session { false };
     Vector<String> m_languages;
     String m_interface_language { "system"_string };
+    bool m_high_resolution_audio_output { false };
     bool m_translation_prefers_higher_quality { false };
 
     Appearance m_appearance;
@@ -339,6 +340,9 @@ public:
     void set_languages(Vector<String>);
     StringView interface_language() const { return m_interface_language; }
     void set_interface_language(String);
+
+    bool high_resolution_audio_output() const { return m_high_resolution_audio_output; }
+    void set_high_resolution_audio_output(bool);
 
     // Whether pages are translated with the platform's higher-quality models, rather than its faster ones.
     bool translation_prefers_higher_quality() const { return m_translation_prefers_higher_quality; }

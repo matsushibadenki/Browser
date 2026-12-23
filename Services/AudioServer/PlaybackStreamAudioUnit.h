@@ -15,10 +15,11 @@
 namespace Audio {
 
 class AudioState;
+enum class PlaybackQuality : u8;
 
 class PlaybackStreamAudioUnit final : public PlaybackStream {
 public:
-    static NonnullRefPtr<CreatePromise> create(OutputState initial_output_state, u32 target_latency_ms, AudioDataRequestCallback&&);
+    static NonnullRefPtr<CreatePromise> create(OutputState initial_output_state, u32 target_latency_ms, AudioDataRequestCallback&&, PlaybackQuality);
 
     virtual SampleSpecification sample_specification() const override;
     virtual StringView name() const override { return "Audio Unit"sv; }

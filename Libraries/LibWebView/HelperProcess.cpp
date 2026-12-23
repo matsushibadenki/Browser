@@ -512,6 +512,11 @@ ErrorOr<NonnullRefPtr<AudioServerControlClient>> launch_audio_server_process(u64
     if (browser_options.headless_mode.has_value())
         arguments.append("--headless"sv);
 
+#if defined(AK_OS_MACOS)
+    if (WebView::Application::the().high_resolution_audio_output_at_launch())
+        arguments.append("--high-resolution-output"sv);
+#endif
+
     return launch_server_process_for<AudioServerControlClient>(owner_child_id, is_private, "ladybird-audio"sv, arguments, AudioServer::sandbox_policy());
 }
 

@@ -15,6 +15,7 @@
 #include <AK/WeakPtr.h>
 #include <AudioServer/CaptureActivity.h>
 #include <AudioServer/CaptureDevices.h>
+#include <AudioServer/PlatformAudio.h>
 #include <AudioServer/PlaybackStreamMixer.h>
 #include <AudioServer/ServerConnection.h>
 #include <LibAudio/AudioOutput.h>
@@ -36,6 +37,7 @@ public:
     // Decides what every tab's devices are; headless instances discard their mix into a null stream and capture from a
     // null input device.
     void set_audio_output(Audio::AudioOutput);
+    void set_playback_quality(Audio::PlaybackQuality quality) { m_playback_quality = quality; }
     // The Browser rules on every capture request, and is asked over this connection.
     void set_control_connection(ControlConnection&);
 
@@ -67,6 +69,7 @@ private:
     RefPtr<Audio::CaptureDevices> m_capture_devices;
     int m_next_client_id { 1 };
     Audio::AudioOutput m_audio_output { Audio::AudioOutput::Platform };
+    Audio::PlaybackQuality m_playback_quality { Audio::PlaybackQuality::System };
 
     WeakPtr<ControlConnection> m_control_connection;
     HashMap<u64, Function<void(bool)>> m_pending_capture_decisions;

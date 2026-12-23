@@ -169,8 +169,9 @@ if (APPLE)
         ProcessReaper.cpp
         QuarantineMacOS.mm
         StringConversionsMacOS.mm
+        WebUI/AudioOutputStatusMacOS.mm
     )
-    set_source_files_properties(BluetoothAdvertScannerMacOS.mm MediaSessionPlatformBackendMacOS.mm NotificationBackendMacOS.mm PlatformAuthenticatorBackendMacOS.mm QuarantineMacOS.mm StringConversionsMacOS.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    set_source_files_properties(BluetoothAdvertScannerMacOS.mm MediaSessionPlatformBackendMacOS.mm NotificationBackendMacOS.mm PlatformAuthenticatorBackendMacOS.mm QuarantineMacOS.mm StringConversionsMacOS.mm WebUI/AudioOutputStatusMacOS.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 elseif (LINUX)
     list(APPEND SOURCES AudioDaemonSocket.cpp BluetoothAdvertScannerLinux.cpp CameraDaemonSocket.cpp CrashReportPOSIX.cpp CrashSymbolizerClient.cpp FidoHIDDeviceLinux.cpp PlatformAuthenticatorBackendLinux.cpp)
 endif()
@@ -284,7 +285,7 @@ if (LINUX)
 endif()
 
 if (APPLE)
-    target_link_libraries(LibWebView PRIVATE "-framework AppKit" "-framework CoreBluetooth" "-framework CoreServices" "-framework Foundation" "-framework IOKit" "-framework LocalAuthentication" "-framework MediaPlayer" "-framework Security" "-framework UserNotifications")
+    target_link_libraries(LibWebView PRIVATE "-framework AppKit" "-framework CoreAudio" "-framework CoreBluetooth" "-framework CoreServices" "-framework Foundation" "-framework IOKit" "-framework LocalAuthentication" "-framework MediaPlayer" "-framework Security" "-framework UserNotifications")
 endif()
 
 if (LINUX OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")

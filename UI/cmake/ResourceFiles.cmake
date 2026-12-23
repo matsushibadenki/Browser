@@ -82,6 +82,7 @@ set(ABOUT_SETTINGS_RESOURCES
     privacy.js
     search.js
     services.js
+    sound.js
     startup.js
     tabs.js
 )

@@ -118,6 +118,31 @@
                 --row-fill-inset: 4px -10px;
             }
 
+            #tab-sound .control-row {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                align-items: center;
+                gap: 4px 10px;
+            }
+
+            #tab-sound .description {
+                grid-column: 1 / -1;
+                margin: 0;
+            }
+
+            #audio-output-status:not([hidden]) {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+                gap: 8px 16px;
+                margin-inline: 0;
+            }
+
+            #audio-output-status dd {
+                margin: 0;
+                text-align: end;
+                overflow-wrap: anywhere;
+            }
+
             .button-container {
                 display: flex;
                 align-items: center;
@@ -879,6 +904,7 @@
             @media (max-width: 720px) {
                 body {
                     grid-template-columns: minmax(0, 1fr);
+                    align-content: start;
                 }
 
                 .settings-sidebar {
@@ -924,6 +950,7 @@
                 <button id="tab-button-browsing" class="tab-button" data-tab="browsing" role="tab">
                     Startup and browsing
                 </button>
+                <button id="tab-button-sound" class="tab-button" data-tab="sound" role="tab">Sound</button>
                 <button id="tab-button-memory" class="tab-button" data-tab="memory" role="tab">Memory</button>
                 <button id="tab-button-privacy" class="tab-button" data-tab="privacy" role="tab">
                     Privacy and security
@@ -1240,6 +1267,34 @@
                             </label>
                             <input id="enable-primary-paste" type="checkbox" switch />
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-panel" id="tab-sound" data-title="Sound">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="card-group control-row">
+                            <label for="audio-output-quality">Audio output quality</label>
+                            <select id="audio-output-quality" aria-describedby="audio-output-restart" disabled>
+                                <option value="system">Use system format</option>
+                                <option value="high-resolution">192 kHz / 24-bit PCM</option>
+                            </select>
+                            <p id="audio-output-restart" class="description" hidden>
+                                Restart the browser to apply. The final format depends on the output device.
+                            </p>
+                            <p id="audio-output-unavailable" class="description" hidden>
+                                High-resolution output is available on macOS.
+                            </p>
+                        </div>
+                        <dl id="audio-output-status" class="card-group" hidden>
+                            <dt>Current output device</dt>
+                            <dd id="audio-output-device-name"></dd>
+                            <dt>Sample rate</dt>
+                            <dd id="audio-output-sample-rate"></dd>
+                            <dt>Bit depth</dt>
+                            <dd id="audio-output-bit-depth"></dd>
+                        </dl>
                     </div>
                 </div>
             </div>
@@ -1848,6 +1903,7 @@
         <script src="resource://ladybird/about-pages/settings/permissions.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/privacy.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/search.js" type="module"></script>
+        <script src="resource://ladybird/about-pages/settings/sound.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/services.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/startup.js" type="module"></script>
         <script src="resource://ladybird/about-pages/settings/tabs.js" type="module"></script>

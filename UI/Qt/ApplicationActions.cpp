@@ -99,6 +99,8 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     file_menu->addAction(m_open_downloads_action);
     file_menu->addAction(m_open_extensions_action);
     file_menu->addSeparator();
+    file_menu->addAction(m_print_page_action);
+    file_menu->addSeparator();
     file_menu->addAction(m_quit_action);
 
     auto* edit_menu = menu_bar->addMenu(QObject::tr("&Edit"));
@@ -199,6 +201,7 @@ void Application::add_global_application_actions(QWidget& parent)
     parent.addAction(m_search_tabs_action);
     parent.addAction(m_move_focus_action);
     parent.addAction(m_open_file_action);
+    parent.addAction(m_print_page_action);
     parent.addAction(m_open_settings_action);
     parent.addAction(m_open_downloads_action);
     if (m_bookmarks)
@@ -266,6 +269,7 @@ void Application::for_each_application_shortcut(Function<void(QAction*, QList<QK
                                       });
     visit(m_search_tabs_action, { QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A) });
     visit(m_open_file_action, { QKeySequence(QKeySequence::StandardKey::Open) });
+    visit(m_print_page_action, QKeySequence::keyBindings(QKeySequence::StandardKey::Print));
 #if defined(AK_OS_MACOS)
     visit(m_open_settings_action, { QKeySequence(QKeySequence::StandardKey::Preferences) });
     visit(m_open_downloads_action, { QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_L) });
@@ -442,6 +446,11 @@ void Application::create_application_actions(PageOptions const& options)
     });
 
     m_open_file_action = make_action("&Open File…", [this]() { open_file(); });
+
+    m_print_page_action = make_action("&Print…", on_active_view([](auto& view) {
+        if (!view.page_cover_color().has_value())
+            view.print_page();
+    }));
 
     m_open_settings_action = make_action("Settings", [this]() { activate_or_open_tab_with_url(URL::about_settings()); });
 
@@ -858,6 +867,7 @@ void Application::update_actions_for_active_view() const
     // The page's undo state says nothing about a focused text field, where these actions go instead.
     auto text_field_has_focus = is<QLineEdit>(focused_widget) || is<QPlainTextEdit>(focused_widget);
 
+    m_print_page_action->setEnabled(view && !view->page_cover_color().has_value());
     m_navigate_back_action->setEnabled(view && view->can_navigate_back());
     m_navigate_forward_action->setEnabled(view && view->can_navigate_forward());
     m_undo_action->setEnabled(text_field_has_focus || (view && view->can_undo()));

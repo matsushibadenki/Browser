@@ -103,6 +103,7 @@ public:
 
     static Settings& settings() { return *the().m_settings; }
     StringView interface_locale() const { return m_interface_locale; }
+    bool high_resolution_audio_output_at_launch() const { return m_high_resolution_audio_output_at_launch; }
     static Profile const& profile() { return *the().m_profile; }
     BrowserProcess& browser_process() { return *m_browser_process; }
     bool should_exit_after_profile_coordination() const { return m_should_exit_after_profile_coordination; }
@@ -797,6 +798,7 @@ private:
     Optional<Profile> m_profile;
     OwnPtr<Settings> m_settings;
     StringView m_interface_locale { "en"sv };
+    bool m_high_resolution_audio_output_at_launch { false };
     OwnPtr<BrowserProcess> m_browser_process;
     bool m_should_exit_after_profile_coordination { false };
     bool m_browser_is_unresponsive { false };

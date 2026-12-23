@@ -7,11 +7,12 @@
 #include <AK/Atomic.h>
 #include <AK/NeverDestroyed.h>
 #include <AudioServer/PlatformAudio.h>
+#include <AudioServer/PlaybackPCM.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
 #include <LibTest/TestCase.h>
 
-TEST_CASE(platform_playback_stream_can_be_created_and_suspended)
+static bool play_silence(Audio::PlaybackQuality quality)
 {
     static NeverDestroyed<Core::EventLoop> event_loop;
 
@@ -23,7 +24,7 @@ TEST_CASE(platform_playback_stream_can_be_created_and_suspended)
         buffer.fill(0);
         request_count.fetch_add(1);
         return buffer;
-    })->when_resolved([&](auto& created_stream) {
+    }, quality)->when_resolved([&](auto& created_stream) {
           stream = created_stream;
           created = true;
       }).when_rejected([&](Error const& error) {
@@ -33,8 +34,10 @@ TEST_CASE(platform_playback_stream_can_be_created_and_suspended)
 
     event_loop->spin_until([&] { return created || rejected; });
     if (rejected)
-        return;
+        return false;
     EXPECT(stream->sample_specification().is_valid());
+    if (quality == Audio::PlaybackQuality::HighResolution)
+        EXPECT_EQ(stream->sample_specification().sample_rate(), Audio::HIGH_RESOLUTION_SAMPLE_RATE);
 
     Atomic<bool> resumed { false };
     stream->resume()
@@ -51,4 +54,29 @@ TEST_CASE(platform_playback_stream_can_be_created_and_suspended)
         .when_rejected([](Error const&) { VERIFY_NOT_REACHED(); });
     event_loop->spin_until([&] { return suspended.load(); });
     poll_timer->stop();
+    return true;
+}
+
+TEST_CASE(platform_playback_stream_can_be_created_and_suspended)
+{
+    (void)play_silence(Audio::PlaybackQuality::System);
+}
+
+#if defined(AK_OS_MACOS)
+TEST_CASE(platform_playback_stream_accepts_high_resolution_pcm)
+{
+    if (play_silence(Audio::PlaybackQuality::System))
+        EXPECT(play_silence(Audio::PlaybackQuality::HighResolution));
+}
+#endif
+
+TEST_CASE(pack_high_aligned_24_bit_pcm)
+{
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(0.0f), 0u);
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(1.0f / (1 << 23)), 0x00000100u);
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(-1.0f / (1 << 23)), 0xffffff00u);
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(0.5f), 0x40000000u);
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(-0.5f), 0xc0000000u);
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(1.5f), 0x7fffff00u);
+    EXPECT_EQ(Audio::pack_high_aligned_24_bit_pcm_sample(-1.5f), 0x80000000u);
 }

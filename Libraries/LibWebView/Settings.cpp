@@ -34,6 +34,7 @@ static constexpr auto RESTORE_PREVIOUS_SESSION_KEY = "restorePreviousSession"sv;
 
 static constexpr auto LANGUAGES_KEY = "languages"sv;
 static constexpr auto INTERFACE_LANGUAGE_KEY = "interfaceLanguage"sv;
+static constexpr auto HIGH_RESOLUTION_AUDIO_OUTPUT_KEY = "highResolutionAudioOutput"sv;
 static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefersHigherQuality"sv;
 
 static constexpr auto APPEARANCE_KEY = "appearance"sv;
@@ -533,6 +534,7 @@ void Settings::load_from_json(JsonValue const& json_value)
     if (auto language = json.get_string(INTERFACE_LANGUAGE_KEY); language.has_value() && Web::is_interface_language_setting(*language))
         m_interface_language = language.release_value();
 
+    m_high_resolution_audio_output = json.get_bool(HIGH_RESOLUTION_AUDIO_OUTPUT_KEY).value_or(false);
     m_translation_prefers_higher_quality = json.get_bool(TRANSLATION_PREFERS_HIGHER_QUALITY_KEY).value_or(false);
 
     if (auto appearance = json.get(APPEARANCE_KEY); appearance.has_value())
@@ -929,6 +931,7 @@ JsonValue Settings::serialize_json() const
         languages.must_append(language);
     settings.set(LANGUAGES_KEY, move(languages));
     settings.set(INTERFACE_LANGUAGE_KEY, m_interface_language);
+    settings.set(HIGH_RESOLUTION_AUDIO_OUTPUT_KEY, m_high_resolution_audio_output);
     settings.set(TRANSLATION_PREFERS_HIGHER_QUALITY_KEY, m_translation_prefers_higher_quality);
 
     JsonObject appearance;
@@ -1254,6 +1257,14 @@ void Settings::set_interface_language(String language)
     if (!Web::is_interface_language_setting(language) || m_interface_language == language)
         return;
     m_interface_language = move(language);
+    persist_settings();
+}
+
+void Settings::set_high_resolution_audio_output(bool enabled)
+{
+    if (m_high_resolution_audio_output == enabled)
+        return;
+    m_high_resolution_audio_output = enabled;
     persist_settings();
 }
 

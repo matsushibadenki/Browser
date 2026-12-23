@@ -5,6 +5,7 @@
  */
 
 #include <AK/AnyOf.h>
+#include <AK/Array.h>
 #include <AK/Base64.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
@@ -170,32 +171,35 @@ static Vector<BookmarkItem> create_default_bookmarks()
             .date_added = now,
             .last_modified = now,
             .data = BookmarkItem::Bookmark {
-                .url = URL::Parser::basic_parse("https://ladybird.org/"sv).release_value(),
-                .title = "Ladybird"_string,
-                .favicon_hash = {},
-            },
-        },
-        {
-            .id = generate_random_uuid(),
-            .date_added = now,
-            .last_modified = now,
-            .data = BookmarkItem::Bookmark {
-                .url = URL::Parser::basic_parse("https://github.com/LadybirdBrowser/ladybird"sv).release_value(),
-                .title = "Ladybird GitHub"_string,
-                .favicon_hash = {},
-            },
-        },
-        {
-            .id = generate_random_uuid(),
-            .date_added = now,
-            .last_modified = now,
-            .data = BookmarkItem::Bookmark {
-                .url = URL::Parser::basic_parse("https://discord.com/invite/nvfjVJ4Svh"sv).release_value(),
-                .title = "Ladybird Discord"_string,
+                .url = URL::Parser::basic_parse("https://github.com/matsushibadenki/Browser"sv).release_value(),
+                .title = "Browser GitHub"_string,
                 .favicon_hash = {},
             },
         },
     };
+}
+
+static bool matches_previous_default_bookmarks(ReadonlySpan<BookmarkItem> items)
+{
+    struct StarterBookmark {
+        StringView title;
+        StringView url;
+    };
+    static constexpr Array old_defaults {
+        StarterBookmark { "Ladybird"sv, "https://ladybird.org/"sv },
+        StarterBookmark { "Ladybird GitHub"sv, "https://github.com/LadybirdBrowser/ladybird"sv },
+        StarterBookmark { "Ladybird Discord"sv, "https://discord.com/invite/nvfjVJ4Svh"sv },
+    };
+    if (items.size() != old_defaults.size())
+        return false;
+
+    for (size_t i = 0; i < items.size(); ++i) {
+        auto const& item = items[i];
+        auto const& [title, url] = old_defaults[i];
+        if (!item.is_bookmark() || item.bookmark().title != title || item.bookmark().url.serialize() != url)
+            return false;
+    }
+    return true;
 }
 
 BookmarkStore BookmarkStore::create(ByteString bookmarks_path, WebView::FaviconStore& favicon_store)
@@ -215,8 +219,16 @@ BookmarkStore BookmarkStore::create(ByteString bookmarks_path, WebView::FaviconS
         return store;
     }
 
-    if (auto items = bookmarks_json.value().get_array(ITEMS_KEY); items.has_value())
+    if (auto items = bookmarks_json.value().get_array(ITEMS_KEY); items.has_value()) {
         store.m_items = parse_bookmark_items(*items);
+        // Replace only the original starter list in its original order. Keep customized collections as they are.
+        if (store.m_items.size() == items->size() && matches_previous_default_bookmarks(store.m_items)) {
+            store.m_items = create_default_bookmarks();
+            store.read_missing_favicons();
+            store.persist_bookmarks();
+            return store;
+        }
+    }
 
     HashTable<String> ids;
     make_ids_unique(store.m_items, ids);

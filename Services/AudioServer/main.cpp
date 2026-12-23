@@ -38,6 +38,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     bool wait_for_debugger = false;
     bool disable_sandbox = false;
     bool is_headless = false;
+    bool high_resolution_output = false;
 
     StringView stats_log_directory;
     Core::ArgsParser args_parser;
@@ -48,6 +49,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     args_parser.add_option(wait_for_debugger, "Wait for debugger", "wait-for-debugger");
     args_parser.add_option(disable_sandbox, "Disable process sandboxing", "disable-sandbox");
     args_parser.add_option(is_headless, "Discard the mixed output instead of playing it", "headless");
+    args_parser.add_option(high_resolution_output, "Use a 192 kHz, 24-bit PCM playback stream", "high-resolution-output");
     args_parser.parse(arguments);
 
     auto stats_log = TRY(Core::StatsLog::create(stats_log_directory, "ladybird-audio"sv));
@@ -91,6 +93,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     if (!disable_sandbox)
         TRY(AudioServer::apply_sandbox(mach_server_name));
+
+    if (high_resolution_output)
+        AudioServer::Tabs::the().set_playback_quality(Audio::PlaybackQuality::HighResolution);
 
     if (is_headless) {
         AudioServer::Tabs::the().set_audio_output(Audio::AudioOutput::Null);

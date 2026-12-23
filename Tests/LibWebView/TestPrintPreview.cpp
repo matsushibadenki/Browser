@@ -372,6 +372,7 @@ TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_proper
         @page :left { size: 440px 250px; margin-left: 100px }
         </style>
         <section></section><section></section>
+        <script>window.print = () => {};</script>
     )HTML"sv);
     loop.spin_until([&] { return loaded; });
 
@@ -425,7 +426,7 @@ TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_proper
             page_offset += sizes[page];
         }
     };
-    view->run_javascript("print()"_string);
+    view->print_page();
     loop.spin_until([&] { return received; });
 }
 

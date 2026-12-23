@@ -815,6 +815,8 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), platform_languages));
     m_interface_locale = Web::resolve_interface_locale(m_settings->interface_language(), platform_languages);
+    // All helpers in this session must agree, including audio servers launched later for new tabs.
+    m_high_resolution_audio_output_at_launch = m_settings->high_resolution_audio_output();
     Web::set_generated_pages_locale(m_interface_locale);
     // A browser that crashed left a report that was recovered before the settings were read.
     if (m_settings->crash_report_sending() == CrashReportSending::NeverSend)

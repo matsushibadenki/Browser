@@ -24,12 +24,17 @@ public:
     PrintPreviewDialog(Core::AnonymousBuffer, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, QWidget* parent);
 
 private:
-    enum class ExportFormat { PDF,
-        SVG };
+    enum class ExportFormat {
+        PDF,
+        SVG,
+        JPEG,
+        PNG,
+    };
 
     void choose_export_path(ExportFormat, int first_page, int last_page);
     bool save_pdf(QString const& path, int first_page, int last_page) const;
     bool save_svg(QString const& path, int page_index) const;
+    bool save_image(QString const& path, int page_index, ExportFormat) const;
     QImage place_page(QImage, int index) const;
     PrintSheetPlacement placement_for(int index) const;
     QImage read_page(int index) const;

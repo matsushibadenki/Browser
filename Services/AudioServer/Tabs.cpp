@@ -50,7 +50,7 @@ struct SharedDataRequestCallback : public AtomicRefCounted<SharedDataRequestCall
     Audio::PlaybackStream::AudioDataRequestCallback callback;
 };
 
-static NonnullRefPtr<Audio::PlaybackStream::CreatePromise> create_device_stream(Audio::AudioOutput audio_output, Audio::OutputState state, u32 target_latency_ms, Audio::PlaybackStream::AudioDataRequestCallback callback)
+static NonnullRefPtr<Audio::PlaybackStream::CreatePromise> create_device_stream(Audio::AudioOutput audio_output, Audio::PlaybackQuality quality, Audio::OutputState state, u32 target_latency_ms, Audio::PlaybackStream::AudioDataRequestCallback callback)
 {
     if (audio_output == Audio::AudioOutput::Null) {
         auto promise = Audio::PlaybackStream::CreatePromise::construct();
@@ -65,16 +65,30 @@ static NonnullRefPtr<Audio::PlaybackStream::CreatePromise> create_device_stream(
         };
     };
 
-    // A device that cannot be opened plays into nothing, so the clients' clocks run and the tab keeps working.
     auto promise = Audio::PlaybackStream::CreatePromise::construct();
-    auto platform_promise = Audio::create_platform_playback_stream(state, target_latency_ms, make_data_request_callback());
-    platform_promise->when_resolved([promise](NonnullRefPtr<Audio::PlaybackStream>& stream) {
+    auto resolve = [promise](NonnullRefPtr<Audio::PlaybackStream>& stream) {
         promise->resolve(stream);
-    });
-    platform_promise->when_rejected([promise, make_data_request_callback, state, target_latency_ms](Error& error) {
-        warnln("Failed to open the audio output: {}; playing into nothing", error);
-        promise->resolve(Audio::NullPlaybackStream::create(state, target_latency_ms, make_data_request_callback()));
-    });
+    };
+    auto open_system_output = [promise, resolve, make_data_request_callback, state, target_latency_ms] {
+        auto platform_promise = Audio::create_platform_playback_stream(state, target_latency_ms, make_data_request_callback());
+        platform_promise->when_resolved(resolve);
+        platform_promise->when_rejected([promise, make_data_request_callback, state, target_latency_ms](Error& error) {
+            // Keep the clients' clocks running even when the system output cannot be opened.
+            warnln("Failed to open the audio output: {}; playing into nothing", error);
+            promise->resolve(Audio::NullPlaybackStream::create(state, target_latency_ms, make_data_request_callback()));
+        });
+    };
+
+    if (quality == Audio::PlaybackQuality::HighResolution) {
+        auto platform_promise = Audio::create_platform_playback_stream(state, target_latency_ms, make_data_request_callback(), quality);
+        platform_promise->when_resolved(resolve);
+        platform_promise->when_rejected([open_system_output](Error& error) {
+            warnln("Failed to open the high-resolution audio output: {}; using the system format", error);
+            open_system_output();
+        });
+    } else {
+        open_system_output();
+    }
     return promise;
 }
 
@@ -120,8 +134,8 @@ Tabs::Tab& Tabs::tab_for(u64 tab_id)
             };
         }
         auto mixer = Audio::PlaybackStreamMixer::create(
-            Core::EventLoop::current(), DEVICE_TARGET_LATENCY_MS, [audio_output = m_audio_output](Audio::OutputState state, u32 target_latency_ms, Audio::PlaybackStream::AudioDataRequestCallback callback) {
-                return create_device_stream(audio_output, state, target_latency_ms, move(callback));
+            Core::EventLoop::current(), DEVICE_TARGET_LATENCY_MS, [audio_output = m_audio_output, quality = m_playback_quality](Audio::OutputState state, u32 target_latency_ms, Audio::PlaybackStream::AudioDataRequestCallback callback) {
+                return create_device_stream(audio_output, quality, state, target_latency_ms, move(callback));
             },
             Audio::AUDIBILITY_SMOOTHING, move(silent_stream_factory));
         if (auto authorized_groups = m_authorized_playback_groups.get(tab_id); authorized_groups.has_value()) {

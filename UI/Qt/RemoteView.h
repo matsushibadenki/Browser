@@ -117,6 +117,7 @@ public:
     void load_html(StringView html) { HubConnection::the().async_view_load_html(view_id(), html); }
     void load_navigation_error_page(StringView input);
     void reload(WebView::BypassCache bypass_cache = WebView::BypassCache::No);
+    void print_page() const { HubConnection::the().async_view_print_page(view_id()); }
     void stop_loading() { HubConnection::the().async_view_stop_loading(view_id()); }
     bool is_loading() const { return m_state.is_loading; }
     bool crash_overlay_active() const { return m_state.crash_overlay_active; }

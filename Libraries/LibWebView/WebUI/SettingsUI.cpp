@@ -162,6 +162,17 @@ void SettingsUI::register_interfaces()
         Application::settings().set_interface_language(data.as_string());
         broadcast_settings_change();
     });
+#if defined(AK_OS_MACOS)
+    register_interface("loadAudioOutputStatus"sv, [this](auto const&) {
+        load_audio_output_status();
+    });
+    register_interface("setHighResolutionAudioOutput"sv, [this](auto const& data) {
+        if (!data.is_bool())
+            return;
+        Application::settings().set_high_resolution_audio_output(data.as_bool());
+        broadcast_settings_change();
+    });
+#endif
     register_interface("resetHostSetting"sv, [this](auto const& data) {
         reset_host_setting(data);
     });
@@ -256,6 +267,9 @@ void SettingsUI::load_features()
     features.set("primaryPaste"_string, application.supports_clipboard_type(Application::ClipboardType::Selection));
     features.set("verticalTabs"_string, application.supports_vertical_tabs());
     features.set("geolocation"_string, Core::GeolocationProvider::is_available());
+#if defined(AK_OS_MACOS)
+    features.set("highResolutionAudioOutput"_string, true);
+#endif
 
     async_send_message("loadFeatures"sv, move(features));
 }

@@ -339,6 +339,7 @@ private:
     virtual void run_javascript(Web::PageId page_id, String) override;
 
     virtual void did_open_dialog_in_another_process(Web::PageId page_id, Web::Page::PendingDialog dialog, Utf16String message) override;
+    virtual void print_page(Web::PageId) override;
     virtual void print_preview_closed(Web::PageId, u64 request_id) override;
     virtual void alert_closed(Web::PageId page_id) override;
     virtual void before_unload_closed(Web::PageId page_id, bool accepted) override;

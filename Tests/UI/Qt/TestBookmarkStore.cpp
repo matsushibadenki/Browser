@@ -25,6 +25,42 @@ static Optional<String> bookmark_favicon(Ladybird::BookmarkStore const& bookmark
     return bookmarks.find_bookmark_by_url(url).value().bookmark().favicon_hash;
 }
 
+TEST_CASE(browser_github_replaces_only_the_original_default_bookmarks)
+{
+    QTemporaryDir directory;
+    VERIFY(directory.isValid());
+    ByteString path = qPrintable(directory.filePath("Bookmarks.json"));
+    auto favicons = WebView::FaviconStore::create();
+    auto browser_github = parse_url("https://github.com/matsushibadenki/Browser"sv);
+
+    auto fresh_store = Ladybird::BookmarkStore::create(path, *favicons);
+    EXPECT_EQ(fresh_store.root_items().size(), 1u);
+    EXPECT(fresh_store.is_bookmarked(browser_github));
+
+    auto old_defaults = [](StringView title) {
+        return MUST(String::formatted(R"~~~({{"version":2,"items":[
+            {{"id":"a","type":"bookmark","title":"{}","url":"https://ladybird.org/"}},
+            {{"id":"b","type":"bookmark","title":"Ladybird GitHub","url":"https://github.com/LadybirdBrowser/ladybird"}},
+            {{"id":"c","type":"bookmark","title":"Ladybird Discord","url":"https://discord.com/invite/nvfjVJ4Svh"}}
+        ]}})~~~", title));
+    };
+    auto write_fixture = [&](String const& json) {
+        auto file = MUST(Core::File::open(path, Core::File::OpenMode::Write));
+        MUST(file->write_until_depleted(json.bytes()));
+    };
+
+    write_fixture(old_defaults("Ladybird"sv));
+    auto migrated_store = Ladybird::BookmarkStore::create(path, *favicons);
+    EXPECT_EQ(migrated_store.root_items().size(), 1u);
+    EXPECT(migrated_store.is_bookmarked(browser_github));
+    EXPECT(Ladybird::BookmarkStore::create(path, *favicons).is_bookmarked(browser_github));
+
+    write_fixture(old_defaults("My bookmark"sv));
+    auto customized_store = Ladybird::BookmarkStore::create(path, *favicons);
+    EXPECT_EQ(customized_store.root_items().size(), 3u);
+    EXPECT_EQ(customized_store.find_item_by_id("a"sv)->bookmark().title, "My bookmark"_string);
+}
+
 TEST_CASE(loaded_and_imported_items_get_ids_of_their_own)
 {
     QTemporaryDir directory;

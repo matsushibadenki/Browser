@@ -3626,6 +3626,12 @@ void ViewImplementation::run_javascript(String const& js_source)
     page().async_run_javascript(js_source);
 }
 
+void ViewImplementation::print_page()
+{
+    if (has_traversable())
+        page().async_print_page();
+}
+
 void ViewImplementation::js_console_input(String const& js_source)
 {
     page().async_js_console_input(js_source);

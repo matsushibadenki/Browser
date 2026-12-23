@@ -599,6 +599,7 @@ public:
     void debug_request(ByteString const& request, ByteString const& argument = {});
 
     void run_javascript(String const&);
+    void print_page();
     void js_console_input(String const&);
     void exit_fullscreen();
     void deny_fullscreen_window();

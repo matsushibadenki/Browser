@@ -17,7 +17,14 @@
 // and a build without one has a stand-in that rejects or reports no devices.
 namespace Audio {
 
-NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState, u32 target_latency_ms, PlaybackStream::AudioDataRequestCallback);
+enum class PlaybackQuality : u8 {
+    System,
+    HighResolution,
+};
+
+inline constexpr u32 HIGH_RESOLUTION_SAMPLE_RATE = 192000;
+
+NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState, u32 target_latency_ms, PlaybackStream::AudioDataRequestCallback, PlaybackQuality = PlaybackQuality::System);
 
 // The backend honors the requested specification by converting where it can.
 NonnullRefPtr<RecordStream::CreatePromise> create_platform_record_stream(SampleSpecification const&, u32 fragment_size_bytes, StringView device_id, RecordStream::RecordCallback);

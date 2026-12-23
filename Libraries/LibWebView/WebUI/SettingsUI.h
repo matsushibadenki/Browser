@@ -15,6 +15,7 @@
 
 namespace WebView {
 
+class AuthenticatorManager;
 class SettingsUI;
 
 // Tells a settings page of every change to the sites' permissions, whatever made it.
@@ -66,6 +67,9 @@ private:
     virtual void save_failure_changed() override { broadcast_settings_change(); }
 
     void load_features();
+#if defined(AK_OS_MACOS)
+    void load_audio_output_status();
+#endif
 
     JsonObject serialize_settings() const;
     void load_current_settings();

@@ -15,6 +15,7 @@
 #include <AK/kmalloc.h>
 #include <AudioServer/CoreAudioHostTime.h>
 #include <AudioServer/PlatformAudio.h>
+#include <AudioServer/PlaybackPCM.h>
 #include <AudioServer/PlaybackStreamAudioUnit.h>
 #include <LibAudio/CoreAudioChannelLayout.h>
 #include <LibCore/ThreadedPromise.h>
@@ -190,7 +191,7 @@ static Optional<ChannelMap> channel_map_of_device_layout_if_every_channel_is_nam
 
 class AudioState : public AtomicRefCounted<AudioState> {
 public:
-    static ErrorOr<NonnullRefPtr<AudioState>> create(PlaybackStream::AudioDataRequestCallback data_request_callback, OutputState initial_output_state)
+    static ErrorOr<NonnullRefPtr<AudioState>> create(PlaybackStream::AudioDataRequestCallback data_request_callback, OutputState initial_output_state, PlaybackQuality quality)
     {
         auto state = TRY(adopt_nonnull_ref_or_enomem(new (nothrow) AudioState(move(data_request_callback))));
 
@@ -224,6 +225,14 @@ public:
         description->mFramesPerPacket = 1;
         description->mBytesPerFrame = channel_map.channel_count() * sizeof(float);
         description->mBytesPerPacket = description->mBytesPerFrame;
+        if (quality == PlaybackQuality::HighResolution) {
+            // The default output unit converts to the device's current format. The client format also sets the
+            // sample rate that playback producers use to resample to the mixer's shared rings.
+            description->mSampleRate = HIGH_RESOLUTION_SAMPLE_RATE;
+            description->mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsAlignedHigh;
+            description->mBitsPerChannel = 24;
+            state->m_output_is_24_bit_pcm = true;
+        }
         TRY(set_audio_unit_property(state->m_audio_unit, kAudioUnitProperty_StreamFormat, description));
 
         if (!device_channel_map.has_value()) {
@@ -397,11 +406,23 @@ private:
         if (state.m_paused != Paused::No)
             output_buffer.fill(0);
 
+        if (state.m_output_is_24_bit_pcm) {
+            // The mixer renders interleaved floats. Each signed 24-bit sample occupies one native-endian
+            // 32-bit word, so we can replace each float in place without allocating in the render callback.
+            static_assert(sizeof(float) == sizeof(u32));
+            auto output_bytes = to_bytes(output_buffer);
+            for (size_t i = 0; i < output_buffer.size(); ++i) {
+                auto packed_sample = pack_high_aligned_24_bit_pcm_sample(output_buffer[i]);
+                output_bytes.overwrite(i * sizeof(packed_sample), &packed_sample, sizeof(packed_sample));
+            }
+        }
+
         return noErr;
     }
 
     AudioComponentInstance m_audio_unit { nullptr };
     SampleSpecification m_sample_specification;
+    bool m_output_is_24_bit_pcm { false };
     AK::Duration m_hardware_latency;
 
     dispatch_queue_t m_control_queue;
@@ -419,17 +440,17 @@ private:
     Atomic<bool> m_data_notified { false };
 };
 
-NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState initial_output_state, u32 target_latency_ms, PlaybackStream::AudioDataRequestCallback data_request_callback)
+NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState initial_output_state, u32 target_latency_ms, PlaybackStream::AudioDataRequestCallback data_request_callback, PlaybackQuality quality)
 {
-    return PlaybackStreamAudioUnit::create(initial_output_state, target_latency_ms, move(data_request_callback));
+    return PlaybackStreamAudioUnit::create(initial_output_state, target_latency_ms, move(data_request_callback), quality);
 }
 
-NonnullRefPtr<PlaybackStream::CreatePromise> PlaybackStreamAudioUnit::create(OutputState initial_output_state, u32, AudioDataRequestCallback&& data_request_callback)
+NonnullRefPtr<PlaybackStream::CreatePromise> PlaybackStreamAudioUnit::create(OutputState initial_output_state, u32, AudioDataRequestCallback&& data_request_callback, PlaybackQuality quality)
 {
     auto promise = CreatePromise::construct();
     // FIXME: Create the AudioState off this thread. It sets up the audio output synchronously, which can take up to
     //        50ms under normal circumstances.
-    auto state_or_error = AudioState::create(move(data_request_callback), initial_output_state);
+    auto state_or_error = AudioState::create(move(data_request_callback), initial_output_state, quality);
     if (state_or_error.is_error()) {
         promise->reject(state_or_error.release_error());
         return promise;

@@ -21,8 +21,10 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QImageWriter>
 #include <QLabel>
 #include <QListView>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPageLayout>
 #include <QPainter>
@@ -196,7 +198,7 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
     range_layout->addWidget(first);
     range_layout->addWidget(new QLabel(QStringLiteral("–"), range));
     range_layout->addWidget(last);
-    output->addRow(range);
+    output->setWidget(output->rowCount(), QFormLayout::FieldRole, range);
     range->setVisible(false);
     connect(scope, &QComboBox::currentIndexChanged, range, [range](int mode) { range->setVisible(mode == 2); });
     connect(first, &QSpinBox::valueChanged, last, &QSpinBox::setMinimum);
@@ -257,6 +259,26 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
     auto* clipped = new QLabel(translate_browser_message("Page content is clipped"sv), placement_group);
     clipped->setWordWrap(true);
     placement->addRow(clipped);
+
+    // Share a label column across both sections using the translated text widths.
+    Vector<QLabel*, 8> labels;
+    int label_width = 0;
+    for (auto* form : { output, placement }) {
+        form->setFormAlignment(Qt::AlignLeading | Qt::AlignTop);
+        form->setHorizontalSpacing(8);
+        for (int row = 0; row < form->rowCount(); ++row) {
+            auto* item = form->itemAt(row, QFormLayout::LabelRole);
+            if (auto* label = item ? qobject_cast<QLabel*>(item->widget()) : nullptr) {
+                label_width = max(label_width, label->sizeHint().width());
+                labels.append(label);
+            }
+        }
+    }
+    for (auto* label : labels) {
+        label->setMinimumWidth(label_width);
+        label->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
+    }
+
     auto update_placement = [this, paper, orientation, scale_mode, scale, rotation, alignment, offset_x, offset_y, clipped, thumbnails] {
         m_paper_override.clear();
         if (paper->currentIndex() == 1)
@@ -292,17 +314,25 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
     layout->addLayout(body, 1);
 
     auto* footer = new QHBoxLayout;
-    auto* export_svg = new QPushButton(translate_browser_message("Save current page as SVG…"sv), this);
-    footer->addWidget(export_svg);
+    auto* export_image = new QPushButton(translate_browser_message("Save current page as image"sv), this);
+    auto* image_formats = new QMenu(export_image);
+    auto add_image_format = [&](QString const& label, ExportFormat format) {
+        auto* action = image_formats->addAction(label);
+        connect(action, &QAction::triggered, this, [this, pages, format] {
+            auto index = pages->currentIndex().row();
+            choose_export_path(format, index, index);
+        });
+    };
+    add_image_format(QStringLiteral("SVG…"), ExportFormat::SVG);
+    add_image_format(QStringLiteral("JPEG…"), ExportFormat::JPEG);
+    add_image_format(QStringLiteral("PNG…"), ExportFormat::PNG);
+    export_image->setMenu(image_formats);
+    footer->addWidget(export_image);
     auto* buttons = new QDialogButtonBox(this);
     auto* save_pdf = buttons->addButton(translate_browser_message("Save as PDF…"sv), QDialogButtonBox::AcceptRole);
     auto* cancel = buttons->addButton(translate_browser_message("Cancel"sv), QDialogButtonBox::RejectRole);
     footer->addWidget(buttons, 1);
     layout->addLayout(footer);
-    connect(export_svg, &QPushButton::clicked, this, [this, pages] {
-        auto index = pages->currentIndex().row();
-        choose_export_path(ExportFormat::SVG, index, index);
-    });
     connect(save_pdf, &QPushButton::clicked, this, [this, pages, scope, first, last, page_count] {
         if (scope->currentIndex() == 1) {
             auto index = pages->currentIndex().row();
@@ -578,25 +608,54 @@ QImage PrintPreviewDialog::place_page(QImage source, int index) const
 
 void PrintPreviewDialog::choose_export_path(ExportFormat format, int first_page, int last_page)
 {
-    bool is_svg = format == ExportFormat::SVG;
-    auto caption = is_svg ? "Save current page as SVG…"sv : "Save as PDF…"sv;
-    auto* file_dialog = new QFileDialog(this, translate_browser_message(caption));
+    struct FormatDetails {
+        StringView caption;
+        StringView suffix;
+        StringView filter;
+        StringView error;
+    };
+    auto details = [format]() -> FormatDetails {
+        switch (format) {
+        case ExportFormat::PDF:
+            return { "Save as PDF…"sv, "pdf"sv, "PDF files"sv, "The PDF could not be saved."sv };
+        case ExportFormat::SVG:
+            return { "Save current page as SVG…"sv, "svg"sv, "SVG files"sv, "The SVG could not be saved."sv };
+        case ExportFormat::JPEG:
+            return { "Save current page as JPEG…"sv, "jpeg"sv, "JPEG files"sv, "The image could not be saved."sv };
+        case ExportFormat::PNG:
+            return { "Save current page as PNG…"sv, "png"sv, "PNG files"sv, "The image could not be saved."sv };
+        }
+        VERIFY_NOT_REACHED();
+    }();
+    auto* file_dialog = new QFileDialog(this, translate_browser_message(details.caption));
     file_dialog->setAttribute(Qt::WA_DeleteOnClose);
     file_dialog->setAcceptMode(QFileDialog::AcceptSave);
-    auto suffix = is_svg ? QStringLiteral("svg") : QStringLiteral("pdf");
-    auto filter = translate_browser_message(is_svg ? "SVG files"sv : "PDF files"sv);
-    file_dialog->setNameFilter(QStringLiteral("%1 (*.%2)").arg(filter, suffix));
+    auto suffix = qstring_from_ak_string(details.suffix);
+    auto extensions = format == ExportFormat::JPEG ? QStringLiteral("*.jpeg *.jpg") : QStringLiteral("*.%1").arg(suffix);
+    file_dialog->setNameFilter(QStringLiteral("%1 (%2)").arg(translate_browser_message(details.filter), extensions));
     file_dialog->setDefaultSuffix(suffix);
     auto filename = translate_browser_message("Printed document"sv);
-    if (first_page == last_page && (is_svg || m_page_sizes.size() > 1))
+    if (first_page == last_page && (format != ExportFormat::PDF || m_page_sizes.size() > 1))
         filename += QStringLiteral("-%1").arg(first_page + 1);
     file_dialog->selectFile(filename + QStringLiteral(".") + suffix);
-    connect(file_dialog, &QFileDialog::fileSelected, this, [this, is_svg, first_page, last_page](QString const& path) {
-        if (is_svg ? save_svg(path, first_page) : save_pdf(path, first_page, last_page)) {
-            accept();
-            return;
+    connect(file_dialog, &QFileDialog::fileSelected, this, [this, format, first_page, last_page, error = details.error](QString const& path) {
+        bool saved = false;
+        switch (format) {
+        case ExportFormat::PDF:
+            saved = save_pdf(path, first_page, last_page);
+            break;
+        case ExportFormat::SVG:
+            saved = save_svg(path, first_page);
+            break;
+        case ExportFormat::JPEG:
+        case ExportFormat::PNG:
+            saved = save_image(path, first_page, format);
+            break;
         }
-        QMessageBox::warning(this, windowTitle(), translate_browser_message(is_svg ? "The SVG could not be saved."sv : "The PDF could not be saved."sv));
+        if (saved)
+            accept();
+        else
+            QMessageBox::warning(this, windowTitle(), translate_browser_message(error));
     });
     file_dialog->open();
 }
@@ -678,6 +737,33 @@ bool PrintPreviewDialog::save_svg(QString const& path, int page_index) const
     svg.writeAttribute(QStringLiteral("href"), QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64()));
     svg.writeEndDocument();
     return !svg.hasError() && file.commit();
+}
+
+bool PrintPreviewDialog::save_image(QString const& path, int page_index, ExportFormat format) const
+{
+    auto image = place_page(read_page(page_index), page_index);
+    if (image.isNull())
+        return false;
+
+    constexpr auto meters_per_inch = 0.0254;
+    auto dots_per_meter = qRound(Web::print_resolution / meters_per_inch);
+    image.setDotsPerMeterX(dots_per_meter);
+    image.setDotsPerMeterY(dots_per_meter);
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    {
+        bool is_jpeg = format == ExportFormat::JPEG;
+        QImageWriter writer(&file, is_jpeg ? "JPEG" : "PNG");
+        if (is_jpeg) {
+            writer.setQuality(95);
+            writer.setOptimizedWrite(true);
+        }
+        if (!writer.write(image))
+            return false;
+    }
+    return file.commit();
 }
 
 }
