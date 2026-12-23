@@ -241,6 +241,7 @@ The project participation guidelines can be found in [`CONTRIBUTING.md`](CONTRIB
 | --- | --- | --- |
 | Ladybird | [BSD 2-Clause (BSD-2-Clause)](LICENSE) | © 2018–present, the Ladybird developers |
 | jillclimb | [Apache License 2.0 (Apache-2.0)](ThirdParty/jillclimb/LICENSE) | © 2026 OpenAI |
+| RIP-Server paper placement | [MIT License](ThirdParty/rip-server/LICENSE) | © 2026 matsushibadenki and the RIP-Server contributors |
 
 See the bundled jillclimb [NOTICE](ThirdParty/jillclimb/NOTICE)
 for third-party attributions. The browser's `about:licenses` includes the engine and runtime data notices.

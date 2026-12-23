@@ -59,6 +59,7 @@ add_library(ladybird_impl STATIC
     PageCover.cpp
     PageDialogs.cpp
     PrintPreviewDialog.cpp
+    PrintSheetPlacement.cpp
     PerformanceMonitorWidget.cpp
     PageHost.cpp
     PagePrompts.cpp
