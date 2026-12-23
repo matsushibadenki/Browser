@@ -48,6 +48,18 @@ struct Outbox {
 #[derive(Default)]
 struct Worker(Mutex<Outbox>);
 
+impl Worker {
+    fn initialize_realm(&self, policy: &Policy) -> Result<Realm<'_, Self>, Error> {
+        let realm = Realm::new(self, policy);
+        let binding = HostBinding::Function {
+            service: POST_MESSAGE,
+            arity: 1,
+        };
+        complete(realm.install(None, "postMessage", binding))?;
+        Ok(realm)
+    }
+}
+
 impl Host for Worker {
     type Error = io::Error;
 
@@ -158,20 +170,20 @@ impl Program {
 
     fn run_with(&self, policy: &Policy) -> Result<Vec<Message>, Error> {
         let worker = Worker::default();
-        let realm = Realm::new(&worker, policy);
-        let binding = HostBinding::Function {
-            service: POST_MESSAGE,
-            arity: 1,
-        };
-        complete(realm.install(None, "postMessage", binding))?;
+        let realm = worker.initialize_realm(policy)?;
+        self.execute(&realm)?;
+        drop(realm);
+        // Only publish output after the entire turn has succeeded.
+        Ok(worker.0.into_inner().map_err(|_| Error::Engine)?.messages)
+    }
+
+    fn execute(&self, realm: &Realm<'_, Worker>) -> Result<(), Error> {
         complete(realm.execute_value(&self.0))?;
         while complete(realm.run_next_job())? {}
         if realm.has_unhandled_rejection()? {
             return Err(Error::Exception);
         }
-        drop(realm);
-        // Only publish output after the entire turn has succeeded.
-        Ok(worker.0.into_inner().map_err(|_| Error::Engine)?.messages)
+        Ok(())
     }
 }
 
@@ -179,6 +191,87 @@ impl Program {
 mod tests {
     use super::*;
     use jillclimb::{Limit, Resource};
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "run explicitly to measure worker phases"]
+    fn measure_worker_phases() {
+        const WARMUPS: usize = 10;
+        const SAMPLES: usize = 101;
+        let workloads = [
+            (
+                "arithmetic",
+                "let sum = 0;
+                 for (let i = 1; i <= 20000; ++i) {
+                     sum += i;
+                 }
+                 postMessage(sum);",
+                200_010_000.0,
+            ),
+            (
+                "objects",
+                "let items = [];
+                 for (let i = 1; i <= 128; ++i) {
+                     items.push({ value: i });
+                 }
+                 let sum = 0;
+                 for (let i = 0; i < items.length; ++i) {
+                     items[i].value *= 2;
+                     sum += items[i].value;
+                 }
+                 postMessage(sum);",
+                16_512.0,
+            ),
+            (
+                "promises",
+                "let job = Promise.resolve(0);
+                 for (let i = 0; i < 32; ++i) {
+                     job = job.then(n => n + 1);
+                 }
+                 job.then(n => postMessage(n));",
+                32.0,
+            ),
+        ];
+
+        println!("workload\tphase\tsamples\tmedian_us\tmin_us\tmax_us");
+        for (name, source, expected) in workloads {
+            let mut durations = [const { Vec::new() }; 3];
+            for sample in 0..(WARMUPS + SAMPLES) {
+                let start = Instant::now();
+                let program = Program::compile(source).expect("the workload compiles");
+                let compiled = Instant::now();
+                let worker = Worker::default();
+                let realm = worker
+                    .initialize_realm(&Policy::bounded())
+                    .expect("the realm initializes");
+                let realm_ready = Instant::now();
+                program.execute(&realm).expect("the workload executes");
+                let finished = Instant::now();
+                drop(realm);
+                assert_eq!(
+                    worker.0.into_inner().unwrap().messages,
+                    [Message::Number(expected)],
+                    "{name}"
+                );
+
+                if sample >= WARMUPS {
+                    durations[0].push(compiled - start);
+                    durations[1].push(realm_ready - compiled);
+                    durations[2].push(finished - realm_ready);
+                }
+            }
+            for (phase, mut samples) in ["compile", "realm_startup", "execute"].into_iter().zip(durations) {
+                samples.sort_unstable();
+                let microseconds = |index: usize| samples[index].as_secs_f64() * 1_000_000.0;
+                println!(
+                    "{name}\t{phase}\t{SAMPLES}\t{:.3}\t{:.3}\t{:.3}",
+                    microseconds(SAMPLES / 2),
+                    microseconds(0),
+                    microseconds(SAMPLES - 1)
+                );
+            }
+        }
+    }
 
     #[test]
     fn isolated_realms_and_jobs() {

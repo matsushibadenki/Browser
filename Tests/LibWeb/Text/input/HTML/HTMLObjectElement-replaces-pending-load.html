@@ -1,0 +1,43 @@
+<!doctype html>
+<script src="../include.js"></script>
+<body>
+<script>
+promiseTest(async () => {
+    const server = httpTestServer();
+    const token = uniqueID();
+    const slow = await server.createEcho("GET", "/slow.html", {
+        status: 404,
+        headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
+        body: "The old resource failed.",
+        wait_for_unblock: token,
+    });
+    const replacement = await server.createEcho("GET", "/replacement.html", {
+        status: 200,
+        headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
+        body: "<!doctype html><p id='replacement'>Replacement</p>",
+    });
+    const frame = document.createElement("iframe");
+    const frameLoaded = new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
+    frame.srcdoc = `<object data="${slow}"><p>Fallback</p></object>`;
+    document.body.append(frame);
+
+    await server.waitForRequest(slow);
+    const object = frame.contentDocument.querySelector("object");
+    let errors = 0;
+    object.addEventListener("error", () => ++errors);
+    const objectLoaded = new Promise(resolve => object.addEventListener("load", resolve, { once: true }));
+    object.data = replacement;
+
+    try {
+        await objectLoaded;
+        println(`replacement loaded: ${!!object.contentDocument?.querySelector("#replacement")}`);
+        const loaded = await Promise.race([frameLoaded.then(() => true), timeout(2000).then(() => false)]);
+        println(`frame loaded with stale response held: ${loaded}`);
+    } finally {
+        await fetch(new URL(`/unblock/${token}`, slow));
+    }
+    await frameLoaded;
+    println(`replacement retained: ${!!object.contentDocument?.querySelector("#replacement")}`);
+    println(`stale errors: ${errors}`);
+});
+</script>

@@ -12,7 +12,6 @@
 use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use core::ptr::NonNull;
-use std::collections::HashSet;
 
 use libgc_api::Trace;
 use liburl_rust::{RustUrl, Url};
@@ -40,7 +39,6 @@ use crate::dom::element_objects::{PayloadClass, RustPayload, payload_class};
 use crate::dom::hooks::{self, IsSubtreeRoot};
 use crate::dom::node::NodeCell;
 use crate::dom::node_class::NodeClassId;
-use crate::dom::node_core::NodeMember;
 use crate::dom::node_ref::{NodeRef, RawNodeRef};
 use crate::dom::qualified_name::QualifiedNameImpl;
 use crate::dom::strings::BorrowedString;
@@ -54,10 +52,11 @@ crate::stage::main_thread_ffi_entries!(without_host);
 unsafe extern "C" {
     /// Fetches `url`, a URL::FFI::RustUrl, for `object`. Calls rust_html_object_element_resource_did_load(),
     /// rust_html_object_element_resource_did_fail() or rust_html_object_element_fetch_stopped() with `fetch_id`.
-    fn web_html_object_element_fetch(object: RawNodeRef, url: *const c_void, fetch_id: u64);
+    fn web_html_object_element_fetch(object: RawNodeRef, url: *const c_void, fetch_id: u64) -> NonNull<c_void>;
+    fn web_html_object_element_terminate_fetch(fetch_controller: NonNull<c_void>);
     /// Fetches `image_request`, the new HTML::SharedResourceRequest of `object`, if nothing has yet, and calls
     /// rust_html_object_element_image_fetch_ended() once the fetch ends.
-    fn web_html_object_element_fetch_image(object: RawNodeRef, image_request: NonNull<c_void>);
+    fn web_html_object_element_fetch_image(object: RawNodeRef, image_request: NonNull<c_void>, fetch_id: u64);
     /// Tells style and layout that `object` represents something else.
     fn web_html_object_element_representation_changed(object: RawNodeRef);
 }
@@ -77,23 +76,19 @@ pub(crate) struct ObjectCore {
     natural_size_of_content_document: Cell<FfiNaturalSize>,
     /// The C++ DOM::DocumentObserver, which is null only until the creation steps of the element ran.
     document_observer: WrappableMember,
-    /// The document of the last object representation task queued, while that task has not started yet.
-    document_of_queued_representation_task: NodeMember,
-    representation_task_count: Cell<u64>,
-    load_event_delayers_for_representation_tasks: RefCell<Vec<DocumentLoadEventDelayer>>,
-    load_event_delayers_for_resource_loads: RefCell<Vec<DocumentLoadEventDelayer>>,
-    /// The resource fetches that still delay the load event, until their response is handled or they're stopped.
-    pending_resource_fetches: RefCell<HashSet<u64>>,
-    last_resource_fetch_id: Cell<u64>,
+    representation_task_queued: Cell<bool>,
+    load_generation: Cell<u64>,
+    fetch_controller: WrappableMember,
+    /// The current generation delays load from the moment its task is queued through fetch and image decoding.
+    load_event_delayer: RefCell<Option<DocumentLoadEventDelayer>>,
 }
 
-// SAFETY: Visits the image, the observer and the document in place. The other fields hold no cells, as the delayers
-//         hold their documents weakly.
+// SAFETY: Visits the image, the observer and the fetch controller in place. The delayer holds its document weakly.
 unsafe impl Trace for ObjectCore {
     fn trace<'c>(&'c self, visitor: &mut libgc_api::Visitor<'c>) {
         self.image.trace(visitor);
         self.document_observer.trace(visitor);
-        self.document_of_queued_representation_task.trace(visitor);
+        self.fetch_controller.trace(visitor);
     }
 }
 
@@ -106,12 +101,10 @@ impl RustPayload for ObjectCore {
             representation: Cell::new(Representation::Unknown),
             natural_size_of_content_document: Cell::new(absent_natural_size()),
             document_observer: WrappableMember::null(),
-            document_of_queued_representation_task: NodeMember::null(),
-            representation_task_count: Cell::new(0),
-            load_event_delayers_for_representation_tasks: RefCell::default(),
-            load_event_delayers_for_resource_loads: RefCell::default(),
-            pending_resource_fetches: RefCell::default(),
-            last_resource_fetch_id: Cell::new(0),
+            representation_task_queued: Cell::new(false),
+            load_generation: Cell::new(0),
+            fetch_controller: WrappableMember::null(),
+            load_event_delayer: RefCell::default(),
         }
     }
 }
@@ -147,14 +140,6 @@ pub(crate) fn set_natural_size_of_content_document(object: NodeRef, natural_size
 
 pub(crate) fn creation_steps(main_thread: &mut MainThread<'_>, object: NodeRef) {
     navigable_container::creation_steps(main_thread, object);
-
-    // https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element
-    // Whenever one of the following conditions occur:
-    // - the element is created,
-    // ...the user agent must queue an element task on the DOM manipulation task source given the object element to run
-    // the following steps to (re)determine what the object element represents.
-    queue_element_task_to_run_object_representation_steps(main_thread, object);
-
     object_core(&object)
         .document_observer
         .set(observe_document_activity(main_thread, object));
@@ -165,27 +150,28 @@ pub(crate) fn finalize(object: NodeRef) {
     object_core(&object).image.unregister_client(object);
 }
 
-pub(crate) fn document_activity_changed(main_thread: &mut MainThread<'_>, object: NodeRef) {
+pub(crate) fn document_activity_changed(main_thread: &mut MainThread<'_>, object: NodeRef, became_active: bool) {
     // https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element
     // Whenever one of the following conditions occur:
     // - the element's node document changes whether it is fully active,
     // ...the user agent must queue an element task on the DOM manipulation task source given the object element to run
     // the following steps to (re)determine what the object element represents.
-    queue_element_task_to_run_object_representation_steps(main_thread, object);
+    if became_active {
+        queue_element_task_to_run_object_representation_steps(main_thread, object);
+    } else {
+        invalidate_load(object_core(&object));
+    }
 }
 
 pub(crate) fn adopting_steps(_: &mut MainThread<'_>, object: NodeRef, _old_document: NodeRef) {
     let core = object_core(&object);
-    for delayers in [
-        &core.load_event_delayers_for_representation_tasks,
-        &core.load_event_delayers_for_resource_loads,
-    ] {
-        let count = delayers.borrow().len();
-        let new_delayers = (0..count)
-            .map(|_| DocumentLoadEventDelayer::new(object.document()))
-            .collect();
-        delayers.replace(new_delayers);
-    }
+    invalidate_load(core);
+    navigable_container::retarget_document_observer(object, &core.document_observer);
+}
+
+pub(crate) fn post_connection_steps(main_thread: &mut MainThread<'_>, object: NodeRef) {
+    // The representation steps would fall back for a newly created, disconnected element.
+    queue_element_task_to_run_object_representation_steps(main_thread, object);
 }
 
 pub(crate) fn attribute_change_steps(
@@ -228,6 +214,7 @@ pub(crate) fn removing_steps(
     _old_ancestor: NodeRef,
     _old_root: NodeRef,
 ) {
+    invalidate_load(object_core(&object));
     destroy_the_child_navigable(main_thread, object);
 }
 
@@ -257,65 +244,71 @@ fn has_ancestor_media_element_or_object_element_not_showing_fallback_content(obj
     })
 }
 
-fn release_load_event_delay(delayers: &RefCell<Vec<DocumentLoadEventDelayer>>) {
-    let delayer = delayers.borrow_mut().pop();
-    assert!(delayer.is_some());
+fn terminate_fetch(core: &ObjectCore) {
+    if let Some(controller) = core.fetch_controller.get() {
+        core.fetch_controller.clear();
+        // SAFETY: The controller is live, and C++ roots it for the call.
+        unsafe { web_html_object_element_terminate_fetch(controller) };
+    }
+}
+
+fn invalidate_load(core: &ObjectCore) {
+    core.load_generation.set(core.load_generation.get() + 1);
+    core.representation_task_queued.set(false);
+    terminate_fetch(core);
+    core.load_event_delayer.replace(None);
+}
+
+fn finish_load(core: &ObjectCore, generation: u64) {
+    if core.load_generation.get() == generation {
+        core.load_event_delayer.replace(None);
+    }
 }
 
 /// https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element:queue-an-element-task
 fn queue_element_task_to_run_object_representation_steps(main_thread: &mut MainThread<'_>, object: NodeRef) {
     let document = object.document();
-
-    // AD-HOC: If the document isn't fully active, this task will never run, and we will indefinitely delay the load
-    //         event.
-    if !hooks::is_fully_active(main_thread, document) {
+    if !object.is_connected() || !hooks::is_fully_active(main_thread, document) {
         return;
     }
 
     // OPTIMIZATION: A queued task that has not started yet reads the element's state when it runs, so another task
     //               would only repeat its work. It would also fetch the resource a second time.
-    // NB: A task queued before the element moved to another document stays with that document, which may never run
-    //     it, so the element's new document queues a task of its own.
     let core = object_core(&object);
-    if core.document_of_queued_representation_task.get() == Some(document.pointer()) {
+    if core.representation_task_queued.replace(true) {
         return;
     }
-    core.document_of_queued_representation_task
-        .set(Some(document.pointer()));
-    let task_number = core.representation_task_count.get() + 1;
-    core.representation_task_count.set(task_number);
+    let generation = core.load_generation.get() + 1;
+    core.load_generation.set(generation);
 
-    // This task being queued or actively running must delay the load event of the element's node document.
-    let delayer = DocumentLoadEventDelayer::new(document);
-    core.load_event_delayers_for_representation_tasks
-        .borrow_mut()
-        .push(delayer);
+    // Install the new delay before releasing the old one.
+    core.load_event_delayer
+        .replace(Some(DocumentLoadEventDelayer::new(document)));
+    terminate_fetch(core);
     queue_an_element_task_with_discard_steps(
         main_thread,
         object,
         TaskSource::DOMManipulation,
         move |main_thread, object| {
             let core = object_core(&object);
-            representation_task_started_or_discarded(core, task_number);
-            run_object_representation_steps(main_thread, object);
-            release_load_event_delay(&core.load_event_delayers_for_representation_tasks);
+            if core.load_generation.get() == generation {
+                core.representation_task_queued.set(false);
+                run_object_representation_steps(main_thread, object, generation);
+            }
         },
         move |_, object| {
             let core = object_core(&object);
-            representation_task_started_or_discarded(core, task_number);
-            release_load_event_delay(&core.load_event_delayers_for_representation_tasks);
+            if core.load_generation.get() == generation {
+                core.representation_task_queued.set(false);
+                finish_load(core, generation);
+            }
         },
     );
 }
 
-fn representation_task_started_or_discarded(core: &ObjectCore, task_number: u64) {
-    if core.representation_task_count.get() == task_number {
-        core.document_of_queued_representation_task.set(None);
-    }
-}
-
 /// https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element:queue-an-element-task
-fn run_object_representation_steps(main_thread: &mut MainThread<'_>, object: NodeRef) {
+fn run_object_representation_steps(main_thread: &mut MainThread<'_>, object: NodeRef, generation: u64) {
+    let core = object_core(&object);
     // FIXME: 1. If the user has indicated a preference that this object element's fallback content be shown instead of
     //           the element's usual behavior, then jump to the step below labeled fallback.
 
@@ -326,12 +319,12 @@ fn run_object_representation_steps(main_thread: &mut MainThread<'_>, object: Nod
     //    fallback.
     // FIXME: Handle the element being in the stack of open elements.
     // FIXME: Handle the element not being rendered.
-    if !object.document_core().has_browsing_context() || !hooks::is_fully_active(main_thread, object.document()) {
+    if !object.document_core().has_browsing_context()
+        || !hooks::is_fully_active(main_thread, object.document())
+        || has_ancestor_media_element_or_object_element_not_showing_fallback_content(object)
+    {
         run_object_representation_fallback_steps(main_thread, object);
-        return;
-    }
-    if has_ancestor_media_element_or_object_element_not_showing_fallback_content(object) {
-        run_object_representation_fallback_steps(main_thread, object);
+        finish_load(core, generation);
         return;
     }
 
@@ -348,7 +341,10 @@ fn run_object_representation_steps(main_thread: &mut MainThread<'_>, object: Nod
         //    fallback.
         let Some(url) = url else {
             fire_an_event(main_thread, object, ERROR, 0);
-            run_object_representation_fallback_steps(main_thread, object);
+            if core.load_generation.get() == generation {
+                run_object_representation_fallback_steps(main_thread, object);
+                finish_load(core, generation);
+            }
             return;
         };
 
@@ -357,22 +353,15 @@ fn run_object_representation_steps(main_thread: &mut MainThread<'_>, object: Nod
         //    "object", and whose use-URL-credentials flag is set.
         // NB: C++ makes the request.
 
-        // NB: Each fetch releases its load event delay once, when its response is handled or when it's stopped,
-        //     whichever comes first. Anything that arrives for it after that is ignored.
-        let core = object_core(&object);
-        let fetch_id = core.last_resource_fetch_id.get() + 1;
-        core.last_resource_fetch_id.set(fetch_id);
-        core.pending_resource_fetches.borrow_mut().insert(fetch_id);
-
         // 5. Fetch request.
         let url = RustUrl::from_url(&url);
         // SAFETY: The element is live, and the URL lives for the call.
-        unsafe { web_html_object_element_fetch(object, (&raw const url).cast(), fetch_id) };
+        let controller = unsafe { web_html_object_element_fetch(object, (&raw const url).cast(), generation) };
+        core.fetch_controller.set(controller);
 
         //    Fetching the resource must delay the load event of the element's node document until the task that is
         //    queued by the networking task source once the resource has been fetched (defined next) has been run.
-        let delayer = DocumentLoadEventDelayer::new(object.document());
-        core.load_event_delayers_for_resource_loads.borrow_mut().push(delayer);
+        // NB: Queueing the representation task already installed the delay.
 
         // 6. If the resource is not yet available (e.g. because the resource was not available in the cache, so that
         //    loading the resource required making a request over the network), then jump to the step below labeled
@@ -387,18 +376,20 @@ fn run_object_representation_steps(main_thread: &mut MainThread<'_>, object: Nod
     }
 
     run_object_representation_fallback_steps(main_thread, object);
+    finish_load(core, generation);
 }
 
 fn data_attribute(main_thread: &MainThread<'_>, object: NodeRef) -> Option<ak::Utf16String> {
     attribute(as_element(main_thread, object), ak::fly_string_raw!("data")).map(|value| value.to_utf16_string())
 }
 
-/// Returns whether the fetch `fetch_id` of `object` was still pending.
-fn take_pending_fetch(object: NodeRef, fetch_id: u64) -> bool {
-    object_core(&object)
-        .pending_resource_fetches
-        .borrow_mut()
-        .remove(&fetch_id)
+/// Clears the current resource fetch once. Older responses and stop callbacks leave the current load alone.
+fn take_pending_fetch(core: &ObjectCore, generation: u64) -> bool {
+    if core.load_generation.get() != generation || core.fetch_controller.get().is_none() {
+        return false;
+    }
+    core.fetch_controller.clear();
+    true
 }
 
 /// # Safety
@@ -411,8 +402,9 @@ pub unsafe extern "C" fn rust_html_object_element_fetch_stopped(object: &NodeCel
 
     // AD-HOC: A stopped fetch, such as one of a document that was stopped, never processes its response. Stop
     //         delaying the load event on it then, as if the user agent had given up on loading it.
-    if take_pending_fetch(object, fetch_id) {
-        release_load_event_delay(&object_core(&object).load_event_delayers_for_resource_loads);
+    let core = object_core(&object);
+    if take_pending_fetch(core, fetch_id) {
+        finish_load(core, fetch_id);
     }
 }
 
@@ -425,16 +417,18 @@ pub unsafe extern "C" fn rust_html_object_element_fetch_stopped(object: &NodeCel
 pub unsafe extern "C" fn rust_html_object_element_resource_did_fail(object: &NodeCell, fetch_id: u64) {
     // SAFETY: Guaranteed by the caller.
     let (mut main_thread, object) = unsafe { main_thread_and_node(object) };
-    if !take_pending_fetch(object, fetch_id) {
+    let core = object_core(&object);
+    if !take_pending_fetch(core, fetch_id) {
         return;
     }
 
     // 3.7. If the load failed (e.g. there was an HTTP 404 error, there was a DNS error), fire an event named error at
     //      the element, then jump to the step below labeled fallback.
     fire_an_event(&mut main_thread, object, ERROR, 0);
-    run_object_representation_fallback_steps(&mut main_thread, object);
-
-    release_load_event_delay(&object_core(&object).load_event_delayers_for_resource_loads);
+    if core.load_generation.get() == fetch_id {
+        run_object_representation_fallback_steps(&mut main_thread, object);
+        finish_load(core, fetch_id);
+    }
 }
 
 /// Runs the steps of `object` for the resource `data` of the fetch `fetch_id`, whose response has the URL
@@ -454,12 +448,13 @@ pub unsafe extern "C" fn rust_html_object_element_resource_did_load(
 ) {
     // SAFETY: Guaranteed by the caller.
     let (mut main_thread, object) = unsafe { main_thread_and_node(object) };
-    if !take_pending_fetch(object, fetch_id) {
+    let core = object_core(&object);
+    if !take_pending_fetch(core, fetch_id) {
         return;
     }
 
     let content_type = navigable_container::parse_lent_mime_type(content_type);
-    match determine_the_resource_type(&main_thread, object, content_type, data.as_slice()) {
+    let decoding_image = match determine_the_resource_type(&main_thread, object, content_type, data.as_slice()) {
         Some(resource_type) => {
             // SAFETY: Guaranteed by the caller.
             let response_url = unsafe { response_url.cast::<RustUrl>().as_ref().map(|url| url.to_url()) };
@@ -469,12 +464,17 @@ pub unsafe extern "C" fn rust_html_object_element_resource_did_load(
                 response_url.as_ref(),
                 &resource_type,
                 data.as_slice(),
-            );
+                fetch_id,
+            )
         }
-        None => run_object_representation_fallback_steps(&mut main_thread, object),
+        None => {
+            run_object_representation_fallback_steps(&mut main_thread, object);
+            false
+        }
+    };
+    if !decoding_image {
+        finish_load(core, fetch_id);
     }
-
-    release_load_event_delay(&object_core(&object).load_event_delayers_for_resource_loads);
 }
 
 /// https://html.spec.whatwg.org/multipage/iframe-embed-object.html#object-type-detection
@@ -563,13 +563,16 @@ fn determine_the_resource_type(
 }
 
 /// https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element:xml-mime-type-2
+/// Returns whether image decoding continues to delay the load event.
 fn run_object_representation_handler_steps(
     main_thread: &mut MainThread<'_>,
     object: NodeRef,
     response_url: Option<&Url>,
     resource_type: &MimeType,
     data: &[u8],
-) {
+    generation: u64,
+) -> bool {
+    let core = object_core(&object);
     // 3.9. Handler: Handle the content as given by the first of the following cases that matches:
 
     // -> If the resource type is an XML MIME type, or if the resource type does not start with "image/"
@@ -585,7 +588,7 @@ fn run_object_representation_handler_steps(
             && inclusive_ancestor_navigables_with_url(object, url) >= 2
         {
             run_object_representation_fallback_steps(main_thread, object);
-            return;
+            return false;
         }
 
         // If the object element's content navigable is null, then create a new child navigable for the element.
@@ -599,8 +602,8 @@ fn run_object_representation_handler_steps(
         }
 
         // NOTE: Creating a new nested browsing context can fail if the document is not attached to a browsing context
-        if content_navigable(object).is_none() {
-            return;
+        if core.load_generation.get() != generation || content_navigable(object).is_none() {
+            return false;
         }
 
         // Let response be the response from fetch.
@@ -622,13 +625,23 @@ fn run_object_representation_handler_steps(
         }
 
         // The object element represents its content navigable.
-        run_object_representation_completed_steps(main_thread, object, Representation::ContentNavigable);
+        if core.load_generation.get() == generation {
+            run_object_representation_completed_steps(
+                main_thread,
+                object,
+                Representation::ContentNavigable,
+                generation,
+            );
+        }
     }
     // -> If the resource type starts with "image/", and support for images has not been disabled
     // FIXME: Handle disabling image support.
     else if resource_type.essence().is_image() {
         // Destroy a child navigable given the object element.
         destroy_the_child_navigable(main_thread, object);
+        if core.load_generation.get() != generation {
+            return false;
+        }
 
         // Apply the image sniffing rules to determine the type of the image.
         // The object element represents the specified image.
@@ -638,17 +651,20 @@ fn run_object_representation_handler_steps(
         //         error first, as for any other.
         if data.is_empty() {
             fire_an_event(main_thread, object, ERROR, 0);
-            run_object_representation_fallback_steps(main_thread, object);
-            return;
+            if core.load_generation.get() == generation {
+                run_object_representation_fallback_steps(main_thread, object);
+            }
+            return false;
         }
 
-        load_image(main_thread, object);
+        return load_image(main_thread, object, generation);
     }
     // -> Otherwise
     else {
         // The given resource type is not supported. Jump to the step below labeled fallback.
         run_object_representation_fallback_steps(main_thread, object);
     }
+    false
 }
 
 /// https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element:the-object-element-15
@@ -656,6 +672,7 @@ fn run_object_representation_completed_steps(
     main_thread: &mut MainThread<'_>,
     object: NodeRef,
     representation: Representation,
+    generation: u64,
 ) {
     // 3.10. The element's contents are not part of what the object element represents.
 
@@ -667,8 +684,10 @@ fn run_object_representation_completed_steps(
             main_thread,
             object,
             TaskSource::DOMManipulation,
-            |main_thread, object| {
-                fire_an_event(main_thread, object, LOAD, 0);
+            move |main_thread, object| {
+                if object_core(&object).load_generation.get() == generation {
+                    fire_an_event(main_thread, object, LOAD, 0);
+                }
             },
         );
     }
@@ -682,29 +701,31 @@ fn run_object_representation_completed_steps(
 fn run_object_representation_fallback_steps(main_thread: &mut MainThread<'_>, object: NodeRef) {
     // 4. Fallback: The object element represents the element's children. This is the element's fallback content.
     //    Destroy a child navigable given the element.
+    let core = object_core(&object);
+    let generation = core.load_generation.get();
     destroy_the_child_navigable(main_thread, object);
 
-    update_layout_and_child_objects(main_thread, object, Representation::Children);
+    if core.load_generation.get() == generation {
+        update_layout_and_child_objects(main_thread, object, Representation::Children);
+    }
 }
 
-fn load_image(main_thread: &mut MainThread<'_>, object: NodeRef) {
+fn load_image(main_thread: &mut MainThread<'_>, object: NodeRef, generation: u64) -> bool {
     // FIXME: This currently reloads the image instead of reusing the resource we've already downloaded.
     let data = data_attribute(main_thread, object).unwrap_or_default();
     let Some(url) = hooks::encoding_parse_url(main_thread, object, &data) else {
         run_object_representation_fallback_steps(main_thread, object);
-        return;
+        return false;
     };
 
     let core = object_core(&object);
-    let delayer = DocumentLoadEventDelayer::new(object.document());
-    core.load_event_delayers_for_resource_loads.borrow_mut().push(delayer);
-
     let request = shared_resource_request_for_url(object.document(), &url);
     core.image.set_resource_request(object, Some(request));
     // An image representation has a box only once the new request has image data.
     record_element_facts(main_thread, object, ELEMENT_FACTS_BOX_KIND);
     // SAFETY: The element is live, and keeps its resource request alive.
-    unsafe { web_html_object_element_fetch_image(object, request) };
+    unsafe { web_html_object_element_fetch_image(object, request, generation) };
+    true
 }
 
 /// # Safety
@@ -713,24 +734,31 @@ fn load_image(main_thread: &mut MainThread<'_>, object: NodeRef) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_html_object_element_image_fetch_ended(
     object: &NodeCell,
+    generation: u64,
     fetch_end: ImageElementFetchEnd,
 ) {
     // SAFETY: Guaranteed by the caller.
     let (mut main_thread, object) = unsafe { main_thread_and_node(object) };
     let core = object_core(&object);
+    if core.load_generation.get() != generation {
+        return;
+    }
     match fetch_end {
         ImageElementFetchEnd::Loaded => {
             core.image.register_client(object);
-            run_object_representation_completed_steps(&mut main_thread, object, Representation::Image);
+            run_object_representation_completed_steps(&mut main_thread, object, Representation::Image, generation);
         }
         ImageElementFetchEnd::Failed => run_object_representation_fallback_steps(&mut main_thread, object),
         ImageElementFetchEnd::Stopped => {}
     }
-    release_load_event_delay(&core.load_event_delayers_for_resource_loads);
+    finish_load(core, generation);
 }
 
 fn update_layout_and_child_objects(main_thread: &mut MainThread<'_>, object: NodeRef, representation: Representation) {
     let core = object_core(&object);
+    if representation != Representation::Image {
+        core.image.set_resource_request(object, None);
+    }
     if representation == Representation::Children {
         for child in object.children() {
             if child.class_id() == NodeClassId::HTMLObjectElement {

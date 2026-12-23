@@ -854,6 +854,7 @@ const LISTED_CLASSES: &[(NodeClassId, ElementSteps)] = &[
             .with_box_kind(BoxKindStep::Of(object::box_kind))
             .with_attribute_change_steps(object::attribute_change_steps)
             .ignoring_id_and_class()
+            .with_post_connection_steps(object::post_connection_steps)
             .with_removing_steps(object::removing_steps)
             .with_adopting_steps(object::adopting_steps),
     ),

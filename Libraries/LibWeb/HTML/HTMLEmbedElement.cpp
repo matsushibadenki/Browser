@@ -8,7 +8,6 @@
 #include <LibFetch/Fetch/Fetching/Checks.h>
 #include <LibWeb/CSS/StyleEngineInput.h>
 #include <LibWeb/DOM/Document.h>
-#include <LibWeb/DOM/DocumentObserver.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/Fetch/Infrastructure/FetchAlgorithms.h>
 #include <LibWeb/Fetch/Infrastructure/FetchController.h>
@@ -102,11 +101,6 @@ void web_html_embed_element_observe_image_request(Node* node, void* image_reques
 void web_html_embed_element_end_image_request(void* image_request)
 {
     static_cast<HTML::SharedResourceRequest*>(image_request)->response_body_fetch_was_stopped();
-}
-
-void web_html_embed_element_retarget_document_observer(Node* embed, void* observer)
-{
-    static_cast<DocumentObserver*>(observer)->retarget_for_adoption(embed->document());
 }
 
 void web_html_embed_element_update_layout(Node* embed)

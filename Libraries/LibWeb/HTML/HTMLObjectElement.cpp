@@ -35,7 +35,7 @@ static void resource_did_load(HTML::HTMLObjectElement& object, u64 fetch_id, Fet
     rust_html_object_element_resource_did_load(&object, fetch_id, url.has_value() ? &url.value() : nullptr, content_type.bytes(), data);
 }
 
-void web_html_object_element_fetch(Node* node, void const* raw_url, u64 fetch_id)
+void* web_html_object_element_fetch(Node* node, void const* raw_url, u64 fetch_id)
 {
     auto& object = as<HTML::HTMLObjectElement>(*node);
     URL::URL url;
@@ -97,17 +97,24 @@ void web_html_object_element_fetch(Node* node, void const* raw_url, u64 fetch_id
         if (auto object = weak_object.ptr())
             rust_html_object_element_fetch_stopped(object.ptr(), fetch_id);
     }));
+    return fetch_controller.ptr();
 }
 
-void web_html_object_element_fetch_image(Node* node, void* raw_image_request)
+void web_html_object_element_terminate_fetch(void* raw_fetch_controller)
+{
+    GC::Root fetch_controller { *static_cast<Fetch::Infrastructure::FetchController*>(raw_fetch_controller) };
+    fetch_controller->terminate();
+}
+
+void web_html_object_element_fetch_image(Node* node, void* raw_image_request, u64 fetch_id)
 {
     auto& object = as<HTML::HTMLObjectElement>(*node);
     CSS::record_element_replaced_content_input(object);
 
     auto& image_request = *static_cast<HTML::SharedResourceRequest*>(raw_image_request);
     auto steps_for = [&](ImageElementFetchEnd fetch_end) {
-        return GC::create_function(GC::Heap::the(), GC::captures(object, fetch_end), [](auto& object, auto fetch_end) {
-            rust_html_object_element_image_fetch_ended(&object, fetch_end);
+        return GC::create_function(GC::Heap::the(), GC::captures(object, fetch_id, fetch_end), [](auto& object, auto fetch_id, auto fetch_end) {
+            rust_html_object_element_image_fetch_ended(&object, fetch_id, fetch_end);
         });
     };
     image_request.add_callbacks(steps_for(ImageElementFetchEnd::Loaded), steps_for(ImageElementFetchEnd::Failed), steps_for(ImageElementFetchEnd::Stopped));

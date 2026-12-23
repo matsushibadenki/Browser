@@ -9,7 +9,27 @@
 | 🟢 [Done] | Establish a Speedometer 3.1 baseline across five macOS browsers. | macOS 上の5ブラウザで Speedometer 3.1 の基準値を測定。 | 测量五款 macOS 浏览器的 Speedometer 3.1 基准成绩。 |
 | 🟢 [Done] | Profile Perf Dashboard and TodoMVC-Vue, reuse ICU word iterators, and remove the JIT's liveness seed sort. | 2スイートの実行をプロファイルし、ICU の単語境界イテレータを再利用。JIT の生存解析で開始点のソートを省略。 | 分析两个项目的运行，复用 ICU 单词边界迭代器，并省去 JIT 活跃性分析起点的排序。 |
 | 🟢 [Done] | Skip pending IntersectionObserver deliveries when the callback’s document has become inactive. On macOS, the full Speedometer 3.1 run completed all 20 suites over 10 iterations. Inactive-document callback exceptions fell from 11 to 0. | コールバック先の文書が非アクティブになった場合、保留中の IntersectionObserver 通知の配信を取り消す。macOS の Speedometer 3.1 で全20スイートを10反復して完走し、該当する例外は11件から0件になった。 | 当回调所在文档已不再处于活动状态时，取消待处理的 IntersectionObserver 通知。在 macOS 上，Speedometer 3.1 的全部 20 个项目完成 10 次迭代，此类回调异常从 11 次降为 0 次。 |
-| 🟠 [Next] | Measure jillclimb compilation, realm startup and bytecode execution separately on arithmetic, object and promise workloads. | 数値演算、オブジェクト操作、Promise で、コンパイル・実行環境の初期化・実行を個別に計測する。 | 对算术、对象操作与 Promise 分别测量编译、运行环境初始化和执行耗时。 |
+| 🟢 [Done] | Measure jillclimb compilation, realm startup, and execution separately for arithmetic, objects, and promises. Verify the worker reply on every sample. | 数値演算、オブジェクト操作、Promise のコンパイル、実行環境の初期化、実行を個別に計測し、各回の Worker の返答を検証する。 | 分别测量算术、对象操作和 Promise 的编译、运行环境初始化与执行耗时，并核对每次测量的 Worker 返回值。 |
+
+### jillclimb worker timing · Worker の処理時間 · Worker 各阶段耗时
+
+Apple M4, macOS 27.3, optimized Rust build. Each workload ran 10 warmups followed by 101 measured samples. Realm startup includes installing `postMessage`. Execution includes draining the promise job queue.
+
+Apple M4、macOS 27.3 の最適化ビルドで、各処理を10回予熱し、101回計測した。実行環境の初期化には `postMessage` の登録、実行には Promise のジョブキューの処理を含む。
+
+在 Apple M4、macOS 27.3 上使用优化构建，每组预热 10 次，再测量 101 次。运行环境初始化包括注册 `postMessage`，执行阶段包括清空 Promise 作业队列。
+
+| Workload · 処理 · 工作负载 | Compile · コンパイル · 编译 (µs) | Realm startup · 初期化 · 环境初始化 (µs) | Execution · 実行 · 执行 (µs) |
+| --- | ---: | ---: | ---: |
+| Arithmetic · 数値演算 · 算术 | 64.0 | 1,016.6 | 61,309.2 |
+| Objects · オブジェクト操作 · 对象操作 | 46.5 | 887.4 | 2,548.7 |
+| Promises · Promise · Promise | 29.8 | 874.8 | 540.3 |
+
+The table reports medians for the worker engine. The harness also prints each phase’s minimum and maximum. 数値は Worker エンジン内の中央値で、計測ツールは最小値と最大値も出力する。表中为 Worker 引擎内部各阶段的中位数，测量程序还会输出最小值和最大值。 [Benchmark source](../Libraries/LibJillClimb/lib.rs)
+
+```sh
+cargo test --locked --release -p libjillclimb tests::measure_worker_phases -- --exact --ignored --nocapture
+```
 
 ### Speedometer 3.1
 

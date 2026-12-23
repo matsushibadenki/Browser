@@ -1,0 +1,4 @@
+replacement loaded: true
+frame loaded with stale response held: true
+replacement retained: true
+stale errors: 0

@@ -59,7 +59,6 @@ unsafe extern "C" {
     /// Calls rust_html_embed_element_image_request_ended() once `image_request` has ended.
     fn web_html_embed_element_observe_image_request(embed: RawNodeRef, image_request: NonNull<c_void>, generation: u64);
     fn web_html_embed_element_end_image_request(image_request: NonNull<c_void>);
-    fn web_html_embed_element_retarget_document_observer(embed: RawNodeRef, observer: NonNull<c_void>);
     fn web_html_embed_element_update_layout(embed: RawNodeRef);
     /// Tells style and layout that `embed` represents something else.
     fn web_html_embed_element_representation_changed(embed: RawNodeRef);
@@ -182,12 +181,7 @@ pub(crate) fn document_activity_changed(main_thread: &mut MainThread<'_>, embed:
 }
 
 pub(crate) fn adopting_steps(_: &mut MainThread<'_>, embed: NodeRef, _old_document: NodeRef) {
-    let observer = embed_core(&embed)
-        .document_observer
-        .get()
-        .expect("an embed element has a document observer once it is created");
-    // SAFETY: The element is live, and keeps its observer alive.
-    unsafe { web_html_embed_element_retarget_document_observer(embed, observer) };
+    navigable_container::retarget_document_observer(embed, &embed_core(&embed).document_observer);
 }
 
 pub(crate) fn post_connection_steps(main_thread: &mut MainThread<'_>, embed: NodeRef) {

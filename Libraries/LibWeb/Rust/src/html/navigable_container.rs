@@ -83,6 +83,7 @@ unsafe extern "C" {
     fn web_html_navigable_container_destroy_the_child_navigable(container: RawNodeRef);
     /// Returns a new DOM::DocumentObserver that calls rust_html_embed_or_object_document_activity_changed().
     fn web_html_embed_or_object_observe_document_activity(element: RawNodeRef) -> NonNull<c_void>;
+    fn web_html_embed_or_object_retarget_document_observer(element: RawNodeRef, observer: NonNull<c_void>);
     /// Tells style and layout that what the box of `element` is sized from changed.
     fn web_html_embed_or_object_natural_size_changed(element: RawNodeRef);
     fn web_html_can_load_document_with_essence(essence: ak::Span<'_, u8>) -> bool;
@@ -467,6 +468,14 @@ pub(super) fn observe_document_activity(_: &mut MainThread<'_>, element: NodeRef
     unsafe { web_html_embed_or_object_observe_document_activity(element) }
 }
 
+pub(super) fn retarget_document_observer(element: NodeRef, observer: &WrappableMember) {
+    let observer = observer
+        .get()
+        .expect("the element received a document observer at creation");
+    // SAFETY: The element is live and keeps its observer alive.
+    unsafe { web_html_embed_or_object_retarget_document_observer(element, observer) };
+}
+
 /// # Safety
 ///
 /// `element` must be a live embed or object element, and the call must be made on the main thread.
@@ -477,7 +486,7 @@ pub unsafe extern "C" fn rust_html_embed_or_object_document_activity_changed(ele
     if element.class_id() == NodeClassId::HTMLEmbedElement {
         embed::document_activity_changed(&mut main_thread, element, became_active);
     } else {
-        object::document_activity_changed(&mut main_thread, element);
+        object::document_activity_changed(&mut main_thread, element, became_active);
     }
 }
 
