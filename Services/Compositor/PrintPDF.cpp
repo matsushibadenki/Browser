@@ -166,10 +166,11 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     }
 }
 
-ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& snapshot, ReadonlySpan<u32> page_sizes, Gfx::FloatSize paper, ReadonlySpan<Web::PrintMarginBox> margin_boxes, ReadonlySpan<Compositing::DisplayListFontDescription> fonts, ReadonlySpan<Compositing::TypefaceRegistration> typefaces, ReadonlySpan<u8> pages, bool print_backgrounds)
+ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& snapshot, ReadonlySpan<u32> page_sizes, ReadonlySpan<Gfx::FloatSize> paper_sizes, ReadonlySpan<Web::PrintMarginBox> margin_boxes, ReadonlySpan<Compositing::DisplayListFontDescription> fonts, ReadonlySpan<Compositing::TypefaceRegistration> typefaces, ReadonlySpan<u8> pages, bool print_backgrounds)
 {
     if (page_sizes.is_empty() || page_sizes.size() > Web::maximum_print_pages
-        || snapshot.size() > Web::maximum_print_snapshot_size || !Web::is_valid_print_paper(paper)
+        || snapshot.size() > Web::maximum_print_snapshot_size
+        || paper_sizes.size() != page_sizes.size() || !all_of(paper_sizes, Web::is_valid_print_paper)
         || margin_boxes.size() > page_sizes.size() * Web::maximum_print_margin_boxes
         || fonts.size() != margin_boxes.size() || typefaces.size() > fonts.size()
         || pages.size() != page_sizes.size())
@@ -179,8 +180,6 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
     for (auto const& registration : typefaces)
         registered_typefaces.set(registration.typeface_id, registration.typeface.ptr());
 
-    auto bitmap_size = Web::print_bitmap_size(paper);
-    auto info = SkImageInfo::Make(bitmap_size.width(), bitmap_size.height(), kBGRA_8888_SkColorType, kOpaque_SkAlphaType, SkColorSpace::MakeSRGB());
     size_t selected_pages = 0;
     for (auto selected : pages)
         selected_pages += selected != 0;
@@ -211,13 +210,9 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
         TRY(append_text(TRY(String::formatted(" {} 0 R", 3 + page * 3))));
     TRY(append_text(" ] >>\nendobj\n"sv));
 
-    auto rgb_size = static_cast<size_t>(bitmap_size.width()) * bitmap_size.height() * 3;
-    auto rgb = TRY(ByteBuffer::create_uninitialized(rgb_size));
-    auto compressed_rgb = TRY(ByteBuffer::create_uninitialized(compressBound(rgb_size)));
+    ByteBuffer rgb;
+    ByteBuffer compressed_rgb;
     constexpr float point_per_css_pixel = 72.f / Web::css_pixels_per_inch;
-    auto width = paper.width() * point_per_css_pixel;
-    auto height = paper.height() * point_per_css_pixel;
-    auto commands = TRY(String::formatted("q {:.5f} 0 0 {:.5f} 0 0 cm /PageImage Do Q\n", width, height));
 
     // Retain the original page indices so CSS counters agree with the complete document.
     size_t offset = 0;
@@ -230,6 +225,16 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
         offset += page_size;
         if (!pages[index])
             continue;
+
+        auto paper = paper_sizes[index];
+        auto bitmap_size = Web::print_bitmap_size(paper);
+        auto info = SkImageInfo::Make(bitmap_size.width(), bitmap_size.height(), kBGRA_8888_SkColorType, kOpaque_SkAlphaType, SkColorSpace::MakeSRGB());
+        auto rgb_size = static_cast<size_t>(bitmap_size.width()) * bitmap_size.height() * 3;
+        TRY(rgb.try_resize(rgb_size));
+        TRY(compressed_rgb.try_resize(compressBound(rgb_size)));
+        auto width = paper.width() * point_per_css_pixel;
+        auto height = paper.height() * point_per_css_pixel;
+        auto commands = TRY(String::formatted("q {:.5f} 0 0 {:.5f} 0 0 cm /PageImage Do Q\n", width, height));
 
         SkBitmap bitmap;
         if (!bitmap.tryAllocPixels(info))

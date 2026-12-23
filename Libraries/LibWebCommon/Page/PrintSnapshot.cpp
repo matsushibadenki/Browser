@@ -164,3 +164,16 @@ ErrorOr<Web::PrintMarginBox> IPC::decode(Decoder& decoder)
         return Error::from_string_literal("Invalid print margin box");
     return box;
 }
+
+template<>
+ErrorOr<void> IPC::encode(Encoder& encoder, Web::PrintDecoration const& decoration)
+{
+    TRY(encoder.encode(decoration.rect));
+    return encoder.encode(decoration.color);
+}
+
+template<>
+ErrorOr<Web::PrintDecoration> IPC::decode(Decoder& decoder)
+{
+    return Web::PrintDecoration { TRY(decoder.decode<Gfx::IntRect>()), TRY(decoder.decode<Color>()) };
+}

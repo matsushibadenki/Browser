@@ -166,7 +166,7 @@ void PageDialogs::connect_javascript_dialogs()
         return is_asking_to_sign_in() || m_page_cover->covers_page();
     };
 
-    m_view.on_request_print_preview = [this, cannot_ask](auto snapshot, auto page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes, Function<void(bool)> on_answer) {
+    m_view.on_request_print_preview = [this, cannot_ask](auto snapshot, auto page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Function<void(bool)> on_answer) {
         if (m_print_preview || !m_view.isVisible() || m_suppress_javascript_dialogs_until_navigation
             || m_javascript_dialogs_blocked_for_document || cannot_ask()) {
             on_answer(false);
@@ -175,7 +175,7 @@ void PageDialogs::connect_javascript_dialogs()
 
         auto valid_snapshot = [&] {
             if (!snapshot.has_value() || snapshot->size() > Web::maximum_print_snapshot_size
-                || !Web::is_valid_print_paper(paper_size) || page_sizes.is_empty() || page_sizes.size() > Web::maximum_print_pages
+                || paper_sizes.size() != page_sizes.size() || !all_of(paper_sizes, Web::is_valid_print_paper) || page_sizes.is_empty() || page_sizes.size() > Web::maximum_print_pages
                 || margin_boxes.size() > page_sizes.size() * Web::maximum_print_margin_boxes)
                 return false;
             auto remaining = snapshot->size();
@@ -186,7 +186,7 @@ void PageDialogs::connect_javascript_dialogs()
             }
             for (auto const& box : margin_boxes) {
                 if (box.page_index >= page_sizes.size()
-                    || !Web::is_valid_print_margin_rect(box.rect, paper_size))
+                    || !Web::is_valid_print_margin_rect(box.rect, paper_sizes[box.page_index]))
                     return false;
             }
             return remaining == 0 && !snapshot->validate_backing_size().is_error();
@@ -205,7 +205,7 @@ void PageDialogs::connect_javascript_dialogs()
             error->setAttribute(Qt::WA_DeleteOnClose);
             m_print_preview = error;
         } else {
-            m_print_preview = new PrintPreviewDialog(snapshot.release_value(), move(page_sizes), paper_size, move(margin_boxes), &m_view);
+            m_print_preview = new PrintPreviewDialog(snapshot.release_value(), move(page_sizes), move(paper_sizes), move(margin_boxes), &m_view);
         }
 
         connect(m_print_preview.data(), &QDialog::finished, this, move(on_finished));

@@ -243,5 +243,29 @@ The project participation guidelines can be found in [`CONTRIBUTING.md`](CONTRIB
 | jillclimb | [Apache License 2.0 (Apache-2.0)](ThirdParty/jillclimb/LICENSE) | © 2026 OpenAI |
 | RIP-Server paper placement | [MIT License](ThirdParty/rip-server/LICENSE) | © 2026 matsushibadenki and the RIP-Server contributors |
 
-See the bundled jillclimb [NOTICE](ThirdParty/jillclimb/NOTICE)
-for third-party attributions. The browser's `about:licenses` includes the engine and runtime data notices.
+### Printing, PDF and SVG · 印刷・PDF・SVG · 打印、PDF 和 SVG
+
+The RIP-Server port is the sheet placement calculation in [`PrintSheetPlacement`](UI/Qt/PrintSheetPlacement.cpp). Its MIT notice is listed above.
+
+RIP-Server から移植したのは、[`PrintSheetPlacement`](UI/Qt/PrintSheetPlacement.cpp) の用紙配置計算です。対応する MIT ライセンスは上の表に記載しています。
+
+从 RIP-Server 移植的是 [`PrintSheetPlacement`](UI/Qt/PrintSheetPlacement.cpp) 中的纸张布局计算。对应的 MIT 许可证见上表。
+
+| Component · コンポーネント · 组件 | Use · 用途 · 用途 | License · ライセンス · 许可证 |
+| --- | --- | --- |
+| Skia | Page rasterization, including WebDriver PDF · WebDriver の PDF を含むページの画像化 · 页面光栅化，包括 WebDriver 的 PDF | [BSD-3-Clause](https://skia.googlesource.com/skia/+/refs/heads/main/LICENSE). The [Skia package](Meta/CMake/vcpkg/overlay-ports/skia/portfile.cmake) collects bundled component notices. 同梱コンポーネントの通知はパッケージに収録。包中附有随附组件的许可声明。 |
+| HarfBuzz | Text shaping, including PDF margin boxes · PDF のマージンボックスを含む文字組み · 字形塑形，包括 PDF 页边盒 | [Old MIT, with component notices in COPYING](https://raw.githubusercontent.com/harfbuzz/harfbuzz/main/COPYING) |
+| zlib | Print snapshot compression and PDF image streams · 印刷スナップショットと PDF 内の画像の圧縮 · 压缩打印快照和 PDF 图像流 | [zlib License](https://zlib.net/zlib_license.html) |
+| Qt Base (Qt Core, Gui, Widgets) | Print preview, PDF via `QPdfWriter`, and SVG via `QXmlStreamWriter` · 印刷プレビューと PDF・SVG 書き出し · 打印预览及 PDF、SVG 导出 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or a Qt commercial license for the APIs used here. 使用 API のライセンス選択肢。所用 API 的许可证选项。 [Qt licensing](https://doc.qt.io/qt-6/licensing.html) · [Qt third-party notices](https://doc.qt.io/qt-6/licenses-used-in-qt.html) |
+| libpng | PNG encoding through Qt for the image embedded in exported SVG · SVG に埋め込む画像の Qt 経由の PNG エンコード · 通过 Qt 编码嵌入 SVG 的 PNG 图像 | [PNG Reference Library License v2 (libpng-2.0)](https://raw.githubusercontent.com/pnggroup/libpng/libpng16/LICENSE) |
+| FreeType | Font rasterization when enabled · 対応ビルドでのフォントの画像化 · 在启用的构建中进行字体光栅化 | [FreeType License (FTL) or GPL v2](https://freetype.org/license.html) |
+| Fontconfig | System font selection when enabled · 対応ビルドでのシステムフォントの選択 · 在启用的构建中匹配系统字体 | [Fontconfig COPYING, including component notices](https://raw.githubusercontent.com/fontconfig/fontconfig/main/COPYING) |
+| ICU | Unicode processing and line breaking · Unicode 処理と改行位置の判定 · Unicode 处理与断行 | [Unicode License v3 and component notices](https://github.com/unicode-org/icu/blob/main/icu4c/LICENSE) |
+| ANGLE | GPU compositing backend on applicable builds · 対応ビルドでの GPU 合成バックエンド · 适用构建中的 GPU 合成后端 | [BSD-3-Clause](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/LICENSE) |
+| PDF.js | Built-in PDF viewer · 内蔵 PDF ビューアー · 内置 PDF 查看器 | [Apache-2.0](https://github.com/mozilla/pdf.js/blob/v6.5.438/LICENSE). The [PDF.js package](Meta/CMake/vcpkg/overlay-ports/pdfjs/portfile.cmake) includes WASM notices for OpenJPEG (BSD-2-Clause), qcms (MIT), and QuickJS (MIT). パッケージに各 WASM コンポーネントの通知を収録。包中附有各 WASM 组件的许可声明。 |
+
+Dependencies vary by platform and build options. Additional third-party notices collected at build time appear in `LICENSES.txt` and `about:licenses`. See also the bundled jillclimb [NOTICE](ThirdParty/jillclimb/NOTICE) and [the build's notice generator](Meta/generate-licenses.py).
+
+依存ライブラリはプラットフォームとビルド設定によって異なります。ビルド時に収集されるほかの第三者ライセンス通知は、`LICENSES.txt` と `about:licenses` で確認できます。[jillclimb の NOTICE](ThirdParty/jillclimb/NOTICE)と[通知生成スクリプト](Meta/generate-licenses.py)も参照してください。
+
+依赖库因平台和构建选项而异。构建时收集的其他第三方许可声明可在 `LICENSES.txt` 和 `about:licenses` 中查看。另请参阅随附的 [jillclimb NOTICE](ThirdParty/jillclimb/NOTICE)和[许可声明生成脚本](Meta/generate-licenses.py)。

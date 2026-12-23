@@ -170,10 +170,17 @@ WEBCOMMON_API Vector<PrintMarginTextRun> print_margin_text_runs(PrintMarginBox c
 WEBCOMMON_API float print_margin_text_advance(PrintMarginBox const&, Gfx::Font const&, Utf16View);
 WEBCOMMON_API Vector<Utf16View> print_margin_text_lines(PrintMarginBox const&, float inline_size, Function<float(Utf16View)> measure);
 
+// A rectangular solid decoration in source device pixels. When a forced
+// break slices it, the same fill continues to the edge of the fragmentainer.
+struct PrintDecoration {
+    Gfx::IntRect rect;
+    Color color;
+};
+
 struct PrintSnapshot {
     Optional<Core::AnonymousBuffer> data;
     Vector<u32> page_sizes;
-    Gfx::FloatSize paper_size;
+    Vector<Gfx::FloatSize> paper_sizes;
     Vector<PrintMarginBox> margin_boxes;
     Vector<u8> page_classes;
 };
@@ -181,6 +188,12 @@ struct PrintSnapshot {
 }
 
 namespace IPC {
+
+template<>
+WEBCOMMON_API ErrorOr<void> encode(Encoder&, Web::PrintDecoration const&);
+
+template<>
+WEBCOMMON_API ErrorOr<Web::PrintDecoration> decode(Decoder&);
 
 template<>
 WEBCOMMON_API ErrorOr<void> encode(Encoder&, Web::PrintMarginBox const&);

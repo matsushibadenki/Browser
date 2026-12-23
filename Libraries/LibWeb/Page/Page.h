@@ -1094,7 +1094,7 @@ public:
     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Optional<Gfx::Bitmap const&>, HTML::FaviconChangeCause) { }
     virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
     virtual void page_did_request_alert(Utf16String const&) { }
-    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Gfx::FloatSize, Vector<Web::PrintMarginBox>) { return false; }
+    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Vector<Gfx::FloatSize>, Vector<Web::PrintMarginBox>) { return false; }
     virtual void page_did_request_before_unload(HTML::CrossProcessId, String const&) { }
     virtual void page_did_request_confirm(Utf16String const&) { }
     virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) { }

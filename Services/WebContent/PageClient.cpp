@@ -1856,9 +1856,9 @@ void PageClient::page_did_stop_geolocation_position_watch(u64 request_id)
     client().async_did_stop_geolocation_position_watch(m_id, request_id);
 }
 
-bool PageClient::page_did_request_print_preview(u64 id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes)
+bool PageClient::page_did_request_print_preview(u64 id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes)
 {
-    client().async_did_request_print_preview(m_id, id, move(snapshot), move(page_sizes), paper_size, move(margin_boxes));
+    client().async_did_request_print_preview(m_id, id, move(snapshot), move(page_sizes), move(paper_sizes), move(margin_boxes));
     return true;
 }
 

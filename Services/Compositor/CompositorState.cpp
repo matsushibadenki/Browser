@@ -852,7 +852,7 @@ void CompositorState::request_screenshot(Compositing::ScreenshotRequestId reques
 
 static Compositing::RustFFI::CanvasAtStart canvas_at_start_of(RustFFI::TargetState const&);
 
-ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together, Gfx::Color page_background)
+ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together, Gfx::Color page_background, ReadonlySpan<Web::PrintDecoration> decorations)
 {
     if (check_context_owner(context_id, client.web_content_client_id()) != ContextOwnerCheckResult::OwnedByClient)
         return Error::from_string_literal("Invalid print context");
@@ -887,6 +887,16 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
                 scale = min(scale, static_cast<double>(rect.width()) / area.width());
             maximum_page_height = max(maximum_page_height, rect.height());
         }
+    }
+
+    if (decorations.size() > 3)
+        return Error::from_string_literal("Too many print decorations");
+    for (auto const& decoration : decorations) {
+        auto const& rect = decoration.rect;
+        if (rect.width() < 1 || rect.width() > maximum_source_extent || rect.height() < 1 || rect.height() > maximum_source_extent
+            || rect.x() < -maximum_source_extent || rect.x() > maximum_source_extent
+            || rect.y() < -maximum_source_extent || rect.y() > maximum_source_extent)
+            return Error::from_string_literal("Invalid print decoration");
     }
 
     i32 previous_break = 0;
@@ -996,10 +1006,39 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
         target->canvas().clear(SK_ColorWHITE);
         // The propagated root background covers the page area, including
         // the unoccupied space after a short fragment or a forced break.
-        if (page_background.alpha() && painted_rect.bottom() < raster_rect.bottom()) {
-            SkPaint paint;
-            paint.setColor(SkColorSetARGB(page_background.alpha(), page_background.red(), page_background.green(), page_background.blue()));
-            target->canvas().drawRect(SkRect::MakeLTRB(raster_rect.left(), painted_rect.bottom(), raster_rect.right(), raster_rect.bottom()), paint);
+        if (page_background.alpha()) {
+            auto remainder = Gfx::IntRect { raster_rect.x(), painted_rect.bottom(), raster_rect.width(), raster_rect.bottom() - painted_rect.bottom() }.to_type<float>();
+            // The canvas fill and its continuation must meet on the same
+            // raster edge, even when the content ends within a device pixel.
+            if (page_background.alpha() == 255)
+                remainder = Web::snap_print_rect({ precise_rect.x(), fragment.bottom(), precise_rect.width(), precise_rect.bottom() - fragment.bottom() });
+            if (!remainder.is_empty()) {
+                SkPaint paint;
+                paint.setColor(SkColorSetARGB(page_background.alpha(), page_background.red(), page_background.green(), page_background.blue()));
+                paint.setAntiAlias(true);
+                target->canvas().drawRect(SkRect::MakeXYWH(remainder.x(), remainder.y(), remainder.width(), remainder.height()), paint);
+            }
+        }
+        if (forced_break && fragment.bottom() < precise_rect.bottom()) {
+            auto source_break = break_offsets[next_break];
+            for (auto const& decoration : decorations) {
+                if (decoration.rect.top() >= source_break || decoration.rect.bottom() <= source_break)
+                    continue;
+                Gfx::FloatRect continuation {
+                    precise_rect.x() + static_cast<float>(decoration.rect.x() * scale),
+                    fragment.bottom(),
+                    static_cast<float>(decoration.rect.width() * scale),
+                    precise_rect.bottom() - fragment.bottom(),
+                };
+                continuation.intersect(precise_rect);
+                if (continuation.is_empty())
+                    continue;
+                continuation = Web::snap_print_rect(continuation);
+                SkPaint paint;
+                auto color = decoration.color;
+                paint.setColor(SkColorSetARGB(color.alpha(), color.red(), color.green(), color.blue()));
+                target->canvas().drawRect(SkRect::MakeXYWH(continuation.x(), continuation.y(), continuation.width(), continuation.height()), paint);
+            }
         }
         if (!painted_rect.is_empty()) {
             auto start = canvas_at_start_of({
@@ -1049,7 +1088,7 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
 
     auto snapshot = TRY(Core::AnonymousBuffer::create_with_size(pages.size()));
     memcpy(snapshot.data<void>(), pages.data(), pages.size());
-    return Web::PrintSnapshot { move(snapshot), move(page_sizes), paper_size, {}, move(page_classes) };
+    return Web::PrintSnapshot { move(snapshot), move(page_sizes), {}, {}, move(page_classes) };
 }
 
 void CompositorState::screenshot_frame_ready(ConnectionFromWebContent& client, Compositing::ScreenshotRequestId request_id, Web::CompositorContextId context_id, Gfx::IntSize size, Gfx::IntPoint origin)

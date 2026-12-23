@@ -910,13 +910,13 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
     PrintMarginBox inherited;
     inherited.border_snap_scale = clamp(document.page().client().device_pixels_per_css_pixel(), 0.01, 100.0);
     LogicalAliasMappingContext axes { WritingMode::HorizontalTb, Direction::Ltr };
-    if (auto root = document.document_element()) {
-        if (auto style = root->computed_style()) {
-            axes.writing_mode = style->writing_mode();
-            axes.direction = style->direction();
-            if (auto orientation = style->computed_style_value(PropertyID::TextOrientation))
-                inherited.text_orientation = print_text_orientation(orientation->to_keyword());
-        }
+    auto const* root = document.document_element();
+    auto root_style = root ? root->computed_style() : ComputedStyleRecordView {};
+    if (root_style) {
+        axes.writing_mode = root_style->writing_mode();
+        axes.direction = root_style->direction();
+        if (auto orientation = root_style->computed_style_value(PropertyID::TextOrientation))
+            inherited.text_orientation = print_text_orientation(orientation->to_keyword());
     }
     if (auto mode = descriptors.descriptor(DescriptorID::WritingMode))
         axes.writing_mode = margin_writing_mode(mode->to_keyword(), axes.writing_mode);
@@ -941,6 +941,7 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
         apply_margin_font_weight(inherited, *weight);
 
     constexpr Array margins { DescriptorID::MarginTop, DescriptorID::MarginRight, DescriptorID::MarginBottom, DescriptorID::MarginLeft };
+    constexpr Array root_margins { PropertyID::MarginTop, PropertyID::MarginRight, PropertyID::MarginBottom, PropertyID::MarginLeft };
     constexpr Array paddings { DescriptorID::PaddingTop, DescriptorID::PaddingRight, DescriptorID::PaddingBottom, DescriptorID::PaddingLeft };
     constexpr Array border_styles { DescriptorID::BorderTopStyle, DescriptorID::BorderRightStyle, DescriptorID::BorderBottomStyle, DescriptorID::BorderLeftStyle };
     constexpr Array border_widths { DescriptorID::BorderTopWidth, DescriptorID::BorderRightWidth, DescriptorID::BorderBottomWidth, DescriptorID::BorderLeftWidth };
@@ -954,8 +955,17 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
         auto basis = Length::make_px(axis);
         auto margin = descriptors.descriptor(margins[side]);
         auto padding = descriptors.descriptor(paddings[side]);
-        margin_insets[side] = clamp(margin ? resolve_length(*margin, context, basis).value_or(settings.margins[side]) : settings.margins[side],
-            -static_cast<double>(axis), static_cast<double>(axis));
+        auto margin_length = [&](StyleValue const* value, double fallback) {
+            if (!value || value->to_keyword() == Keyword::Revert || value->to_keyword() == Keyword::RevertLayer)
+                return fallback;
+            return resolve_length(*value, context, basis).value_or(fallback);
+        };
+        auto used_margin = margin_length(margin.ptr(), settings.margins[side]);
+        if (margin && margin->to_keyword() == Keyword::Inherit) {
+            auto root_margin = root_style ? root_style->computed_style_value(root_margins[side]) : nullptr;
+            used_margin = margin_length(root_margin.ptr(), 0);
+        }
+        margin_insets[side] = clamp(used_margin, -static_cast<double>(axis), static_cast<double>(axis));
         auto padding_size = padding ? resolve_length(*padding, context, basis).value_or(0) : 0;
         if (auto border_style = descriptors.descriptor(border_styles[side]); border_style && border_style->to_keyword() == Keyword::Solid) {
             auto width = descriptors.descriptor(border_widths[side]);

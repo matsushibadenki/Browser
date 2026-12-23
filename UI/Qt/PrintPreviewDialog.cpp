@@ -65,26 +65,26 @@ private:
 
 class PrintPageThumbnail final : public QStyledItemDelegate {
 public:
-    PrintPageThumbnail(QListView& view, Gfx::FloatSize paper, Function<QImage(int)> load_page)
+    PrintPageThumbnail(QListView& view, Function<Gfx::FloatSize(int)> paper, Function<QImage(int)> load_page)
         : QStyledItemDelegate(&view)
         , m_view(view)
-        , m_paper(paper)
+        , m_paper(move(paper))
         , m_load_page(move(load_page))
     {
     }
 
-    void set_paper(Gfx::FloatSize paper)
+    void invalidate_pages()
     {
-        m_paper = paper;
         m_cache.clear();
         m_view.doItemsLayout();
         m_view.viewport()->update();
     }
 
-    virtual QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override
+    virtual QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const& index) const override
     {
         auto width = max(96, m_view.viewport()->width() - 28);
-        auto height = clamp(qRound(width * m_paper.height() / m_paper.width()), 64, 520);
+        auto paper = m_paper(index.row());
+        auto height = clamp(qRound(width * paper.height() / paper.width()), 64, 520);
         return { width + 28, height + 46 };
     }
 
@@ -101,7 +101,8 @@ public:
         }
 
         auto available = card.adjusted(5, 4, -5, -29);
-        auto paper_size = QSizeF(m_paper.width(), m_paper.height()).scaled(available.size(), Qt::KeepAspectRatio);
+        auto size = m_paper(index.row());
+        auto paper_size = QSizeF(size.width(), size.height()).scaled(available.size(), Qt::KeepAspectRatio);
         QRectF paper { QPointF(), paper_size };
         paper.moveCenter(available.center());
         painter->fillRect(paper.translated(1, 2), QColor(0, 0, 0, 45));
@@ -128,17 +129,16 @@ public:
 
 private:
     QListView& m_view;
-    Gfx::FloatSize m_paper;
+    Function<Gfx::FloatSize(int)> m_paper;
     Function<QImage(int)> m_load_page;
     mutable QCache<int, QImage> m_cache { 12 };
 };
 
-PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u32> page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes, QWidget* parent)
+PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, QWidget* parent)
     : QDialog(parent)
     , m_snapshot(AK::move(snapshot))
     , m_page_sizes(AK::move(page_sizes))
-    , m_paper_size(paper_size)
-    , m_placement { .paper = paper_size }
+    , m_paper_sizes(AK::move(paper_sizes))
     , m_margin_boxes(AK::move(margin_boxes))
 {
     setWindowTitle(translate_browser_message("Print Preview"sv));
@@ -156,14 +156,13 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
     auto* pages = new QListView(this);
     pages->setAccessibleName(translate_browser_message("Printed pages"sv));
     pages->setResizeMode(QListView::Adjust);
-    pages->setUniformItemSizes(true);
     pages->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     pages->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     pages->setMinimumWidth(180);
     auto page_count = static_cast<int>(m_page_sizes.size());
     auto* model = new PrintPageList(page_count, pages);
     pages->setModel(model);
-    auto* thumbnails = new PrintPageThumbnail(*pages, m_paper_size, [this](int index) { return place_page(read_page(index)); });
+    auto* thumbnails = new PrintPageThumbnail(*pages, [this](int index) { return placement_for(index).paper; }, [this](int index) { return place_page(read_page(index), index); });
     pages->setItemDelegate(thumbnails);
     pages->setCurrentIndex(model->index(0, 0));
     body->addWidget(pages, 5);
@@ -258,14 +257,13 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
     clipped->setWordWrap(true);
     placement->addRow(clipped);
     auto update_placement = [this, paper, orientation, scale_mode, scale, rotation, alignment, offset_x, offset_y, clipped, thumbnails] {
-        m_placement.paper = m_paper_size;
+        m_paper_override.clear();
         if (paper->currentIndex() == 1)
-            m_placement.paper = Web::default_print_paper;
+            m_paper_override = Web::default_print_paper;
         else if (paper->currentIndex() == 2)
-            m_placement.paper = { 8.5f * Web::css_pixels_per_inch, 11.f * Web::css_pixels_per_inch };
-        auto landscape = m_placement.paper.width() > m_placement.paper.height();
-        if ((orientation->currentIndex() == 1 && landscape) || (orientation->currentIndex() == 2 && !landscape))
-            m_placement.paper = { m_placement.paper.height(), m_placement.paper.width() };
+            m_paper_override = Gfx::FloatSize { 8.5f * Web::css_pixels_per_inch, 11.f * Web::css_pixels_per_inch };
+        m_automatic_orientation = orientation->currentIndex() == 0;
+        m_orientation = orientation->currentIndex() == 2 ? QPageLayout::Landscape : QPageLayout::Portrait;
 
         m_placement.scale = static_cast<PrintSheetPlacement::Scale>(scale_mode->currentData().toInt());
         scale->setEnabled(m_placement.scale == PrintSheetPlacement::Scale::Custom);
@@ -273,9 +271,13 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
         m_placement.quarter_turns = rotation->currentIndex();
         m_placement.alignment = { alignment->currentIndex() % 3, alignment->currentIndex() / 3 };
         m_placement.offset_microns = { qRound(offset_x->value() * 1000), qRound(offset_y->value() * 1000) };
-        auto source = Web::print_bitmap_size(m_paper_size);
-        clipped->setVisible(m_placement.geometry(QSize(source.width(), source.height())).clipped());
-        thumbnails->set_paper(m_placement.paper);
+        bool content_is_clipped = false;
+        for (size_t index = 0; index < m_paper_sizes.size() && !content_is_clipped; ++index) {
+            auto source = Web::print_bitmap_size(m_paper_sizes[index]);
+            content_is_clipped = placement_for(index).geometry(QSize(source.width(), source.height())).clipped();
+        }
+        clipped->setVisible(content_is_clipped);
+        thumbnails->invalidate_pages();
     };
     for (auto* selection : { paper, orientation, scale_mode, rotation, alignment })
         connect(selection, &QComboBox::currentIndexChanged, this, update_placement);
@@ -324,7 +326,7 @@ QImage PrintPreviewDialog::read_page(int index) const
         return {};
 
     // Print snapshots are tightly packed 32-bit BGRx pages. Decode into a fixed-size destination.
-    auto bitmap_size = Web::print_bitmap_size(m_paper_size);
+    auto bitmap_size = Web::print_bitmap_size(m_paper_sizes[index]);
     QImage image(bitmap_size.width(), bitmap_size.height(), QImage::Format_RGB32);
     if (image.isNull())
         return {};
@@ -461,11 +463,23 @@ QImage PrintPreviewDialog::read_page(int index) const
     return image;
 }
 
-QImage PrintPreviewDialog::place_page(QImage source) const
+PrintSheetPlacement PrintPreviewDialog::placement_for(int index) const
+{
+    auto placement = m_placement;
+    placement.paper = m_paper_override.value_or(m_paper_sizes[index]);
+    if (!m_automatic_orientation) {
+        bool landscape = placement.paper.width() > placement.paper.height();
+        if (landscape != (m_orientation == QPageLayout::Landscape))
+            placement.paper = { placement.paper.height(), placement.paper.width() };
+    }
+    return placement;
+}
+
+QImage PrintPreviewDialog::place_page(QImage source, int index) const
 {
     if (source.isNull())
         return {};
-    auto geometry = m_placement.geometry(source.size());
+    auto geometry = placement_for(index).geometry(source.size());
     if (geometry.sheet == source.size() && geometry.from_source.isIdentity())
         return source;
     QImage sheet(geometry.sheet, QImage::Format_RGB32);
@@ -515,12 +529,16 @@ bool PrintPreviewDialog::save_pdf(QString const& path, int first_page, int last_
     {
         QPdfWriter writer(&file);
         writer.setResolution(Web::print_resolution);
-        constexpr auto css_pixel_to_point = 72.f / Web::css_pixels_per_inch;
-        auto points = QSizeF(m_placement.paper.width() * css_pixel_to_point, m_placement.paper.height() * css_pixel_to_point);
-        QPageSize page_size { points, QPageSize::Point, {}, QPageSize::ExactMatch };
-        QPageLayout layout { page_size, QPageLayout::Portrait, {}, QPageLayout::Point };
-        layout.setMode(QPageLayout::FullPageMode);
-        if (!writer.setPageLayout(layout))
+        auto set_paper = [&](int index) {
+            constexpr auto css_pixel_to_point = 72.f / Web::css_pixels_per_inch;
+            auto paper = placement_for(index).paper;
+            auto points = QSizeF(paper.width() * css_pixel_to_point, paper.height() * css_pixel_to_point);
+            QPageSize page_size { points, QPageSize::Point, {}, QPageSize::ExactMatch };
+            QPageLayout layout { page_size, QPageLayout::Portrait, {}, QPageLayout::Point };
+            layout.setMode(QPageLayout::FullPageMode);
+            return writer.setPageLayout(layout);
+        };
+        if (!set_paper(first_page))
             return false;
 
         QPainter painter;
@@ -528,11 +546,11 @@ bool PrintPreviewDialog::save_pdf(QString const& path, int first_page, int last_
             return false;
         painter.setRenderHint(QPainter::LosslessImageRendering);
 
-        auto printable_size = writer.pageLayout().paintRectPixels(Web::print_resolution).size();
         for (int index = first_page; index <= last_page; ++index) {
-            auto page = place_page(read_page(index));
-            if (page.isNull() || (index > first_page && !writer.newPage()))
+            auto page = place_page(read_page(index), index);
+            if (page.isNull() || (index > first_page && (!set_paper(index) || !writer.newPage())))
                 return false;
+            auto printable_size = writer.pageLayout().paintRectPixels(Web::print_resolution).size();
             painter.drawImage(QRect(QPoint(), printable_size), page);
         }
         if (!painter.end())
@@ -547,7 +565,8 @@ bool PrintPreviewDialog::save_svg(QString const& path, int page_index) const
     auto source = read_page(page_index);
     if (source.isNull())
         return false;
-    auto geometry = m_placement.geometry(source.size());
+    auto placement = placement_for(page_index);
+    auto geometry = placement.geometry(source.size());
 
     QByteArray png;
     QBuffer encoded(&png);
@@ -562,8 +581,8 @@ bool PrintPreviewDialog::save_svg(QString const& path, int page_index) const
     svg.writeStartDocument();
     svg.writeStartElement(QStringLiteral("svg"));
     svg.writeDefaultNamespace(QStringLiteral("http://www.w3.org/2000/svg"));
-    svg.writeAttribute(QStringLiteral("width"), QStringLiteral("%1mm").arg(m_placement.paper.width() / Web::css_pixels_per_millimeter, 0, 'f', 5));
-    svg.writeAttribute(QStringLiteral("height"), QStringLiteral("%1mm").arg(m_placement.paper.height() / Web::css_pixels_per_millimeter, 0, 'f', 5));
+    svg.writeAttribute(QStringLiteral("width"), QStringLiteral("%1mm").arg(placement.paper.width() / Web::css_pixels_per_millimeter, 0, 'f', 5));
+    svg.writeAttribute(QStringLiteral("height"), QStringLiteral("%1mm").arg(placement.paper.height() / Web::css_pixels_per_millimeter, 0, 'f', 5));
     svg.writeAttribute(QStringLiteral("viewBox"), QStringLiteral("0 0 %1 %2").arg(geometry.sheet.width()).arg(geometry.sheet.height()));
     svg.writeAttribute(QStringLiteral("overflow"), QStringLiteral("hidden"));
     svg.writeEmptyElement(QStringLiteral("rect"));

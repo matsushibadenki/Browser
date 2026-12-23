@@ -1298,7 +1298,7 @@ void HubConnection::view_content_blocking_change(u64 view_id, WebView::ContentBl
         view->on_content_blocking_change(move(snapshot));
 }
 
-void HubConnection::view_request_print_preview(u64 view_id, u64 answer_id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes)
+void HubConnection::view_request_print_preview(u64 view_id, u64 answer_id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes)
 {
     auto* view = RemoteView::find(view_id);
     if (!view || !view->on_request_print_preview) {
@@ -1306,7 +1306,7 @@ void HubConnection::view_request_print_preview(u64 view_id, u64 answer_id, Optio
         return;
     }
 
-    view->on_request_print_preview(move(snapshot), move(page_sizes), paper_size, move(margin_boxes), [view_id, answer_id](bool saved) {
+    view->on_request_print_preview(move(snapshot), move(page_sizes), move(paper_sizes), move(margin_boxes), [view_id, answer_id](bool saved) {
         if (auto* hub = HubConnection::the_if_connected())
             hub->async_view_answer(view_id, answer_id, saved);
     });

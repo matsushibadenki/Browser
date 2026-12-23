@@ -128,9 +128,9 @@ void CompositorContextHandle::prepare_remote_descendants_for_screenshot(Composit
     m_host.prepare_remote_descendants_for_screenshot(m_context_id, request_id, move(callback));
 }
 
-PrintSnapshot CompositorContextHandle::capture_print_snapshot(Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background)
+PrintSnapshot CompositorContextHandle::capture_print_snapshot(Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background, Vector<Web::PrintDecoration> decorations)
 {
-    return m_host.capture_print_snapshot(m_context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background);
+    return m_host.capture_print_snapshot(m_context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background, move(decorations));
 }
 
 bool CompositorContextHandle::name_screenshot_frame(Compositing::ScreenshotRequestId request_id, Gfx::IntSize size, Gfx::IntPoint origin)
@@ -457,15 +457,18 @@ void CompositorHost::prepare_remote_descendants_for_screenshot(Web::CompositorCo
     callback();
 }
 
-PrintSnapshot CompositorHost::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background)
+PrintSnapshot CompositorHost::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background, Vector<Web::PrintDecoration> decorations)
 {
     auto* connection = compositor_connection();
     if (!connection)
         return {};
-    auto response = connection->try_capture_print_snapshot(context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background);
+    auto response = connection->try_capture_print_snapshot(context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background, move(decorations));
     if (response.is_error())
         return {};
-    return { response.value().take_snapshot(), response.value().take_page_sizes(), paper_size, {}, response.value().take_page_classes() };
+    auto sizes = response.value().take_page_sizes();
+    Vector<Gfx::FloatSize> paper_sizes;
+    paper_sizes.resize_with_default_value(sizes.size(), paper_size);
+    return { response.value().take_snapshot(), move(sizes), move(paper_sizes), {}, response.value().take_page_classes() };
 }
 
 Optional<Core::AnonymousBuffer> CompositorContextHandle::encode_print_pdf(PrintSnapshot snapshot, Vector<Compositing::DisplayListFontDescription> fonts, Vector<Compositing::TypefaceRegistration> typefaces, Vector<u8> pages, bool print_backgrounds)
@@ -478,7 +481,7 @@ Optional<Core::AnonymousBuffer> CompositorHost::encode_print_pdf(Web::Compositor
     auto* connection = compositor_connection();
     if (!connection || !snapshot.data.has_value())
         return {};
-    auto response = connection->try_encode_print_pdf(context_id, snapshot.data.release_value(), move(snapshot.page_sizes), snapshot.paper_size, move(snapshot.margin_boxes), move(fonts), move(typefaces), move(pages), print_backgrounds);
+    auto response = connection->try_encode_print_pdf(context_id, snapshot.data.release_value(), move(snapshot.page_sizes), move(snapshot.paper_sizes), move(snapshot.margin_boxes), move(fonts), move(typefaces), move(pages), print_backgrounds);
     if (response.is_error())
         return {};
     return response.release_value();

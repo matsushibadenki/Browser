@@ -1515,7 +1515,7 @@ void Page::show_print_preview(DOM::Document& document)
     }
 
     auto snapshot = document.navigable()->capture_print_snapshot();
-    if (!m_client->page_did_request_print_preview(m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), snapshot.paper_size, move(snapshot.margin_boxes)))
+    if (!m_client->page_did_request_print_preview(m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), move(snapshot.paper_sizes), move(snapshot.margin_boxes)))
         print_preview_closed(m_print_request_id);
 }
 

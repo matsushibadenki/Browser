@@ -5233,14 +5233,14 @@ void WebContentPage::did_get_debugger_source_positions(u64 request_id, Vector<De
     }
 }
 
-void WebContentPage::did_request_print_preview(u64 request_id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes)
+void WebContentPage::did_request_print_preview(u64 request_id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes)
 {
     if (!view().on_request_print_preview) {
         routed_proxy()->async_print_preview_closed(id(), request_id);
         return;
     }
 
-    view().on_request_print_preview(move(snapshot), move(page_sizes), paper_size, move(margin_boxes), [page = NonnullRefPtr { *this }, request_id](bool) {
+    view().on_request_print_preview(move(snapshot), move(page_sizes), move(paper_sizes), move(margin_boxes), [page = NonnullRefPtr { *this }, request_id](bool) {
         if (auto* proxy = page->routed_proxy())
             proxy->async_print_preview_closed(page->id(), request_id);
     });

@@ -272,30 +272,35 @@
       },
       "margin": {
         "initial": "0",
+        "allow-css-wide-keywords": true,
         "syntax": [
           "<'margin'>"
         ]
       },
       "margin-bottom": {
         "initial": "0",
+        "allow-css-wide-keywords": true,
         "syntax": [
           "<'margin-bottom'>"
         ]
       },
       "margin-left": {
         "initial": "0",
+        "allow-css-wide-keywords": true,
         "syntax": [
           "<'margin-left'>"
         ]
       },
       "margin-right": {
         "initial": "0",
+        "allow-css-wide-keywords": true,
         "syntax": [
           "<'margin-right'>"
         ]
       },
       "margin-top": {
         "initial": "0",
+        "allow-css-wide-keywords": true,
         "syntax": [
           "<'margin-top'>"
         ]

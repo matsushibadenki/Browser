@@ -4984,11 +4984,12 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
     auto flow_width = page_style.paper.width() * 3;
     for (u8 page_class = 0; page_class < print_page_class_count; ++page_class) {
         auto& style = page_styles[page_class];
-        style = CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper);
-        page_areas.append(style.content_area);
-        // Lay out one continuous flow at a width that fits every nonblank page.
+        style = CSS::resolve_print_page_style(*document, settings, page_class);
+        // The continuous-flow fallback captures a uniform raster run.
+        auto fallback = style.paper == page_style.paper ? style : CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper);
+        page_areas.append(fallback.content_area);
         if (!(page_class & print_page_blank))
-            flow_width = min(flow_width, style.content_area.width());
+            flow_width = min(flow_width, fallback.content_area.width());
     }
     CSSPixelSize print_area { flow_width / settings.scale, page_style.content_area.height() / settings.scale };
     auto const scroll_origin = viewport_rect().location();
@@ -5016,6 +5017,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
     Vector<i32> break_offsets;
     Vector<u8> break_kinds;
     Vector<Gfx::IntRect> keep_together;
+    Vector<PrintDecoration> decorations;
     bool first_page_is_right = true;
     CSS::WritingMode writing_mode = CSS::WritingMode::HorizontalTb;
     Vector<PrintFlowBlock> initial_blocks;
@@ -5066,6 +5068,33 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             if (y >= 0 && forced_breaks.size() < maximum_print_breaks)
                 forced_breaks.set(y, kind);
         };
+        auto record_positioned_decorations = [&](Layout::NodeWithStyle const& node, CSSPixelRect bounds) {
+            auto slot = Layout::Node::slot_id(&node);
+            if (node.opacity() != 1 || node.visibility() != CSS::Visibility::Visible || node.has_background_image()
+                || Layout::RustFFI::layout_row_has_css_transform(node.document_host(), slot)
+                || Layout::RustFFI::layout_row_alters_what_it_paints(node.document_host(), slot))
+                return;
+            auto const& border = node.style_group<CSS::ComputedValues::BorderValues>();
+            if (border.has_noninitial_border_radii)
+                return;
+
+            auto box = Painting::box_model(node).border;
+            auto add = [&](CSSPixels x, CSSPixels width, Color color) {
+                if (width <= 0 || color.alpha() != 255)
+                    return;
+                auto left = device_edge(x);
+                auto top = device_edge(bounds.top());
+                Gfx::IntRect rect { left, top, device_edge(x + width) - left, device_edge(bounds.bottom()) - top };
+                if (!rect.is_empty())
+                    decorations.append({ rect, color });
+            };
+            if (settings.print_backgrounds)
+                add(bounds.left() + box.left, bounds.width() - box.left - box.right, node.background_color());
+            if (border.border_left.line_style == to_underlying(CSS::LineStyle::Solid))
+                add(bounds.left(), box.left, CSS::resolve_style_color(border.border_left.color, node.color()));
+            if (border.border_right.line_style == to_underlying(CSS::LineStyle::Solid))
+                add(bounds.right() - box.right, box.right, CSS::resolve_style_color(border.border_right.color, node.color()));
+        };
         // Read the laid-out normal-flow boxes, so CSSOM updates, inherited layout
         // changes and the legacy page-break aliases have already been applied.
         box->for_each_in_inclusive_subtree([&](Layout::Node const& node) {
@@ -5085,8 +5114,11 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
                 // A standalone positioned flow can itself contain page breaks.
                 // An overlay on normal content must not paginate its siblings.
                 auto* parent = node.parent();
-                if (parent && parent->dom_node() == document->body() && parent->first_child() == &node && !node.next_sibling())
+                if (parent && parent->dom_node() == document->body() && parent->first_child() == &node && !node.next_sibling()) {
+                    if (writing_mode == CSS::WritingMode::HorizontalTb)
+                        record_positioned_decorations(*styled, bounds);
                     return TraversalDecision::Continue;
+                }
                 return TraversalDecision::SkipChildrenAndContinue;
             }
             if (!styled->display().is_block_outside())
@@ -5120,6 +5152,12 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         quick_sort(break_offsets);
         for (auto offset : break_offsets)
             break_kinds.append(to_underlying(forced_breaks.get(offset).value()));
+        Gfx::IntRect source_bounds { {}, area.size() };
+        for (auto& decoration : decorations)
+            decoration.rect.intersect(source_bounds);
+        decorations.remove_all_matching([&](auto const& decoration) {
+            return break_offsets.is_empty() || decoration.rect.is_empty();
+        });
         quick_sort(keep_together, [](auto const& a, auto const& b) { return a.y() > b.y(); });
     }
 
@@ -5153,12 +5191,13 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             return CSSPixelSize { style.content_area.width() / settings.scale, style.content_area.height() / settings.scale };
         };
         bool vertical = writing_mode != CSS::WritingMode::HorizontalTb;
-        if (!vertical && !has_named_pages && all_of(page_styles, [&](auto const& style) { return viewport_for(style) == print_area; }))
+        if (!vertical && !has_named_pages && all_of(page_styles, [&](auto const& style) {
+                return style.paper == page_style.paper && viewport_for(style) == print_area;
+            }))
             return {};
 
         ByteBuffer bytes;
         PrintSnapshot result;
-        result.paper_size = page_style.paper;
         Vector<CSS::PrintPageStyle> sheet_styles;
         Vector<u32> first_elements;
         auto page_class_for = [&](size_t sheet) -> u8 {
@@ -5169,7 +5208,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             auto page_class = page_class_for(sheet);
             if (name.is_empty())
                 return page_styles[page_class];
-            return CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper, name.view());
+            return CSS::resolve_print_page_style(*document, settings, page_class, {}, name.view());
         };
         size_t next = 0;
         auto current_viewport = print_area;
@@ -5253,7 +5292,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             Vector<Gfx::FloatRect> same_page_areas;
             for (size_t i = 0; i < print_page_class_count; ++i)
                 same_page_areas.append(destination);
-            auto page = compositor_context().capture_print_snapshot(source, device_scale, page_style.paper, move(same_page_areas), first_page_is_right, settings.shrink_to_fit, {}, {}, {}, page_background());
+            auto page = compositor_context().capture_print_snapshot(source, device_scale, style.paper, move(same_page_areas), first_page_is_right, settings.shrink_to_fit, {}, {}, {}, page_background());
             if (!page.data.has_value() || page.page_sizes.is_empty() || (!continuous && page.page_sizes.size() != 1)
                 || page.page_sizes.size() > maximum_print_pages - sheet
                 || page.data->size() > maximum_print_snapshot_size - bytes.size())
@@ -5263,7 +5302,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
                 auto index = sheet_styles.size();
                 if (index != sheet) {
                     auto continuation = style_for(index, name);
-                    if (continuation.content_area != style.content_area)
+                    if (continuation.paper != style.paper || continuation.content_area != style.content_area)
                         return {};
                     sheet_styles.append(move(continuation));
                 } else {
@@ -5274,6 +5313,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
                 captured_bytes += size;
                 first_elements.append(first_element ? first_element->style_node_id().value() : 0);
                 result.page_sizes.append(size);
+                result.paper_sizes.append(style.paper);
                 result.page_classes.append(page_class_for(index));
             }
             if (captured_bytes != page.data->size() || bytes.try_append({ page.data->data<u8>(), captured_bytes }).is_error())
@@ -5299,12 +5339,15 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
     }
     if (!publish_print_frame(area.size()))
         return {};
-    snapshot = compositor_context().capture_print_snapshot(area, device_scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background());
+    snapshot = compositor_context().capture_print_snapshot(area, device_scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background(), move(decorations));
     CSS::PrintPageCounters counters;
     for (size_t index = 0; index < snapshot.page_classes.size(); ++index) {
         if (snapshot.page_classes[index] >= page_styles.size())
             return {};
-        page_styles[snapshot.page_classes[index]].append_margin_boxes(*document, snapshot.margin_boxes, counters, index, snapshot.page_classes.size());
+        auto page_class = snapshot.page_classes[index];
+        auto const& style = page_styles[page_class];
+        auto fallback = style.paper == page_style.paper ? style : CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper);
+        fallback.append_margin_boxes(*document, snapshot.margin_boxes, counters, index, snapshot.page_classes.size());
     }
     return snapshot;
 }

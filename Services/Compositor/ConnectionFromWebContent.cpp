@@ -334,20 +334,20 @@ void ConnectionFromWebContent::prepare_remote_descendants_for_screenshot(Composi
     m_compositor_state->prepare_remote_descendants_for_screenshot(*this, request_id, context_id);
 }
 
-Messages::CompositorWebContentServer::CapturePrintSnapshotResponse ConnectionFromWebContent::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background)
+Messages::CompositorWebContentServer::CapturePrintSnapshotResponse ConnectionFromWebContent::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background, Vector<Web::PrintDecoration> decorations)
 {
-    auto result = m_compositor_state->capture_print_snapshot(*this, context_id, area, device_scale, paper_size, page_areas, first_page_is_right, shrink_to_fit, break_offsets, break_kinds, keep_together, page_background);
+    auto result = m_compositor_state->capture_print_snapshot(*this, context_id, area, device_scale, paper_size, page_areas, first_page_is_right, shrink_to_fit, break_offsets, break_kinds, keep_together, page_background, decorations);
     if (result.is_error())
         return { {}, {}, {} };
     auto snapshot = result.release_value();
     return { move(snapshot.data), move(snapshot.page_sizes), move(snapshot.page_classes) };
 }
 
-Messages::CompositorWebContentServer::EncodePrintPdfResponse ConnectionFromWebContent::encode_print_pdf(Web::CompositorContextId context_id, Core::AnonymousBuffer snapshot, Vector<u32> page_sizes, Gfx::FloatSize paper, Vector<Web::PrintMarginBox> margin_boxes, Vector<Compositing::DisplayListFontDescription> fonts, Vector<Compositing::TypefaceRegistration> typefaces, Vector<u8> pages, bool print_backgrounds)
+Messages::CompositorWebContentServer::EncodePrintPdfResponse ConnectionFromWebContent::encode_print_pdf(Web::CompositorContextId context_id, Core::AnonymousBuffer snapshot, Vector<u32> page_sizes, Vector<Gfx::FloatSize> paper_sizes, Vector<Web::PrintMarginBox> margin_boxes, Vector<Compositing::DisplayListFontDescription> fonts, Vector<Compositing::TypefaceRegistration> typefaces, Vector<u8> pages, bool print_backgrounds)
 {
     if (m_compositor_state->check_context_owner(context_id, web_content_client_id()) != CompositorState::ContextOwnerCheckResult::OwnedByClient)
         return { {} };
-    auto pdf = Compositor::encode_print_pdf(snapshot, page_sizes, paper, margin_boxes, fonts, typefaces, pages, print_backgrounds);
+    auto pdf = Compositor::encode_print_pdf(snapshot, page_sizes, paper_sizes, margin_boxes, fonts, typefaces, pages, print_backgrounds);
     if (pdf.is_error())
         return { {} };
     return { pdf.release_value() };

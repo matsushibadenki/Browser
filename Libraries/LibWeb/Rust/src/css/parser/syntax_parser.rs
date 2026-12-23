@@ -2545,6 +2545,20 @@ fn collect_descriptors<'a>(
             continue;
         };
         let longhands = descriptor_longhands(at_rule, descriptor.id);
+        if !longhands.is_empty() && crate::css::style_compute::value_is_css_wide_keyword(&descriptor.value) {
+            for longhand in longhands {
+                append_collected_descriptor(
+                    &mut descriptors,
+                    DescriptorData {
+                        id: longhand.descriptor_id,
+                        important: declaration.important && at_rule == 1,
+                        name: CssString::from_utf16(&longhand.name.encode_utf16().collect::<Vec<_>>()),
+                        value: descriptor.value.clone(),
+                    },
+                );
+            }
+            continue;
+        }
         if !longhands.is_empty()
             && let StyleValueData::Shorthand(shorthand_payload) = descriptor.value.as_ref()
         {
