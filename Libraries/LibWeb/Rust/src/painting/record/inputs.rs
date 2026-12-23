@@ -27,6 +27,7 @@ pub(crate) struct UncapturedContentInputs {
     pub has_navigable_container_with_composited_context: bool,
     pub chrome_metrics: FfiChromeMetrics,
     pub paint_viewport_scrollbars: bool,
+    pub suppress_backgrounds: bool,
     pub middle_button_scroll_origin: Option<CssPixelPoint>,
     pub canvas_color: Color,
     pub background_color: Color,

@@ -5,6 +5,7 @@ set(SOURCES
     CanvasHost.cpp
     ColorSpaceSkia.cpp
     CompositorState.cpp
+    PrintPDF.cpp
     ContextRasterTargets.cpp
     DisplayListRasterCache.cpp
     DrawnResources.cpp
@@ -61,7 +62,7 @@ target_include_directories(compositorservice PRIVATE ${LADYBIRD_SOURCE_DIR}/Serv
 target_link_libraries(Compositor PRIVATE compositorservice LibCore LibGfx LibMain LibPlatformFeatures LibSandbox)
 # ANGLE must precede Skia so macOS GLES symbols bind to ANGLE rather than the
 # OpenGL framework pulled in by Skia.
-target_link_libraries(compositorservice PRIVATE LibCore LibGfx LibImageDecoderClient LibIPC LibMediaCodecs LibCompositing compositor_core ${ANGLE_TARGETS} skia ZLIB::ZLIB)
+target_link_libraries(compositorservice PRIVATE LibCore LibGfx LibImageDecoderClient LibIPC LibMediaCodecs LibCompositing compositor_core ${ANGLE_TARGETS} skia harfbuzz ZLIB::ZLIB)
 
 if (HAS_FONTCONFIG)
     target_link_libraries(compositorservice PRIVATE Fontconfig::Fontconfig)

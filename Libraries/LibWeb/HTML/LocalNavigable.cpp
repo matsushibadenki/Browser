@@ -4863,27 +4863,30 @@ bool LocalNavigable::paint_next_frame_if_needed(DOM::UpdateLayoutReason layout_r
     return true;
 }
 
-PrintSnapshot LocalNavigable::capture_print_snapshot()
+PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settings)
 {
     if (!has_compositor_context() || !compositor_context().ready_for_frame())
         return {};
 
     auto document = GC::Root { *active_document() };
-    Gfx::FloatSize default_area { default_print_paper.width() - 2 * default_print_margin, default_print_paper.height() - 2 * default_print_margin };
+    Gfx::FloatSize default_area {
+        max(1.f, settings.paper.width() - settings.margins[1] - settings.margins[3]),
+        max(1.f, settings.paper.height() - settings.margins[0] - settings.margins[2]),
+    };
     document->set_print_media(true, CSSPixelSize { default_area.width(), default_area.height() });
-    auto page_style = CSS::resolve_print_page_style(*document);
+    auto page_style = CSS::resolve_print_page_style(*document, settings);
     Array<CSS::PrintPageStyle, print_page_class_count> page_styles;
     Vector<Gfx::FloatRect> page_areas;
     auto flow_width = page_style.paper.width() * 3;
     for (u8 page_class = 0; page_class < print_page_class_count; ++page_class) {
         auto& style = page_styles[page_class];
-        style = CSS::resolve_print_page_style(*document, page_class, page_style.paper);
+        style = CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper);
         page_areas.append(style.content_area);
         // Lay out one continuous flow at a width that fits every nonblank page.
         if (!(page_class & print_page_blank))
             flow_width = min(flow_width, style.content_area.width());
     }
-    CSSPixelSize print_area { flow_width, page_style.content_area.height() };
+    CSSPixelSize print_area { flow_width / settings.scale, page_style.content_area.height() / settings.scale };
     auto const scroll_origin = viewport_rect().location();
     auto descendants = hosted_inclusive_descendant_navigables();
     document->set_print_media(true, print_area);
@@ -4964,7 +4967,12 @@ PrintSnapshot LocalNavigable::capture_print_snapshot()
             auto before = static_cast<CSS::BreakBetween>(break_values.break_before);
             auto after = static_cast<CSS::BreakBetween>(break_values.break_after);
             auto inside = static_cast<CSS::BreakInside>(break_values.break_inside);
-            add_forced_break(device_bounds.y(), before);
+            if (before != CSS::BreakBetween::Auto) {
+                // A forced break preserves the margin of the following box.
+                auto margin_top = Painting::box_model(node).margin.top;
+                auto start = page().enclosing_device_rect({ { bounds.x(), bounds.y() - max(CSSPixels {}, margin_top) }, bounds.size() });
+                add_forced_break(max(0, start.y().value()), before);
+            }
             add_forced_break(device_bounds.bottom(), after);
             if (keep_together.size() < maximum_print_breaks && first_is_one_of(inside, CSS::BreakInside::Avoid, CSS::BreakInside::AvoidPage))
                 keep_together.append(device_bounds);
@@ -4990,17 +4998,17 @@ PrintSnapshot LocalNavigable::capture_print_snapshot()
         if (descendant.ptr() == this || !descendant->active_document() || !descendant->has_compositor_context())
             continue;
         descendant->active_document()->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
-        descendant->commit_frame({ .for_printing = true });
+        descendant->commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds });
     }
 
-    if (!commit_frame({ .for_printing = true, .records_whole_document = true, .canvas_fill_rect = Gfx::IntRect { {}, area.size() } }))
+    if (!commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds, .records_whole_document = true, .canvas_fill_rect = Gfx::IntRect { {}, area.size() } }))
         return {};
 
     main_thread_event_loop().take_committed_frames_in();
     if (!has_compositor_context())
         return {};
 
-    auto snapshot = compositor_context().capture_print_snapshot(area, page().client().device_pixels_per_css_pixel(), page_style.paper, move(page_areas), first_page_is_right, move(break_offsets), move(break_kinds), move(keep_together));
+    auto snapshot = compositor_context().capture_print_snapshot(area, page().client().device_pixels_per_css_pixel() / settings.scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together));
     for (size_t index = 0; index < snapshot.page_classes.size(); ++index) {
         if (snapshot.page_classes[index] >= page_styles.size())
             return {};

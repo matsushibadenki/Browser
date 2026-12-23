@@ -8,6 +8,7 @@ set(SOURCES
     WebContentCompositorHost.cpp
     WebDriverBiDi.cpp
     WebDriverConnection.cpp
+    WebDriverPrint.cpp
     WebUIConnection.cpp
     Worker/ConnectionFromClient.cpp
     Worker/DedicatedWorkerThreadLink.cpp

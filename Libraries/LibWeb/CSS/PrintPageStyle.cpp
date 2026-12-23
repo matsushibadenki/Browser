@@ -37,11 +37,13 @@ static Optional<double> resolve_length(StyleValue const& value, Length::Resoluti
     return {};
 }
 
-static Gfx::FloatSize named_paper_size(Keyword keyword)
+static Gfx::FloatSize named_paper_size(Keyword keyword, Gfx::FloatSize fallback)
 {
     auto mm = [](float width, float height) { return Gfx::FloatSize { width, height }.scaled(css_pixels_per_millimeter); };
     auto inches = [](float width, float height) { return Gfx::FloatSize { width, height }.scaled(css_pixels_per_inch); };
     switch (keyword) {
+    case Keyword::A4:
+        return default_print_paper;
     case Keyword::A5:
         return mm(148, 210);
     case Keyword::A3:
@@ -61,29 +63,31 @@ static Gfx::FloatSize named_paper_size(Keyword keyword)
     case Keyword::Ledger:
         return inches(11, 17);
     default:
-        return default_print_paper;
+        return fallback;
     }
 }
 
-static Gfx::FloatSize resolve_paper_size(StyleValue const* value, Length::ResolutionContext const& context)
+static Gfx::FloatSize resolve_paper_size(StyleValue const* value, Length::ResolutionContext const& context, Gfx::FloatSize fallback)
 {
     if (!value)
-        return default_print_paper;
+        return fallback;
     auto const* first = value;
     auto const* second = value;
     StyleValueVector values;
     if (value->is_value_list()) {
         values = value->as_value_list().values();
         first = values[0].ptr();
-        second = values[1].ptr();
+        if (values.size() > 1)
+            second = values[1].ptr();
     }
 
     if (auto width = resolve_length(*first, context); width.has_value() && *width > 0) {
         if (auto height = resolve_length(*second, context); height.has_value() && *height > 0)
             return { static_cast<float>(*width), static_cast<float>(*height) };
     }
-    auto paper = named_paper_size(first->to_keyword());
-    if (first->to_keyword() == Keyword::Landscape || second->to_keyword() == Keyword::Landscape)
+    auto paper = named_paper_size(first->to_keyword(), fallback);
+    if (((first->to_keyword() == Keyword::Landscape || second->to_keyword() == Keyword::Landscape) && paper.width() < paper.height())
+        || ((first->to_keyword() == Keyword::Portrait || second->to_keyword() == Keyword::Portrait) && paper.width() > paper.height()))
         paper = { paper.height(), paper.width() };
     return paper;
 }
@@ -259,7 +263,7 @@ void PrintPageStyle::append_margin_boxes(Vector<PrintMarginBox>& boxes, u32 page
     }
 }
 
-PrintPageStyle resolve_print_page_style(DOM::Document const& document, u8 page_class, Optional<Gfx::FloatSize> paper)
+PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSettings const& settings, u8 page_class, Optional<Gfx::FloatSize> paper)
 {
     Vector<Parser::ValueParserFFI::NativeStyleSheet const*> sheets;
     document.style_scope().for_each_css_and_adopted_style_sheet([&](StyleSheetState& sheet) {
@@ -276,9 +280,9 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, u8 page_c
         }) };
 
     auto context = Length::ResolutionContext::for_document(document);
-    auto paper_size = paper.has_value() ? *paper : resolve_paper_size(descriptors.descriptor(DescriptorID::Size).ptr(), context);
+    auto paper_size = paper.has_value() ? *paper : resolve_paper_size(descriptors.descriptor(DescriptorID::Size).ptr(), context, settings.paper);
     if (!is_valid_print_paper(paper_size))
-        paper_size = default_print_paper;
+        paper_size = settings.paper;
     context.viewport_rect = { {}, CSSPixelSize { paper_size.width(), paper_size.height() } };
 
     constexpr Array margins { DescriptorID::MarginTop, DescriptorID::MarginRight, DescriptorID::MarginBottom, DescriptorID::MarginLeft };
@@ -290,7 +294,7 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, u8 page_c
         auto basis = Length::make_px(axis);
         auto margin = descriptors.descriptor(margins[side]);
         auto padding = descriptors.descriptor(paddings[side]);
-        margin_insets[side] = clamp(margin ? resolve_length(*margin, context, basis).value_or(default_print_margin) : default_print_margin,
+        margin_insets[side] = clamp(margin ? resolve_length(*margin, context, basis).value_or(settings.margins[side]) : settings.margins[side],
             -static_cast<double>(axis), static_cast<double>(axis));
         auto padding_size = padding ? resolve_length(*padding, context, basis).value_or(0) : 0;
         content_insets[side] = clamp(margin_insets[side] + padding_size, -static_cast<double>(axis), static_cast<double>(axis));

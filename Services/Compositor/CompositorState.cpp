@@ -852,7 +852,7 @@ void CompositorState::request_screenshot(Compositing::ScreenshotRequestId reques
 
 static Compositing::RustFFI::CanvasAtStart canvas_at_start_of(RustFFI::TargetState const&);
 
-ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together)
+ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together)
 {
     if (check_context_owner(context_id, client.web_content_client_id()) != ContextOwnerCheckResult::OwnedByClient)
         return Error::from_string_literal("Invalid print context");
@@ -883,7 +883,8 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
         auto rect = Gfx::enclosing_int_rect(page_area.scaled(Web::print_pixels_per_css_pixel));
         raster_rects[index] = rect;
         if (!(index & Web::print_page_blank)) {
-            scale = min(scale, static_cast<double>(rect.width()) / area.width());
+            if (shrink_to_fit)
+                scale = min(scale, static_cast<double>(rect.width()) / area.width());
             maximum_page_height = max(maximum_page_height, rect.height());
         }
     }
@@ -965,12 +966,18 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
 
         auto current_class = page_class(false);
         auto const& raster_rect = raster_rects[current_class];
-        auto end = min(printed_height + raster_rect.height(), output_height);
+        auto precise_rect = page_areas[current_class].scaled(Web::print_pixels_per_css_pixel);
+        auto page_capacity = max(1, static_cast<int>(round(precise_rect.height())));
+        // Round the content height independently of its position on the sheet.
+        // A sub-pixel margin origin must not move the next page's cut.
+        auto end = output_height - printed_height <= raster_rect.height()
+            ? output_height
+            : printed_height + page_capacity;
         bool forced_break = next_break < break_offsets.size() && raster_offset(break_offsets[next_break]) <= end;
         if (forced_break)
             end = raster_offset(break_offsets[next_break]);
         else if (end < output_height)
-            end = earlier_keep_together_boundary(printed_height, end, raster_rect.height());
+            end = earlier_keep_together_boundary(printed_height, end, page_capacity);
 
         auto painted_rect = Gfx::IntRect { raster_rect.location(), { raster_rect.width(), end - printed_height } }.intersected(target->rect());
         target->canvas().clear(SK_ColorWHITE);
@@ -978,8 +985,8 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
             auto start = canvas_at_start_of({
                 .scale_x = static_cast<float>(scale),
                 .scale_y = static_cast<float>(scale),
-                .translate_x = static_cast<float>(raster_rect.x() - area.x() * scale),
-                .translate_y = static_cast<float>(raster_rect.y() - area.y() * scale - printed_height),
+                .translate_x = static_cast<float>(precise_rect.x() - area.x() * scale),
+                .translate_y = static_cast<float>(precise_rect.y() - area.y() * scale - printed_height),
                 .device_clip = painted_rect,
             });
             SkiaPainter painter { *target, start, resources, PainterOptions { .draws_text_unhinted_and_uncached = true } };
@@ -988,12 +995,12 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
                 return Error::from_string_literal("Print frame unavailable");
         }
 
-        if (!forced_break && end - printed_height == raster_rect.height() && end < output_height
-            && !painted_rect.is_empty() && painted_rect.bottom() == raster_rect.bottom()) {
+        if (!forced_break && end - printed_height == page_capacity && end < output_height
+            && !painted_rect.is_empty() && painted_rect.bottom() == raster_rect.y() + page_capacity) {
             // Prefer a white band near the bottom of a naturally overflowing page.
             constexpr int maximum_break_adjustment = Web::print_resolution / 3;
             constexpr int minimum_whitespace_band = Web::print_resolution / 50;
-            auto raster_end = raster_rect.bottom();
+            auto raster_end = painted_rect.bottom();
             int consecutive_empty_rows = 0;
             for (int y = raster_end - 1; y >= max(painted_rect.top(), raster_end - maximum_break_adjustment); --y) {
                 ReadonlySpan<u32> pixels { bitmap->scanline(y) + painted_rect.x(), static_cast<size_t>(painted_rect.width()) };
@@ -1003,7 +1010,7 @@ ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFr
                 }
                 if (++consecutive_empty_rows == minimum_whitespace_band) {
                     auto white_start = y + minimum_whitespace_band;
-                    end = earlier_keep_together_boundary(printed_height, printed_height + white_start - raster_rect.y(), raster_rect.height());
+                    end = earlier_keep_together_boundary(printed_height, printed_height + white_start - raster_rect.y(), page_capacity);
                     SkPaint white;
                     white.setColor(SK_ColorWHITE);
                     target->canvas().drawRect(SkRect::MakeLTRB(painted_rect.left(), raster_rect.y() + end - printed_height,

@@ -29,6 +29,7 @@ pub struct FfiRecordingInputs {
     pub wheel_event_listener_state_generation: u64,
     pub chrome_metrics: crate::painting::ffi::FfiChromeMetrics,
     pub paint_viewport_scrollbars: bool,
+    pub suppress_backgrounds: bool,
     pub middle_button_scroll_active: bool,
     pub middle_button_scroll_origin: used_values::FfiCssPixelPoint,
     pub canvas_fill_rect: used_values::OptionalIntRect,
@@ -158,6 +159,7 @@ impl FfiRecordingInputs {
                 has_navigable_container_with_composited_context: self.has_navigable_container_with_composited_context,
                 chrome_metrics: self.chrome_metrics,
                 paint_viewport_scrollbars: self.paint_viewport_scrollbars,
+                suppress_backgrounds: self.suppress_backgrounds,
                 middle_button_scroll_origin: self
                     .middle_button_scroll_active
                     .then(|| self.middle_button_scroll_origin.into()),

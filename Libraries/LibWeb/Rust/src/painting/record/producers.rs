@@ -97,6 +97,9 @@ impl<O: Observer> PaintRecorder<'_, O> {
             // and the used color scheme of the embedded document’s root element do not match,
             // then the UA must use an opaque canvas of the Canvas color appropriate to the
             // embedded document’s used color scheme instead of a transparent canvas.
+            if inputs.uncaptured.suppress_backgrounds {
+                return;
+            }
             if inputs.opaque_canvas {
                 this.recorder.fill_rect(
                     inputs.bitmap_rect,

@@ -392,7 +392,7 @@ void WebDriverConnection::run_command(u64 command_id, Optional<Web::HTML::CrossP
         if (name == "take_element_screenshot"sv)
             return asynchronous(take_element_screenshot(argument(0), screenshot_request_id));
         if (name == "print_page"sv)
-            return synchronous(print_page(move(payload)));
+            return asynchronous(print_page(move(payload)));
         if (name == "ensure_top_level_browsing_context_is_open"sv)
             return synchronous(ensure_top_level_browsing_context_is_open());
         if (name == "wait_for_navigation"sv)
@@ -2637,13 +2637,6 @@ Web::WebDriver::Response WebDriverConnection::take_element_screenshot(String ele
     }));
 
     return JsonValue {};
-}
-
-// 18.1 Print Page, https://w3c.github.io/webdriver/#dfn-print-page
-Web::WebDriver::Response WebDriverConnection::print_page(JsonValue payload)
-{
-    dbgln("FIXME: WebDriverConnection::print_page({})", payload);
-    return Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::UnsupportedOperation, "Print not implemented"sv);
 }
 
 // https://w3c.github.io/webdriver/#dfn-set-the-current-browsing-context

@@ -25,6 +25,6 @@ struct PrintPageStyle {
     void append_margin_boxes(Vector<PrintMarginBox>&, u32 page_index, u32 page_count) const;
 };
 
-PrintPageStyle resolve_print_page_style(DOM::Document const&, u8 page_class = print_page_class_count, Optional<Gfx::FloatSize> paper = {});
+PrintPageStyle resolve_print_page_style(DOM::Document const&, PrintSettings const&, u8 page_class = print_page_class_count, Optional<Gfx::FloatSize> paper = {});
 
 }

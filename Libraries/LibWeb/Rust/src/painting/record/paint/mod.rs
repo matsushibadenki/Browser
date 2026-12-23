@@ -246,7 +246,10 @@ pub(crate) fn paint_base_with<O: Observer>(
         return;
     }
     let fragment_count = crate::painting::paintable_geometry::fragment_count(recorder.source, paintable);
-    if phase == PaintPhase::Background && !facts.empty_cells_property_applies {
+    if phase == PaintPhase::Background
+        && !facts.empty_cells_property_applies
+        && !recorder.inputs.uncaptured.suppress_backgrounds
+    {
         paint_backdrop_filter(recorder, paintable, &facts);
         if fragment_count > 1 {
             paint_background_of_fragments(recorder, paintable, &facts, fragment_count);

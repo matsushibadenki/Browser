@@ -19,6 +19,7 @@ inline constexpr i32 default_force_dark_background_threshold = 205;
 struct PaintConfig {
     bool paint_overlay { false };
     bool for_printing { false };
+    bool suppress_backgrounds { false };
     // Cuts what a recording keeps for the next one to copy from as finely as it goes. Tests of what a change records
     // again ask for it: their pages are too small to span the rows a recording is otherwise cut along.
     bool records_in_finest_runs { false };

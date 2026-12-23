@@ -504,6 +504,7 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
     inputs.has_blocking_wheel_event_region_covering_viewport = has_root_blocking_wheel_event_listener;
     inputs.wheel_event_listener_state_generation = document.page().wheel_event_listener_state_generation();
     inputs.chrome_metrics = document.page().chrome_metrics();
+    inputs.suppress_backgrounds = config.suppress_backgrounds;
     inputs.paint_viewport_scrollbars = !config.for_printing && should_paint_viewport_scrollbars();
     if (auto navigable = document.navigable(); navigable && !config.for_printing) {
         if (auto origin = navigable->middle_button_scroll_origin(); origin.has_value()) {

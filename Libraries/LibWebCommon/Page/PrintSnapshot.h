@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/Array.h>
 #include <AK/Math.h>
 #include <AK/Optional.h>
 #include <AK/Types.h>
@@ -45,6 +46,15 @@ inline Gfx::IntSize print_bitmap_size(Gfx::FloatSize paper)
         static_cast<int>(round(paper.height() * print_pixels_per_css_pixel)),
     };
 }
+
+struct PrintSettings {
+    Gfx::FloatSize paper { default_print_paper };
+    // Top, right, bottom, left.
+    Array<float, 4> margins { default_print_margin, default_print_margin, default_print_margin, default_print_margin };
+    float scale { 1 };
+    bool shrink_to_fit { true };
+    bool print_backgrounds { true };
+};
 
 enum class PrintBreak : u8 {
     Page,
