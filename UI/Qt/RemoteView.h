@@ -427,6 +427,7 @@ public:
     decltype(Hub::View::on_enter_tooltip_area) on_enter_tooltip_area;
     decltype(Hub::View::on_leave_tooltip_area) on_leave_tooltip_area;
     decltype(Hub::View::on_content_blocking_change) on_content_blocking_change;
+    decltype(Hub::View::on_request_print_preview) on_request_print_preview;
     decltype(Hub::View::on_request_alert) on_request_alert;
     decltype(Hub::View::on_request_before_unload) on_request_before_unload;
     decltype(Hub::View::on_request_confirm) on_request_confirm;

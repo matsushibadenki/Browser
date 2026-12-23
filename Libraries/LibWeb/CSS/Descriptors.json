@@ -156,6 +156,36 @@
           "crop || cross"
         ]
       },
+      "padding": {
+        "initial": "0",
+        "syntax": [
+          "<'padding'>"
+        ]
+      },
+      "padding-bottom": {
+        "initial": "0",
+        "syntax": [
+          "<'padding-bottom'>"
+        ]
+      },
+      "padding-left": {
+        "initial": "0",
+        "syntax": [
+          "<'padding-left'>"
+        ]
+      },
+      "padding-right": {
+        "initial": "0",
+        "syntax": [
+          "<'padding-right'>"
+        ]
+      },
+      "padding-top": {
+        "initial": "0",
+        "syntax": [
+          "<'padding-top'>"
+        ]
+      },
       "page-orientation": {
         "initial": "upright",
         "syntax": [

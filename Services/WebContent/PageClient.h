@@ -30,6 +30,7 @@
 #include <LibWebCommon/HTML/FileFilter.h>
 #include <LibWebCommon/HTML/ReplicatedNavigableState.h>
 #include <LibWebCommon/Page/PageId.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <LibWebCommon/Page/QueuedInputEvent.h>
 #include <LibWebCommon/PixelUnits.h>
 #include <LibWebCommon/StorageAPI/StorageEndpoint.h>
@@ -288,6 +289,7 @@ private:
     virtual void page_did_request_hyperlink_download(Web::HTML::SerializedEnvironmentSettingsObject const&, URL::URL const&, Optional<ByteString> const& proposed_filename, Web::ReferrerPolicy::ReferrerPolicy) override;
     virtual void page_did_change_accessibility_focus(Web::UniqueNodeID) override;
 
+    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Gfx::FloatSize, Vector<Web::PrintMarginBox>) override;
     virtual void page_did_request_alert(Utf16String const&) override;
     virtual void page_did_request_before_unload(Web::HTML::CrossProcessId check_id, String const&) override;
     virtual void page_did_request_confirm(Utf16String const&) override;

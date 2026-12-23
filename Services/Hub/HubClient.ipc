@@ -1,3 +1,4 @@
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <AK/JsonValue.h>
 #include <LibHTTP/Header.h>
 #include <LibCompositing/Types.h>
@@ -7,6 +8,7 @@
 #include <LibGfx/DrmRenderNode.h>
 #include <LibGfx/GpuDeviceIdentity.h>
 #include <LibGfx/Point.h>
+#include <LibCore/AnonymousBuffer.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <LibGfx/Rect.h>
 #include <LibGfx/SharedImage.h>
@@ -549,6 +551,7 @@ endpoint HubClient
     view_enter_tooltip_area(u64 view_id, ByteString tooltip) =|
     view_leave_tooltip_area(u64 view_id) =|
     view_content_blocking_change(u64 view_id, WebView::ContentBlockingSnapshot snapshot) =|
+    view_request_print_preview(u64 view_id, u64 answer_id, Optional<Core::AnonymousBuffer> snapshot, Vector<u32> page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes) =|
     view_request_alert(u64 view_id, Utf16String message) =|
     view_request_confirm(u64 view_id, Utf16String message) =|
     view_request_prompt(u64 view_id, Utf16String message, Utf16String default_value) =|

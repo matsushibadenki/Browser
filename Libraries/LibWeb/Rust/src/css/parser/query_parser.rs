@@ -3066,8 +3066,20 @@ fn evaluate_media_query(query: &MediaQuery, environment: MediaEnvironment<'_>) -
     let mut result = match query.media_type.as_ref().map(CssString::units) {
         None => MatchResult::True,
         Some(media_type) if equals_ascii_case_insensitive(media_type, b"all") => MatchResult::True,
-        Some(media_type) if equals_ascii_case_insensitive(media_type, b"screen") => MatchResult::True,
-        Some(media_type) if equals_ascii_case_insensitive(media_type, b"print") => MatchResult::False,
+        Some(media_type) if equals_ascii_case_insensitive(media_type, b"screen") => {
+            if environment.features.is_some_and(|features| features.printing) {
+                MatchResult::False
+            } else {
+                MatchResult::True
+            }
+        }
+        Some(media_type) if equals_ascii_case_insensitive(media_type, b"print") => {
+            if environment.features.is_some_and(|features| features.printing) {
+                MatchResult::True
+            } else {
+                MatchResult::False
+            }
+        }
         Some(_) => MatchResult::False,
     };
     if result != MatchResult::False

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Array.h>
 #include <AK/Math.h>
 #include <AK/Random.h>
 #include <AK/StdLibExtras.h>
@@ -29,10 +30,13 @@
 #include <LibGfx/ExportFormat.h>
 #include <LibIPC/Message.h>
 #include <LibIPC/RawAttachment.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <LibWebCommon/Page/Screenshot.h>
 #include <core/SkCanvas.h>
 #include <core/SkImage.h>
+#include <core/SkPaint.h>
 #include <core/SkSurface.h>
+#include <zlib.h>
 
 #ifdef USE_DIRECTX
 #    include <LibGfx/Direct3DContext.h>
@@ -844,6 +848,178 @@ void CompositorState::request_screenshot(Compositing::ScreenshotRequestId reques
     // The Browser asks for each screenshot once, and again only of a Compositor that has replaced the one it asked.
     VERIFY(!m_requested_screenshots.contains(request_id));
     m_requested_screenshots.set(request_id, client.web_content_client_id());
+}
+
+static Compositing::RustFFI::CanvasAtStart canvas_at_start_of(RustFFI::TargetState const&);
+
+ErrorOr<Web::PrintSnapshot> CompositorState::capture_print_snapshot(ConnectionFromWebContent& client, Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, ReadonlySpan<Gfx::FloatRect> page_areas, bool first_page_is_right, ReadonlySpan<i32> break_offsets, ReadonlySpan<u8> break_kinds, ReadonlySpan<Gfx::IntRect> keep_together)
+{
+    if (check_context_owner(context_id, client.web_content_client_id()) != ContextOwnerCheckResult::OwnedByClient)
+        return Error::from_string_literal("Invalid print context");
+
+    constexpr int maximum_source_extent = 1 << 24;
+    if (area.is_empty() || area.width() > maximum_source_extent || area.height() > maximum_source_extent
+        || area.x() < -maximum_source_extent || area.x() > maximum_source_extent
+        || area.y() < -maximum_source_extent || area.y() > maximum_source_extent
+        || !(device_scale >= 0.01 && device_scale <= 100))
+        return Error::from_string_literal("Invalid print area");
+
+    if (!Web::is_valid_print_paper(paper_size)
+        || page_areas.size() != Web::print_page_class_count
+        || break_offsets.size() != break_kinds.size()
+        || break_offsets.size() > Web::maximum_print_breaks || keep_together.size() > Web::maximum_print_breaks)
+        return Error::from_string_literal("Invalid print page geometry");
+
+    Array<Gfx::IntRect, Web::print_page_class_count> raster_rects;
+    auto scale = Web::print_pixels_per_css_pixel / device_scale;
+    int maximum_page_height = 0;
+    for (size_t index = 0; index < page_areas.size(); ++index) {
+        auto const& page_area = page_areas[index];
+        if (!(page_area.width() >= 1 && page_area.width() <= 3 * paper_size.width())
+            || !(page_area.height() >= 1 && page_area.height() <= 3 * paper_size.height())
+            || !(page_area.x() >= -paper_size.width() && page_area.x() <= paper_size.width())
+            || !(page_area.y() >= -paper_size.height() && page_area.y() <= paper_size.height()))
+            return Error::from_string_literal("Invalid print page area");
+        auto rect = Gfx::enclosing_int_rect(page_area.scaled(Web::print_pixels_per_css_pixel));
+        raster_rects[index] = rect;
+        if (!(index & Web::print_page_blank)) {
+            scale = min(scale, static_cast<double>(rect.width()) / area.width());
+            maximum_page_height = max(maximum_page_height, rect.height());
+        }
+    }
+
+    i32 previous_break = 0;
+    for (size_t index = 0; index < break_offsets.size(); ++index) {
+        if (break_offsets[index] < previous_break || break_offsets[index] >= area.height()
+            || break_kinds[index] > to_underlying(Web::PrintBreak::EvenPage))
+            return Error::from_string_literal("Invalid print break");
+        previous_break = break_offsets[index];
+    }
+    for (auto const& box : keep_together) {
+        if (box.y() < -maximum_source_extent || box.y() > maximum_source_extent
+            || box.height() < 0 || box.height() > maximum_source_extent)
+            return Error::from_string_literal("Invalid print box");
+    }
+
+    auto scaled_height = ceil(area.height() * scale);
+    if (scaled_height > static_cast<int>(Web::maximum_print_pages) * maximum_page_height)
+        return Error::from_string_literal("Print job exceeds page limit");
+    auto output_height = static_cast<int>(scaled_height);
+
+    auto bitmap = TRY(Gfx::Bitmap::create(Gfx::BitmapFormat::BGRx8888, Web::print_bitmap_size(paper_size)));
+    auto target = Gfx::PaintingSurface::wrap_bitmap(*bitmap);
+    auto const raw_size = bitmap->size_in_bytes();
+    auto compressed_page = TRY(ByteBuffer::create_uninitialized(compressBound(raw_size)));
+    auto capture_time = now_nanoseconds();
+    auto const& resources = presented_context(context_id).page_painter_resources;
+    ByteBuffer pages;
+    Vector<u32> page_sizes;
+    Vector<u8> page_classes;
+
+    size_t next_break = 0;
+    bool first_page_is_even = !break_offsets.is_empty() && break_offsets.first() == 0
+        && break_kinds.first() == to_underlying(Web::PrintBreak::EvenPage);
+    auto next_page_is_odd = [&] { return (page_sizes.size() % 2 == 0) != first_page_is_even; };
+    auto page_class = [&](bool blank) -> u8 {
+        return (page_sizes.is_empty() ? Web::print_page_first : 0)
+            | (next_page_is_odd() != first_page_is_right ? Web::print_page_left : 0)
+            | (blank ? Web::print_page_blank : 0);
+    };
+    auto store_page = [&](u8 page_class) -> ErrorOr<void> {
+        if (page_sizes.size() >= Web::maximum_print_pages)
+            return Error::from_string_literal("Print job exceeds page limit");
+        unsigned long compressed_size = compressed_page.size();
+        if (compress2(compressed_page.data(), &compressed_size, bitmap->scanline_u8(0), raw_size, Z_BEST_SPEED) != Z_OK
+            || compressed_size > Web::maximum_print_snapshot_size - pages.size())
+            return Error::from_string_literal("Print job exceeds snapshot limit");
+        TRY(pages.try_append(compressed_page.bytes().trim(compressed_size)));
+        TRY(page_sizes.try_append(compressed_size));
+        TRY(page_classes.try_append(page_class));
+        return {};
+    };
+
+    auto raster_offset = [&](int offset) { return static_cast<int>(round(offset * scale)); };
+    auto earlier_keep_together_boundary = [&](int page_start, int page_end, int page_height) {
+        // The renderer sends these boxes in descending top-edge order. A box can move the
+        // break back to its top, which can in turn intersect an earlier box.
+        for (auto const& box : keep_together) {
+            auto start = round(box.y() * scale);
+            if (start <= page_start || start >= page_end)
+                continue;
+            auto end = round(box.bottom() * scale);
+            if (end > page_end && end - start <= page_height)
+                page_end = static_cast<int>(start);
+        }
+        return page_end;
+    };
+
+    for (int printed_height = 0; printed_height < output_height;) {
+        // A side-specific break can require a blank sheet before this band of content.
+        for (; next_break < break_offsets.size() && raster_offset(break_offsets[next_break]) <= printed_height; ++next_break) {
+            auto kind = static_cast<Web::PrintBreak>(break_kinds[next_break]);
+            if ((kind == Web::PrintBreak::OddPage && !next_page_is_odd()) || (kind == Web::PrintBreak::EvenPage && next_page_is_odd())) {
+                target->canvas().clear(SK_ColorWHITE);
+                TRY(store_page(page_class(true)));
+            }
+        }
+
+        auto current_class = page_class(false);
+        auto const& raster_rect = raster_rects[current_class];
+        auto end = min(printed_height + raster_rect.height(), output_height);
+        bool forced_break = next_break < break_offsets.size() && raster_offset(break_offsets[next_break]) <= end;
+        if (forced_break)
+            end = raster_offset(break_offsets[next_break]);
+        else if (end < output_height)
+            end = earlier_keep_together_boundary(printed_height, end, raster_rect.height());
+
+        auto painted_rect = Gfx::IntRect { raster_rect.location(), { raster_rect.width(), end - printed_height } }.intersected(target->rect());
+        target->canvas().clear(SK_ColorWHITE);
+        if (!painted_rect.is_empty()) {
+            auto start = canvas_at_start_of({
+                .scale_x = static_cast<float>(scale),
+                .scale_y = static_cast<float>(scale),
+                .translate_x = static_cast<float>(raster_rect.x() - area.x() * scale),
+                .translate_y = static_cast<float>(raster_rect.y() - area.y() * scale - printed_height),
+                .device_clip = painted_rect,
+            });
+            SkiaPainter painter { *target, start, resources, PainterOptions { .draws_text_unhinted_and_uncached = true } };
+            auto raster_painter = painter.raster_painter();
+            if (!RustFFI::compositor_core_replay_for_print(m_core, context_id.value(), &raster_painter, capture_time))
+                return Error::from_string_literal("Print frame unavailable");
+        }
+
+        if (!forced_break && end - printed_height == raster_rect.height() && end < output_height
+            && !painted_rect.is_empty() && painted_rect.bottom() == raster_rect.bottom()) {
+            // Prefer a white band near the bottom of a naturally overflowing page.
+            constexpr int maximum_break_adjustment = Web::print_resolution / 3;
+            constexpr int minimum_whitespace_band = Web::print_resolution / 50;
+            auto raster_end = raster_rect.bottom();
+            int consecutive_empty_rows = 0;
+            for (int y = raster_end - 1; y >= max(painted_rect.top(), raster_end - maximum_break_adjustment); --y) {
+                ReadonlySpan<u32> pixels { bitmap->scanline(y) + painted_rect.x(), static_cast<size_t>(painted_rect.width()) };
+                if (!all_of(pixels, [](u32 pixel) { return (pixel & 0x00ffffff) == 0x00ffffff; })) {
+                    consecutive_empty_rows = 0;
+                    continue;
+                }
+                if (++consecutive_empty_rows == minimum_whitespace_band) {
+                    auto white_start = y + minimum_whitespace_band;
+                    end = earlier_keep_together_boundary(printed_height, printed_height + white_start - raster_rect.y(), raster_rect.height());
+                    SkPaint white;
+                    white.setColor(SK_ColorWHITE);
+                    target->canvas().drawRect(SkRect::MakeLTRB(painted_rect.left(), raster_rect.y() + end - printed_height,
+                                                  painted_rect.right(), painted_rect.bottom()),
+                        white);
+                    break;
+                }
+            }
+        }
+        printed_height = end;
+        TRY(store_page(current_class));
+    }
+
+    auto snapshot = TRY(Core::AnonymousBuffer::create_with_size(pages.size()));
+    memcpy(snapshot.data<void>(), pages.data(), pages.size());
+    return Web::PrintSnapshot { move(snapshot), move(page_sizes), paper_size, {}, move(page_classes) };
 }
 
 void CompositorState::screenshot_frame_ready(ConnectionFromWebContent& client, Compositing::ScreenshotRequestId request_id, Web::CompositorContextId context_id, Gfx::IntSize size, Gfx::IntPoint origin)

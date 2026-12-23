@@ -86,6 +86,7 @@ private:
     virtual void synchronize_for_testing() override { }
     virtual ErrorOr<OwnPtr<IPC::MessageBuffer>> handle_raw(IPC::RawMessage&) override;
     virtual void prepare_remote_descendants_for_screenshot(Compositing::ScreenshotRequestId, Web::CompositorContextId) override;
+    virtual Messages::CompositorWebContentServer::CapturePrintSnapshotResponse capture_print_snapshot(Web::CompositorContextId, Gfx::IntRect, double, Gfx::FloatSize, Vector<Gfx::FloatRect>, bool, Vector<i32>, Vector<u8>, Vector<Gfx::IntRect>) override;
     virtual void screenshot_frame_ready(Compositing::ScreenshotRequestId, Web::CompositorContextId, Gfx::IntSize, Gfx::IntPoint origin) override;
     virtual void did_paint_contexts_for_screenshot(u64 preparation_id) override;
 

@@ -1109,6 +1109,7 @@ void Document::visit_edges(Cell::Visitor& visitor)
     visitor.visit(m_resize_observers);
     visitor.visit(m_video_viewport_intersection_observer);
     visitor.visit(m_visual_viewport);
+    visitor.visit(m_print_event_windows);
     // A MediaQueryList with change listeners must outlive its last script reference to receive change events.
     for (auto const& media_query_list : m_media_query_lists) {
         if (media_query_list && media_query_list->has_change_listener())
@@ -5238,42 +5239,57 @@ void Document::schedule_html_parser_end_check()
     }
 }
 
+static void dispatch_print_event(HTML::Window& window, Utf16FlyString const& event_name)
+{
+    window.dispatch_event(Event::create(event_name, HighResolutionTime::current_high_resolution_time(HTML::relevant_settings_object(window))));
+}
+
 // https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#printing-steps
 void Document::run_the_printing_steps()
 {
-    // 1. The user agent may display a message to the user or return (or both).
-
-    // 2. If the active sandboxing flag set of document has the sandboxed modals flag set, then return.
-    if (has_flag(active_sandboxing_flag_set(), HTML::SandboxingFlagSet::SandboxedModals))
+    if (!is_fully_active() || unload_counter() > 0 || has_flag(active_sandboxing_flag_set(), HTML::SandboxingFlagSet::SandboxedModals))
         return;
 
-    // NB: The events go to the relevant global object of document, and to the active windows of its child navigables
-    //     that are in this process.
-    auto fire_print_event = [&](Utf16FlyString const& event_name) {
-        auto& window = HTML::relevant_window(*this);
-        window.dispatch_event(Event::create(event_name, HighResolutionTime::current_high_resolution_time(HTML::relevant_settings_object(window))));
-        for (auto const& child_navigable : document_tree_child_navigables()) {
-            auto* local_child_navigable = as_if<HTML::LocalNavigable>(*child_navigable);
-            if (!local_child_navigable)
-                continue;
-            if (auto child_window = local_child_navigable->active_window())
-                child_window->dispatch_event(Event::create(event_name, HighResolutionTime::current_high_resolution_time(HTML::relevant_settings_object(*child_window))));
+    // Register the request before script can call print() again from a beforeprint listener.
+    if (!page().begin_printing(*this))
+        return;
+
+    if (auto target = navigable()) {
+        for (auto const& descendant : target->active_document_inclusive_descendant_navigables()) {
+            auto* local = as_if<HTML::LocalNavigable>(*descendant);
+            if (local && local->active_window())
+                m_print_event_windows.append(*local->active_window());
         }
-    };
+    }
 
-    // 3. The user agent must fire an event named beforeprint at the relevant global object of document, as well as
-    //    any child navigable in it.
-    fire_print_event(HTML::EventNames::beforeprint);
+    for (auto& window : m_print_event_windows) {
+        if (window->associated_document().is_fully_active())
+            dispatch_print_event(window, HTML::EventNames::beforeprint);
+    }
 
-    // FIXME: 4. The user agent should offer the user the opportunity to obtain a physical form (or the representation of
-    //           a physical form) of document. The user agent may wait for the user to either accept or decline before
-    //           returning; if so, the user agent must pause while the method is waiting. Even if the user agent doesn't
-    //           wait at this point, the user agent must use the state of the relevant documents as they are at this
-    //           point in the algorithm if and when it eventually creates the alternate form.
+    // Snapshot the documents before returning to script. The preview and its eventual response are asynchronous.
+    page().show_print_preview(*this);
+}
 
-    // 5. The user agent must fire an event named afterprint at the relevant global object of document, as well as any
-    //    child navigables in it.
-    fire_print_event(HTML::EventNames::afterprint);
+void Document::finish_printing()
+{
+    for (auto& window : m_print_event_windows) {
+        if (window->associated_document().is_fully_active())
+            dispatch_print_event(window, HTML::EventNames::afterprint);
+    }
+    m_print_event_windows.clear();
+}
+
+void Document::set_print_media(bool printing, Optional<CSSPixelSize> page_area)
+{
+    auto previous_viewport = viewport_rect().size();
+    m_in_print_media = printing;
+    m_print_page_area = page_area;
+    record_style_environment_change(StyleEnvironmentChange::MediaFeatures);
+    if (previous_viewport != viewport_rect().size())
+        invalidate_style_for_viewport_change(previous_viewport);
+    evaluate_media_rules();
+    set_needs_layout_update(SetNeedsLayoutReason::NavigableSetViewportSize);
 }
 
 void Document::set_ready_for_post_load_tasks(bool ready)
@@ -6802,6 +6818,8 @@ void Document::set_initial_visibility_state(HTML::VisibilityState visibility_sta
 
 CSSPixelRect Document::viewport_rect() const
 {
+    if (m_print_page_area.has_value())
+        return { {}, *m_print_page_area };
     if (auto const navigable = this->navigable())
         return navigable->viewport_rect();
     return CSSPixelRect {};

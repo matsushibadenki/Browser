@@ -35,7 +35,7 @@ Layout::RustFFI::FfiLayoutUpdateHostCallbacks Document::layout_update_host_callb
             auto& document = *static_cast<Document*>(context);
             auto navigable = document.navigable();
             bool document_is_active = navigable && navigable->active_document().ptr() == &document;
-            auto viewport_rect = document_is_active ? navigable->viewport_rect() : CSSPixelRect {};
+            auto viewport_rect = document_is_active ? document.viewport_rect() : CSSPixelRect {};
             return {
                 .document_is_active = document_is_active,
                 .document_needs_layout_tree_build = document.layout_node_arena_if_created() && Layout::RustFFI::render_state_layout_tree_update_marks_need_build(document.layout_node_arena_if_created()->host()),

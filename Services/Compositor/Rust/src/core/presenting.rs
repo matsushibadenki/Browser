@@ -19,7 +19,12 @@ use crate::surfaces::painting_surface::PaintingSurface;
 use crate::window_server::{Frame, FrameSublayer};
 use ak::time::MonotonicTime;
 use libcompositing_rust::display_list::commands::CompositorContextId;
-use libcompositing_rust::display_list::replay::{CompositedContexts, NoCompositedContexts, ResolvedCompositedContext};
+use libcompositing_rust::display_list::raster_caches::RasterCaches;
+use libcompositing_rust::display_list::replay::{
+    CompositedContexts, NoCompositedContexts, ReplayCanvas, ReplayFrame, ReplaySelection, ResolvedCompositedContext,
+    replay_display_list,
+};
+use libcompositing_rust::host::replay::FfiRasterPainter;
 use libcompositing_rust::ipc_types::{
     Compositing_ContextVisibility as ContextVisibility,
     Compositing_RenderingOpportunityFrameTime as RenderingOpportunityFrameTime, compositor_presentation_client,
@@ -1494,6 +1499,43 @@ impl CompositorCore {
             self.present_frame(context_id, pending_frame, now);
         }
         self.finish_entry(now);
+    }
+
+    pub(crate) fn replay_for_print(
+        &self,
+        context_id: CompositorContextId,
+        painter: &mut FfiRasterPainter,
+        now: MonotonicTime,
+    ) -> bool {
+        let Some(context) = self.context_if_present(context_id) else {
+            return false;
+        };
+        let Some(display_list) = context.borrow().display_list() else {
+            return false;
+        };
+        let inputs = context
+            .borrow_mut()
+            .frame_inputs_for_screenshot(now, painter.start.clip_bounds)
+            .frame_inputs;
+        let nested = ContextsNestedIn {
+            core: self,
+            parent_context_id: context_id,
+            now,
+        };
+        let frame = ReplayFrame {
+            scroll_offsets: inputs.presented_scroll_state_snapshot.device_offsets(),
+            composited_contexts: &nested,
+            ..ReplayFrame::unscrolled(now.nanoseconds())
+        };
+        replay_display_list(
+            &inputs.visual_context_tree,
+            display_list.storage(),
+            display_list.root_group_color(),
+            &frame,
+            ReplaySelection::default(),
+            ReplayCanvas::new(painter.start, painter, &mut RasterCaches::default()),
+        );
+        true
     }
 
     pub(super) fn paint_screenshot_inner(

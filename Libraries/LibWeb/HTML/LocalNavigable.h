@@ -13,7 +13,6 @@
 #include <AK/OwnPtr.h>
 #include <AK/TemporaryChange.h>
 #include <AK/Time.h>
-#include <AK/Tuple.h>
 #include <AK/Utf16String.h>
 #include <AK/Utf16View.h>
 #include <LibCompositing/DisplayList/DisplayListResources.h>
@@ -59,6 +58,7 @@
 #include <LibWebCommon/HTML/UserAgentInitiated.h>
 #include <LibWebCommon/HTML/VisibilityState.h>
 #include <LibWebCommon/HTML/WindowType.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <LibWebCommon/PixelUnits.h>
 
 namespace Web::Painting {
@@ -360,6 +360,7 @@ public:
     // Paints the frame of the screenshot the Browser asked for, which is of the area of the given size whose top left
     // corner is at origin, in device pixels from the viewport's. Calls the callback once the frame has been named to the
     // compositor, or once it won't be, which the Browser is told of.
+    PrintSnapshot capture_print_snapshot();
     void render_screenshot(Compositing::ScreenshotRequestId, Gfx::IntSize, PaintConfig, Function<void(Compositor::ScreenshotResult)>&& callback, Gfx::IntPoint origin = {});
 
     // Tells the clock lanes of the active document whether a task begins or the event loop goes idle: a task that begins

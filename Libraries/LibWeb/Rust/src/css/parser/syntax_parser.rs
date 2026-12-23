@@ -487,6 +487,38 @@ pub(crate) fn parse_page_selector_list<'a>(source: impl Into<TokenizerInput<'a>>
 }
 
 impl PageSelectorList {
+    /// Specificity for an unnamed page. The absent flags ask for the generic page
+    /// style, which supplies the paper size before pagination starts.
+    pub(crate) fn print_specificity(&self, flags: Option<u8>) -> Option<(usize, usize)> {
+        if self.selectors.is_empty() {
+            return Some((0, 0));
+        }
+        let flags = flags?;
+        self.selectors
+            .iter()
+            .filter(|selector| selector.name.is_none())
+            .filter_map(|selector| {
+                let mut specificity = (0, 0);
+                for pseudo in &selector.pseudo_classes {
+                    let matches = match pseudo {
+                        PagePseudoClass::First => flags & 1 != 0,
+                        PagePseudoClass::Left => flags & 2 != 0,
+                        PagePseudoClass::Right => flags & 2 == 0,
+                        PagePseudoClass::Blank => flags & 4 != 0,
+                    };
+                    if !matches {
+                        return None;
+                    }
+                    match pseudo {
+                        PagePseudoClass::First | PagePseudoClass::Blank => specificity.0 += 1,
+                        PagePseudoClass::Left | PagePseudoClass::Right => specificity.1 += 1,
+                    }
+                }
+                Some(specificity)
+            })
+            .max()
+    }
+
     pub(crate) fn new(parsed_selectors: Vec<ParsedPageSelector>) -> Self {
         Self {
             selectors: parsed_selectors.into_boxed_slice(),
@@ -1859,7 +1891,7 @@ impl ParsedRule {
         }
     }
 
-    fn page_selector_list(&self) -> Option<&Arc<PageSelectorList>> {
+    pub(crate) fn page_selector_list(&self) -> Option<&Arc<PageSelectorList>> {
         match &self.payload {
             ParsedRulePayload::Page(payload) => Some(&payload.selectors),
             _ => None,
@@ -1877,7 +1909,7 @@ impl ParsedRule {
         }
     }
 
-    fn margin_name(&self) -> Option<&CssString> {
+    pub(crate) fn margin_name(&self) -> Option<&CssString> {
         match &self.payload {
             ParsedRulePayload::Margin(payload) => Some(&payload.name),
             _ => None,
@@ -2486,6 +2518,9 @@ fn append_collected_descriptor(descriptors: &mut Vec<DescriptorData>, descriptor
     if let Some(index) = descriptors.iter().position(|existing| {
         existing.id == descriptor.id && (descriptor.id != CUSTOM_DESCRIPTOR_ID || existing.name == descriptor.name)
     }) {
+        if descriptors[index].important && !descriptor.important {
+            return;
+        }
         descriptors.remove(index);
     }
     descriptors.push(descriptor);
@@ -2528,6 +2563,7 @@ fn collect_descriptors<'a>(
                     &mut descriptors,
                     DescriptorData {
                         id: longhand.descriptor_id,
+                        important: declaration.important && at_rule == 1,
                         name: CssString::from_utf16(&longhand.name.encode_utf16().collect::<Vec<_>>()),
                         value: values.as_slice()[index].clone().into_arc(),
                     },
@@ -2539,6 +2575,7 @@ fn collect_descriptors<'a>(
             &mut descriptors,
             DescriptorData {
                 id: descriptor.id,
+                important: declaration.important && at_rule == 1,
                 name: CssString::from_utf16(declaration.name().as_ref()),
                 value: descriptor.value,
             },

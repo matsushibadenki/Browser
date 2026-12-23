@@ -10,6 +10,7 @@
 #include <LibCore/BrowserVersion.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/WebUI.h>
@@ -17,6 +18,7 @@
 #include <UI/Qt/PageCover.h>
 #include <UI/Qt/PageDialogs.h>
 #include <UI/Qt/Popover.h>
+#include <UI/Qt/PrintPreviewDialog.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/WebContentView.h>
 
@@ -162,6 +164,53 @@ void PageDialogs::connect_javascript_dialogs()
     };
     auto cannot_ask = [this, is_asking_to_sign_in] {
         return is_asking_to_sign_in() || m_page_cover->covers_page();
+    };
+
+    m_view.on_request_print_preview = [this, cannot_ask](auto snapshot, auto page_sizes, Gfx::FloatSize paper_size, Vector<Web::PrintMarginBox> margin_boxes, Function<void(bool)> on_answer) {
+        if (m_print_preview || !m_view.isVisible() || m_suppress_javascript_dialogs_until_navigation
+            || m_javascript_dialogs_blocked_for_document || cannot_ask()) {
+            on_answer(false);
+            return;
+        }
+
+        auto valid_snapshot = [&] {
+            if (!snapshot.has_value() || snapshot->size() > Web::maximum_print_snapshot_size
+                || !Web::is_valid_print_paper(paper_size) || page_sizes.is_empty() || page_sizes.size() > Web::maximum_print_pages
+                || margin_boxes.size() > page_sizes.size() * Web::maximum_print_margin_boxes)
+                return false;
+            auto remaining = snapshot->size();
+            for (auto size : page_sizes) {
+                if (size == 0 || size > remaining)
+                    return false;
+                remaining -= size;
+            }
+            for (auto const& box : margin_boxes) {
+                if (box.page_index >= page_sizes.size()
+                    || !(box.rect.x() >= 0 && box.rect.y() >= 0 && box.rect.width() > 0 && box.rect.height() > 0
+                        && box.rect.right() <= paper_size.width() + 0.01f && box.rect.bottom() <= paper_size.height() + 0.01f))
+                    return false;
+            }
+            return remaining == 0 && !snapshot->validate_backing_size().is_error();
+        };
+
+        auto on_finished = [this, on_answer = move(on_answer)](int result) {
+            m_print_preview = nullptr;
+            on_answer(result == QDialog::Accepted);
+        };
+
+        if (!valid_snapshot()) {
+            auto* error = new QMessageBox(QMessageBox::Warning, translate_browser_message("Print Preview"sv),
+                translate_browser_message("The page could not be prepared for printing."sv), QMessageBox::Close, &m_view);
+            error->button(QMessageBox::Close)->setText(translate_browser_message("Close"sv));
+            error->setWindowModality(Qt::WindowModal);
+            error->setAttribute(Qt::WA_DeleteOnClose);
+            m_print_preview = error;
+        } else {
+            m_print_preview = new PrintPreviewDialog(snapshot.release_value(), move(page_sizes), paper_size, move(margin_boxes), &m_view);
+        }
+
+        connect(m_print_preview.data(), &QDialog::finished, this, move(on_finished));
+        m_print_preview->open();
     };
 
     m_view.on_request_alert = [this, javascript_dialog_title, offer_to_block_further_dialogs, cannot_ask](auto const& message) {
@@ -570,6 +619,8 @@ void PageDialogs::connect_pickers()
 
 void PageDialogs::did_commit_navigation()
 {
+    if (m_print_preview)
+        m_print_preview->reject();
     m_suppress_javascript_dialogs_until_navigation = false;
     m_javascript_dialogs_shown_by_document = 0;
     m_javascript_dialogs_blocked_for_document = false;
@@ -577,6 +628,8 @@ void PageDialogs::did_commit_navigation()
 
 void PageDialogs::did_crash()
 {
+    if (m_print_preview)
+        m_print_preview->reject();
     m_suppress_javascript_dialogs_until_navigation = false;
     // The dialog that asks the user to sign in is not the page's to end.
     if (m_javascript_dialog->type() != JavaScriptDialog::Type::Authentication)
@@ -668,6 +721,8 @@ void PageDialogs::cancel_close_preflight()
 
 Function<void()> PageDialogs::prepare_for_close()
 {
+    if (m_print_preview)
+        m_print_preview->reject();
     m_suppress_javascript_dialogs_until_navigation = true;
     m_javascript_dialog->dismiss();
     return m_view.prepare_for_close_without_prompting();

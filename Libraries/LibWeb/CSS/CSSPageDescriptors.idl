@@ -10,6 +10,15 @@ interface CSSPageDescriptors : CSSStyleDeclaration {
     [LegacyNullToEmptyString, AttributeCallbackName=margin_right_dashed, ImplementedAs=margin_right] attribute CSSOMString margin-right;
     [LegacyNullToEmptyString, AttributeCallbackName=margin_bottom_dashed, ImplementedAs=margin_bottom] attribute CSSOMString margin-bottom;
     [LegacyNullToEmptyString, AttributeCallbackName=margin_left_dashed, ImplementedAs=margin_left] attribute CSSOMString margin-left;
+    [LegacyNullToEmptyString] attribute CSSOMString padding;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_top_regular, ImplementedAs=padding_top] attribute CSSOMString paddingTop;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_right_regular, ImplementedAs=padding_right] attribute CSSOMString paddingRight;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_bottom_regular, ImplementedAs=padding_bottom] attribute CSSOMString paddingBottom;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_left_regular, ImplementedAs=padding_left] attribute CSSOMString paddingLeft;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_top_dashed, ImplementedAs=padding_top] attribute CSSOMString padding-top;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_right_dashed, ImplementedAs=padding_right] attribute CSSOMString padding-right;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_bottom_dashed, ImplementedAs=padding_bottom] attribute CSSOMString padding-bottom;
+    [LegacyNullToEmptyString, AttributeCallbackName=padding_left_dashed, ImplementedAs=padding_left] attribute CSSOMString padding-left;
     [LegacyNullToEmptyString] attribute CSSOMString size;
     [LegacyNullToEmptyString, AttributeCallbackName=page_orientation_regular, ImplementedAs=page_orientation] attribute CSSOMString pageOrientation;
     [LegacyNullToEmptyString, AttributeCallbackName=page_orientation_dashed, ImplementedAs=page_orientation] attribute CSSOMString page-orientation;

@@ -28,6 +28,7 @@
 #include <LibWeb/Export.h>
 #include <LibWeb/Forward.h>
 #include <LibWebCommon/Page/InputTrace.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <LibWebCommon/PixelUnits.h>
 
 namespace Compositing::RustFFI {
@@ -113,6 +114,7 @@ public:
     bool request_rendering_opportunity(double maximum_frames_per_second);
     void hurry_rendering_opportunity();
     void prepare_remote_descendants_for_screenshot(Compositing::ScreenshotRequestId, Function<void()>&& callback);
+    PrintSnapshot capture_print_snapshot(Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together);
     [[nodiscard]] bool name_screenshot_frame(Compositing::ScreenshotRequestId, Gfx::IntSize, Gfx::IntPoint origin);
     // Sends the canvas commands a frame may sample ahead of it, and answers whether the compositor can be reached.
     bool ready_for_frame();
@@ -202,6 +204,7 @@ public:
     bool request_rendering_opportunity(Web::CompositorContextId, double maximum_frames_per_second);
     void hurry_rendering_opportunity(Web::CompositorContextId);
     void prepare_remote_descendants_for_screenshot(Web::CompositorContextId, Compositing::ScreenshotRequestId, Function<void()>&& callback);
+    PrintSnapshot capture_print_snapshot(Web::CompositorContextId, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together);
     [[nodiscard]] bool name_screenshot_frame(Web::CompositorContextId, Compositing::ScreenshotRequestId, Gfx::IntSize, Gfx::IntPoint origin);
 
 protected:

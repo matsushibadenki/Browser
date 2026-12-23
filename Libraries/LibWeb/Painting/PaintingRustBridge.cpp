@@ -432,12 +432,12 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
     inputs.find_in_page_dim_opacity = document.page().find_in_page_dim_opacity(document);
     // The page counts as dimmed until the fade timer has ended the fade, because that is when the matches of an ended
     // find are cleared. Before then they would be painted as ordinary highlights.
-    inputs.dims_page_for_find_in_page = document.page().is_dimmed_for_find_in_page(document) || document.page().is_fading_find_in_page_dim(document);
+    inputs.dims_page_for_find_in_page = !config.for_printing && (document.page().is_dimmed_for_find_in_page(document) || document.page().is_fading_find_in_page_dim(document));
     inputs.find_in_page_current_match_scale = document.page().find_in_page_current_match_scale(document);
     auto mark_color_scheme = document.page().preferred_color_scheme();
     inputs.mark_color = CSS::SystemColor::mark(mark_color_scheme);
     inputs.mark_text_color = CSS::SystemColor::mark_text(mark_color_scheme);
-    if (overlay_inputs.highlighted_layout_node) {
+    if (!config.for_printing && overlay_inputs.highlighted_layout_node) {
         inputs.has_inspector_highlight = true;
         inputs.inspector_highlight_paintable = committed_row_slot(*overlay_inputs.highlighted_layout_node);
     }
@@ -476,7 +476,7 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
     inputs.caret_debug_rect = overlay_inputs.caret_debug_rect;
     auto& inspector_highlight_label_text = storage.inspector_highlight_label_text;
     auto& inspector_label_fonts = storage.inspector_label_fonts;
-    if (overlay_inputs.highlighted_layout_node) {
+    if (!config.for_printing && overlay_inputs.highlighted_layout_node) {
         auto const& layout_node = *overlay_inputs.highlighted_layout_node;
         auto border_rect = absolute_border_box_rect(layout_node);
         StringBuilder description;
@@ -492,8 +492,7 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
         };
     }
     inputs.device_viewport_rect = device_viewport_rect;
-    if (auto navigable = document.navigable())
-        inputs.css_viewport_rect = navigable->viewport_rect();
+    inputs.css_viewport_rect = document.viewport_rect();
     inputs.should_show_line_box_borders = config.should_show_line_box_borders;
     inputs.force_dark_enabled = config.force_dark_enabled;
     inputs.force_dark_foreground_threshold = config.force_dark_foreground_threshold;
@@ -505,8 +504,8 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
     inputs.has_blocking_wheel_event_region_covering_viewport = has_root_blocking_wheel_event_listener;
     inputs.wheel_event_listener_state_generation = document.page().wheel_event_listener_state_generation();
     inputs.chrome_metrics = document.page().chrome_metrics();
-    inputs.paint_viewport_scrollbars = should_paint_viewport_scrollbars();
-    if (auto navigable = document.navigable()) {
+    inputs.paint_viewport_scrollbars = !config.for_printing && should_paint_viewport_scrollbars();
+    if (auto navigable = document.navigable(); navigable && !config.for_printing) {
         if (auto origin = navigable->middle_button_scroll_origin(); origin.has_value()) {
             inputs.middle_button_scroll_active = true;
             inputs.middle_button_scroll_origin = *origin;

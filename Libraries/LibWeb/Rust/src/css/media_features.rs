@@ -37,6 +37,7 @@ pub struct MediaFeatureEnvironment {
     pub device_pixel_ratio: f64,
     /// Whether scripting is enabled for the window's associated document.
     pub scripting_is_enabled: bool,
+    pub printing: bool,
 }
 
 #[allow(dead_code, reason = "C++ passes it")]

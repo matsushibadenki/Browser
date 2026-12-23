@@ -966,6 +966,110 @@ pub unsafe extern "C" fn rust_style_sheets_visit_font_face_rules(
     }
 }
 
+/// Cascades unnamed page rules for a page class and exposes the winning margin declarations.
+///
+/// # Safety
+/// The array and its sheets must be live for the duration of the call. The visitor may retain
+/// the style value it receives, but must not mutate the sheets.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
+    sheets: *const *const NativeStyleSheet,
+    count: usize,
+    page_flags: u8,
+    context: *mut c_void,
+    visit_margin: unsafe extern "C" fn(*mut c_void, FfiUtf16View<'_>, u16, *const c_void),
+) -> *mut crate::css::descriptor_block::FfiDescriptorBlock {
+    use crate::css::descriptor_block::{DescriptorBlockData, FfiDescriptorBlock};
+    use crate::css::static_data::StaticArc;
+    use crate::css::style_value_arc::StyleValueArc;
+
+    type Precedence = (bool, usize, (usize, usize));
+    fn consider<K: std::hash::Hash + Eq, V>(
+        winners: &mut HashMap<K, (Precedence, V)>,
+        key: K,
+        precedence: Precedence,
+        value: impl FnOnce() -> V,
+    ) {
+        use std::collections::hash_map::Entry;
+        match winners.entry(key) {
+            Entry::Occupied(mut entry) if precedence >= entry.get().0 => {
+                entry.insert((precedence, value()));
+            }
+            Entry::Vacant(entry) => {
+                entry.insert((precedence, value()));
+            }
+            _ => {}
+        }
+    }
+
+    let sheets = if count == 0 {
+        &[]
+    } else {
+        unsafe { ak::slice_from_raw_parts(sheets, count) }
+    };
+    let active = || {
+        sheets
+            .iter()
+            .map(|&sheet| unsafe { &*sheet })
+            .filter(|sheet| sheet.flags.get() & NativeStyleSheetFlag::Disabled as u8 == 0 && sheet.media.matches())
+    };
+    let ranks: HashMap<_, _> = cascade_layer_order(active())
+        .into_iter()
+        .enumerate()
+        .map(|(rank, name)| (name, rank))
+        .collect();
+    let flags = (page_flags < 8).then_some(page_flags);
+    let mut winners = HashMap::new();
+    let mut margins = HashMap::new();
+    for sheet in active() {
+        sheet.visit_effective_rule_data(FfiRuleTraversalOrder::Preorder, &[], &mut |rule, prefix, containers| {
+            if !containers.is_empty() {
+                return;
+            }
+            let Some(specificity) = rule.print_page_specificity(flags) else {
+                return;
+            };
+            let Some(&rank) = ranks.get(prefix) else { return };
+            let precedence = |important| (important, if important { usize::MAX - rank } else { rank }, specificity);
+            for descriptor in &rule.descriptors().unwrap().descriptors {
+                consider(&mut winners, descriptor.id, precedence(descriptor.important), || {
+                    descriptor.clone()
+                });
+            }
+            if flags.is_none() {
+                return;
+            }
+            let _ = rule.visit_children(&mut |child| {
+                if let Some((name, declarations)) = child.margin_declarations() {
+                    for declaration in declarations.properties() {
+                        consider(
+                            &mut margins,
+                            (name.to_vec(), declaration.property_id),
+                            precedence(declaration.important),
+                            || declaration.value.clone(),
+                        );
+                    }
+                }
+                ControlFlow::Continue(())
+            });
+        });
+    }
+    for ((name, property), (_, value)) in margins {
+        unsafe {
+            visit_margin(
+                context,
+                FfiUtf16View::from_utf16(&name),
+                property,
+                StyleValueArc::as_ptr(&value).cast(),
+            )
+        };
+    }
+    let data = DescriptorBlockData {
+        descriptors: winners.into_values().map(|(_, descriptor)| descriptor).collect(),
+    };
+    Box::into_raw(Box::new(FfiDescriptorBlock::new(StaticArc::new(data))))
+}
+
 /// Publishes the layer order of `sheets`, the ordered, active author sheets of `tree_scope`, and answers whether they
 /// name layers. `prepare` flushes what the host defers, without the engine borrowed.
 pub(crate) fn publish_layer_order(

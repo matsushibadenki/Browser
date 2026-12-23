@@ -58,6 +58,7 @@ add_library(ladybird_impl STATIC
     PageCard.cpp
     PageCover.cpp
     PageDialogs.cpp
+    PrintPreviewDialog.cpp
     PerformanceMonitorWidget.cpp
     PageHost.cpp
     PagePrompts.cpp
@@ -101,7 +102,7 @@ if (NOT APPLE AND NOT ANDROID)
 endif()
 
 target_link_libraries(ladybird_impl PUBLIC Qt::Core Qt::Gui Qt::Widgets)
-target_link_libraries(ladybird_impl PRIVATE LibDatabase LibFileSystem LibUnicode)
+target_link_libraries(ladybird_impl PRIVATE LibDatabase LibFileSystem LibUnicode ZLIB::ZLIB)
 
 if (TARGET Qt6::Positioning)
     target_sources(ladybird_impl PRIVATE GeolocationProviderQt.cpp GeolocationProviderQt.h)

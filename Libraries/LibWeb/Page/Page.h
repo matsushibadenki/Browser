@@ -22,6 +22,7 @@
 #include <LibAudio/PlaybackGroupId.h>
 #include <LibCamera/Forward.h>
 #include <LibCompositing/Types.h>
+#include <LibCore/AnonymousBuffer.h>
 #include <LibCore/Forward.h>
 #include <LibGC/Root.h>
 #include <LibGC/Weak.h>
@@ -104,6 +105,7 @@
 #include <LibWebCommon/Page/MediaContextMenu.h>
 #include <LibWebCommon/Page/PageId.h>
 #include <LibWebCommon/Page/PendingDialog.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <LibWebCommon/Page/QueuedInputEvent.h>
 #include <LibWebCommon/Page/SpellingError.h>
 #include <LibWebCommon/Page/TextEditingCommand.h>
@@ -384,6 +386,9 @@ public:
 
     void did_request_alert(Utf16String const& message);
     void alert_closed();
+    bool begin_printing(DOM::Document&);
+    void show_print_preview(DOM::Document&);
+    void print_preview_closed(u64 request_id);
 
     bool did_request_before_unload(HTML::CrossProcessId check_id, String const& source, HTML::EventLoop&);
     void before_unload_closed(bool accepted);
@@ -803,6 +808,9 @@ private:
     PendingDialog m_pending_dialog { PendingDialog::None };
     Optional<Utf16String> m_pending_dialog_text;
     Optional<Empty> m_pending_alert_response;
+    GC::Ptr<DOM::Document> m_printing_document;
+    u64 m_print_request_id { 0 };
+    bool m_finishing_print_job { false };
     Optional<bool> m_pending_before_unload_response;
     Optional<bool> m_pending_confirm_response;
     Optional<Optional<Utf16String>> m_pending_prompt_response;
@@ -1086,6 +1094,7 @@ public:
     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Optional<Gfx::Bitmap const&>, HTML::FaviconChangeCause) { }
     virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
     virtual void page_did_request_alert(Utf16String const&) { }
+    virtual bool page_did_request_print_preview(u64, Optional<Core::AnonymousBuffer>, Vector<u32>, Gfx::FloatSize, Vector<Web::PrintMarginBox>) { return false; }
     virtual void page_did_request_before_unload(HTML::CrossProcessId, String const&) { }
     virtual void page_did_request_confirm(Utf16String const&) { }
     virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) { }

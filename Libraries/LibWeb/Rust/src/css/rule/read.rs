@@ -235,6 +235,26 @@ impl<'a> RuleRef<'a> {
         }
     }
 
+    pub(crate) fn print_page_specificity(self, flags: Option<u8>) -> Option<(usize, usize)> {
+        match self {
+            Self::Materialized(rule) => match &rule.payload {
+                RulePayload::Page { selectors, .. } => selectors.borrow().print_specificity(flags),
+                _ => None,
+            },
+            Self::Shared(rule, _) => rule.print_page_specificity(flags),
+        }
+    }
+
+    pub(crate) fn margin_declarations(self) -> Option<(&'a [u16], SharedDeclarationBlock)> {
+        match self {
+            Self::Materialized(rule) => match &rule.payload {
+                RulePayload::Margin { name, declarations } => Some((name.units(), declarations.data())),
+                _ => None,
+            },
+            Self::Shared(rule, _) => rule.margin_declarations(),
+        }
+    }
+
     pub(crate) fn descriptors(self) -> Option<StaticArc<DescriptorBlockData>> {
         match self {
             Self::Materialized(rule) => match &rule.payload {

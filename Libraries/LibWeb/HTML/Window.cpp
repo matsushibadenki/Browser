@@ -69,6 +69,7 @@
 #include <LibWeb/WebIDL/AbstractOperations.h>
 #include <LibWeb/WebIDL/Promise.h>
 #include <LibWebCommon/Infra/CharacterTypes.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 
 namespace Web::Bindings {
 
@@ -442,6 +443,8 @@ CSS::Parser::ValueParserFFI::MediaFeatureEnvironment Window::media_feature_envir
     // it rather than with the page's preference, and the same image can be referenced twice on
     // one page with different answers.
     auto color_scheme = associated_document().svg_image_color_scheme().value_or(page().preferred_color_scheme());
+    if (associated_document().is_in_print_media())
+        color_scheme = CSS::PreferredColorScheme::Light;
     VERIFY(color_scheme == CSS::PreferredColorScheme::Light || color_scheme == CSS::PreferredColorScheme::Dark);
 
     // NB: The browser resolves Auto from the platform's settings before a page sees it, so Auto only remains where
@@ -452,9 +455,11 @@ CSS::Parser::ValueParserFFI::MediaFeatureEnvironment Window::media_feature_envir
     else if (page().preferred_contrast() == CSS::PreferredContrast::More)
         preferred_contrast = CSS::Parser::ValueParserFFI::PREFERRED_CONTRAST_MORE;
 
+    auto const& document = associated_document();
+    auto const viewport = document.viewport_rect();
     return {
-        .inner_width = inner_width(),
-        .inner_height = inner_height(),
+        .inner_width = viewport.width().to_int(),
+        .inner_height = viewport.height().to_int(),
         .screen_width = screen_area.width().value(),
         .screen_height = screen_area.height().value(),
         .web_exposed_screen_width = web_exposed_screen_area.width().to_double(),
@@ -463,8 +468,9 @@ CSS::Parser::ValueParserFFI::MediaFeatureEnvironment Window::media_feature_envir
         .prefers_dark_color_scheme = color_scheme == CSS::PreferredColorScheme::Dark,
         .preferred_contrast = preferred_contrast,
         .prefers_reduced_motion = page().preferred_motion() == CSS::PreferredMotion::Reduce,
-        .device_pixel_ratio = device_pixel_ratio(),
-        .scripting_is_enabled = associated_document().is_scripting_enabled(),
+        .device_pixel_ratio = document.is_in_print_media() ? print_resolution / 96.0 : device_pixel_ratio(),
+        .scripting_is_enabled = document.is_scripting_enabled(),
+        .printing = document.is_in_print_media(),
     };
 }
 

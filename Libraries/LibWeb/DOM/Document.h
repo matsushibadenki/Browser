@@ -850,6 +850,9 @@ public:
     void set_print_when_loaded() { set_loading_flag(RustFFI::DocumentLoadingFlag::PrintWhenLoaded, true); }
 
     void run_the_printing_steps();
+    void finish_printing();
+    bool is_in_print_media() const { return m_in_print_media; }
+    void set_print_media(bool, Optional<CSSPixelSize> page_area = {});
 
     void completely_finish_loading();
     bool completely_loaded_deferred() const { return m_completely_loaded_deferred; }
@@ -1957,6 +1960,9 @@ private:
     Optional<Utf16String> m_encoding;
 
     bool m_ready_for_post_load_tasks { false };
+    bool m_in_print_media { false };
+    Optional<CSSPixelSize> m_print_page_area;
+    Vector<GC::Ref<HTML::Window>> m_print_event_windows;
     bool m_opened_contents_still_loading { false };
 
     Optional<String> m_pending_text_directives;

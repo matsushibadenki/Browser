@@ -74,6 +74,7 @@ MediaEnvironmentSnapshot MediaEnvironmentSnapshot::of_a_page_with_scripting()
         .prefers_reduced_motion = false,
         .device_pixel_ratio = 1,
         .scripting_is_enabled = true,
+        .printing = false,
     };
     return snapshot;
 }

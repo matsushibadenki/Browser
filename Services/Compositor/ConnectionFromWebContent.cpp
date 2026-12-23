@@ -333,6 +333,15 @@ void ConnectionFromWebContent::prepare_remote_descendants_for_screenshot(Composi
     m_compositor_state->prepare_remote_descendants_for_screenshot(*this, request_id, context_id);
 }
 
+Messages::CompositorWebContentServer::CapturePrintSnapshotResponse ConnectionFromWebContent::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together)
+{
+    auto result = m_compositor_state->capture_print_snapshot(*this, context_id, area, device_scale, paper_size, page_areas, first_page_is_right, break_offsets, break_kinds, keep_together);
+    if (result.is_error())
+        return { {}, {}, {} };
+    auto snapshot = result.release_value();
+    return { move(snapshot.data), move(snapshot.page_sizes), move(snapshot.page_classes) };
+}
+
 void ConnectionFromWebContent::screenshot_frame_ready(Compositing::ScreenshotRequestId request_id, Web::CompositorContextId context_id, Gfx::IntSize size, Gfx::IntPoint origin)
 {
     m_compositor_state->screenshot_frame_ready(*this, request_id, context_id, size, origin);

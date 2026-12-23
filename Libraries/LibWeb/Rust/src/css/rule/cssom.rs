@@ -391,6 +391,7 @@ impl NativeRule {
             block.set(DescriptorData {
                 name: CssString::from_utf16(&name),
                 id,
+                important: self.rule_type == NativeRuleType::Page && !priority.is_empty(),
                 value,
             })
         };

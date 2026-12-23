@@ -243,6 +243,16 @@ pub unsafe extern "C" fn compositor_core_paint_screenshot(
     core.paint_screenshot(CompositorContextId(context_id), &surface, origin, time(now_nanoseconds))
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn compositor_core_replay_for_print(
+    core: &CompositorCore,
+    context_id: u64,
+    painter: &mut libcompositing_rust::host::replay::FfiRasterPainter,
+    now_nanoseconds: i64,
+) -> bool {
+    core.replay_for_print(CompositorContextId(context_id), painter, time(now_nanoseconds))
+}
+
 /// The surface that holds the frame on screen as a whole, with one reference that the caller takes over, and the size
 /// of the frame in it. Answers null where no frame is on screen.
 #[unsafe(no_mangle)]

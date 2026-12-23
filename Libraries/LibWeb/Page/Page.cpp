@@ -164,6 +164,7 @@ Compositor::CompositorHost const& Page::compositor_host() const
 void Page::visit_edges(GC::Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
+    visitor.visit(m_printing_document);
     if (m_context_menu_request.has_value())
         visitor.visit(m_context_menu_request->target);
     visitor.visit(m_top_level_traversable);
@@ -1495,6 +1496,37 @@ static auto spin_event_loop_until_dialog_closed(Page& page, HTML::EventLoop* eve
     }
 
     return (page.*response).release_value();
+}
+
+bool Page::begin_printing(DOM::Document& document)
+{
+    if (m_printing_document)
+        return false;
+    m_printing_document = document;
+    ++m_print_request_id;
+    return true;
+}
+
+void Page::show_print_preview(DOM::Document& document)
+{
+    if (!document.is_fully_active()) {
+        print_preview_closed(m_print_request_id);
+        return;
+    }
+
+    auto snapshot = document.navigable()->capture_print_snapshot();
+    if (!m_client->page_did_request_print_preview(m_print_request_id, move(snapshot.data), move(snapshot.page_sizes), snapshot.paper_size, move(snapshot.margin_boxes)))
+        print_preview_closed(m_print_request_id);
+}
+
+void Page::print_preview_closed(u64 request_id)
+{
+    if (!m_printing_document || request_id != m_print_request_id || m_finishing_print_job)
+        return;
+    // A listener may call print() again. Keep the job registered until its last event has returned.
+    TemporaryChange finishing { m_finishing_print_job, true };
+    m_printing_document->finish_printing();
+    m_printing_document = nullptr;
 }
 
 void Page::did_request_alert(Utf16String const& message)
