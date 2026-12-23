@@ -4977,6 +4977,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         max(1.f, settings.paper.height() - settings.margins[0] - settings.margins[2]),
     };
     document->set_print_media(true, CSSPixelSize { default_area.width(), default_area.height() });
+    document->update_style();
     auto page_style = CSS::resolve_print_page_style(*document, settings);
     Array<CSS::PrintPageStyle, print_page_class_count> page_styles;
     Vector<Gfx::FloatRect> page_areas;
@@ -5159,6 +5160,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         PrintSnapshot result;
         result.paper_size = page_style.paper;
         Vector<CSS::PrintPageStyle> sheet_styles;
+        Vector<u32> first_elements;
         auto page_class_for = [&](size_t sheet) -> u8 {
             bool left = (sheet % 2 == 0) != first_page_is_right;
             return (sheet == 0 ? print_page_first : 0) | (left ? print_page_left : 0);
@@ -5206,6 +5208,7 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             if (continuous && vertical)
                 return {};
             auto first = next++;
+            auto* first_element = blocks[first].id.has_value() ? DOM::Node::from_unique_id(*blocks[first].id) : nullptr;
             while (next < blocks.size() && !blocks[next].forced_break && (continuous || blocks[next].end <= limit))
                 ++next;
             auto end = next < blocks.size() ? blocks[next].start : blocks.last().end;
@@ -5269,14 +5272,16 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
                 if (size > page.data->size() - captured_bytes)
                     return {};
                 captured_bytes += size;
+                first_elements.append(first_element ? first_element->style_node_id().value() : 0);
                 result.page_sizes.append(size);
                 result.page_classes.append(page_class_for(index));
             }
             if (captured_bytes != page.data->size() || bytes.try_append({ page.data->data<u8>(), captured_bytes }).is_error())
                 return {};
         }
+        CSS::PrintPageCounters counters;
         for (size_t index = 0; index < sheet_styles.size(); ++index)
-            sheet_styles[index].append_margin_boxes(result.margin_boxes, index, sheet_styles.size());
+            sheet_styles[index].append_margin_boxes(*document, result.margin_boxes, counters, index, sheet_styles.size(), first_elements[index]);
         auto output = Core::AnonymousBuffer::create_with_size(bytes.size());
         if (output.is_error())
             return {};
@@ -5295,10 +5300,11 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
     if (!publish_print_frame(area.size()))
         return {};
     snapshot = compositor_context().capture_print_snapshot(area, device_scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background());
+    CSS::PrintPageCounters counters;
     for (size_t index = 0; index < snapshot.page_classes.size(); ++index) {
         if (snapshot.page_classes[index] >= page_styles.size())
             return {};
-        page_styles[snapshot.page_classes[index]].append_margin_boxes(snapshot.margin_boxes, index, snapshot.page_classes.size());
+        page_styles[snapshot.page_classes[index]].append_margin_boxes(*document, snapshot.margin_boxes, counters, index, snapshot.page_classes.size());
     }
     return snapshot;
 }

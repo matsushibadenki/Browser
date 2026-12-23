@@ -47,6 +47,7 @@
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/ColorSpace.h>
 #include <LibGfx/DecodedImageFrame.h>
+#include <LibWebCommon/Page/PrintSnapshot.h>
 #include <private/SkGainmapShader.h>
 
 namespace Compositor {
@@ -797,6 +798,10 @@ void SkiaPainter::draw_glyph_run(RustFFI::GlyphRunDraw const& draw, RustFFI::Ffi
         // NB: Not drawTextBlob(). Skia caches a drawn SkTextBlob once per subpixel origin, and finds a cached entry by
         //     scanning every entry of that blob. Canvas text is often redrawn at moving fractional positions, which
         //     piles up thousands of entries per blob and makes each draw scan all of them.
+        // On the print grid, align the glyph masks independently of the
+        // run's rotation so horizontal and sideways edges get the same coverage.
+        if (m_options.print_fragment.has_value())
+            run->font.setSubpixel(false);
         canvas.drawGlyphs({ run->glyph_ids.data(), run->glyph_ids.size() }, { run->positions.data(), run->positions.size() }, baseline_start, run->font, *paint);
         return;
     }
@@ -926,6 +931,12 @@ static void draw_shape(SkCanvas& canvas, RustFFI::FfiShape const& shape, SkPaint
     VERIFY_NOT_REACHED();
 }
 
+static SkRect snap_print_rect(SkRect rect)
+{
+    auto snapped = Web::snap_print_rect({ rect.x(), rect.y(), rect.width(), rect.height() });
+    return SkRect::MakeXYWH(snapped.x(), snapped.y(), snapped.width(), snapped.height());
+}
+
 void SkiaPainter::fill(RustFFI::FfiShape const& shape, RustFFI::FfiPaint const& paint)
 {
     auto skia_paint = skia_paint_of(paint);
@@ -934,20 +945,39 @@ void SkiaPainter::fill(RustFFI::FfiShape const& shape, RustFFI::FfiPaint const& 
     auto& canvas = canvas_for_drawing();
     // At a fractional page edge, the integer device clip can admit part of
     // a neighbouring block. Clip solid fills before rasterizing the edge.
+    // Adjacent opaque, rectangular fills share a sheet-space pixel boundary
+    // instead of independently blending partial coverage with the paper.
     if (m_options.print_fragment.has_value() && paint.source_kind == RustFFI::PaintSourceKind::Color
         && !paint.blur_sigma && paint.filter_bytes.is_empty() && canvas.getTotalMatrix().isScaleTranslate()) {
         auto clip = to_skia_rect(*m_options.print_fragment);
+        auto const& matrix = canvas.getTotalMatrix();
+        bool opaque = skia_paint->getAlpha() == 255;
         if (shape.kind == RustFFI::ShapeKind::RoundedRectRing) {
-            auto bounds = canvas.getTotalMatrix().mapRect(to_skia_rect(shape.rounded_rect.rect));
+            auto outer = to_skia_rrect(shape.rounded_rect);
+            auto bounds = matrix.mapRect(outer.rect());
             if (!SkRect::Intersects(bounds, clip))
                 return;
-        } else if (shape.kind == RustFFI::ShapeKind::Rect) {
-            auto rect = canvas.getTotalMatrix().mapRect(to_skia_rect(shape.rect));
+            auto inner = to_skia_rrect(shape.inner_rounded_rect);
+            if (opaque && outer.isRect() && inner.isRect()) {
+                auto snapped_outer = snap_print_rect(bounds);
+                auto snapped_inner = snap_print_rect(matrix.mapRect(inner.rect()));
+                if (snapped_outer.contains(snapped_inner)) {
+                    SkAutoCanvasRestore restore(&canvas, true);
+                    canvas.resetMatrix();
+                    canvas.drawDRRect(SkRRect::MakeRect(snapped_outer), SkRRect::MakeRect(snapped_inner), *skia_paint);
+                    return;
+                }
+            }
+        } else if (shape.kind == RustFFI::ShapeKind::Rect
+            || (shape.kind == RustFFI::ShapeKind::RoundedRect && opaque && to_skia_rrect(shape.rounded_rect).isRect())) {
+            auto rect = matrix.mapRect(shape.kind == RustFFI::ShapeKind::Rect
+                    ? to_skia_rect(shape.rect)
+                    : to_skia_rect(shape.rounded_rect.rect));
             if (!rect.intersect(clip))
                 return;
             SkAutoCanvasRestore restore(&canvas, true);
             canvas.resetMatrix();
-            canvas.drawRect(rect, *skia_paint);
+            canvas.drawRect(opaque ? snap_print_rect(rect) : rect, *skia_paint);
             return;
         }
     }

@@ -35,6 +35,109 @@ pub(crate) fn read_arena<A, R>(
     host.ask(wait, |state| answer(state.arena_mut(), args))
 }
 
+/// Copies the counters visible at a print break. A break before an element
+/// sees what it inherits, before the element's own counter operations.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn render_state_visit_print_counters(
+    host: &DocumentHost,
+    read: &BegunRead,
+    element: u32,
+    before_element: bool,
+    context: *mut c_void,
+    visit: unsafe extern "C" fn(*mut c_void, crate::css::ffi_support::FfiUtf16View<'_>, i32),
+) {
+    use super::counters::{CounterOwner, retained_inherited_counters};
+    use crate::css::ffi_support::FfiUtf16View;
+
+    let Some(element) = StyleNodeID::from_raw(element) else {
+        return;
+    };
+    let counters = read_arena(
+        host,
+        read,
+        (CounterOwner::element(element), before_element),
+        |arena, (owner, before_element)| {
+            arena.with_style_store(|engine| {
+                let sets = arena.counters_sets();
+                if before_element {
+                    retained_inherited_counters(arena, engine, sets, owner).0
+                } else {
+                    Some(std::sync::Arc::new(
+                        sets.retained_counters_of(engine, owner).iter().cloned().collect(),
+                    ))
+                }
+            })
+        },
+    );
+    if let Some(counters) = counters {
+        for counter in counters.iter() {
+            unsafe {
+                visit(
+                    context,
+                    FfiUtf16View::from_utf16(counter.name().units()),
+                    counter.value(),
+                )
+            };
+        }
+    }
+}
+
+/// Formats a page-margin counter with the same counter style registry as
+/// generated content in the document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn render_state_format_print_counter(
+    host: &DocumentHost,
+    read: &BegunRead,
+    tree_scope: u32,
+    counter: *const c_void,
+    values: *const i32,
+    count: usize,
+    context: *mut c_void,
+    append: unsafe extern "C" fn(*mut c_void, crate::css::ffi_support::FfiUtf16View<'_>),
+) {
+    use crate::css::counter_representation::{generate_a_counter_representation, resolve_counter_style_value};
+    use crate::css::ffi_support::FfiUtf16View;
+    use crate::css::style_value::{COUNTER_FUNCTION_COUNTER, CounterPayload};
+
+    let values = unsafe { ak::slice_from_raw_parts(values, count) };
+    let counter = unsafe { &*counter.cast::<CounterPayload>() };
+    let values = if counter.function == COUNTER_FUNCTION_COUNTER
+        && let Some(last) = values.last()
+    {
+        std::slice::from_ref(last)
+    } else {
+        values
+    };
+    let text = read_arena(
+        host,
+        read,
+        (tree_scope, counter, values),
+        |arena, (tree_scope, counter, values)| {
+            arena.with_counter_style_registry(|registry| {
+                let style = resolve_counter_style_value(registry, tree_scope, counter.counter_style.optional_data());
+                let mut text = Vec::new();
+                for (index, &value) in values.iter().enumerate() {
+                    if index != 0 {
+                        text.extend_from_slice(counter.join_string.units());
+                    }
+                    text.extend(generate_a_counter_representation(
+                        registry,
+                        tree_scope,
+                        style.as_deref(),
+                        value,
+                    ));
+                    // Cap the formatted stream before another counter can add a large custom representation.
+                    if text.len() >= 4096 {
+                        break;
+                    }
+                }
+                text
+            })
+        },
+    );
+    unsafe { append(context, FfiUtf16View::from_utf16(&text)) };
+}
+
 /// The rows of `host`'s document as of every write the host made, spending `wait`.
 fn rows(host: &DocumentHost, wait: impl RenderWait) -> Rc<RowSnapshot> {
     host.fresh_rows(wait)

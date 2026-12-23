@@ -561,16 +561,29 @@ fn saturated(value: i64) -> i32 {
     value.clamp(i32::MIN.into(), i32::MAX.into()) as i32
 }
 
-pub(crate) fn glyph_run_emission(
+pub(crate) fn glyph_run_emission<O: Observer>(
+    recorder: &PaintRecorder<'_, O>,
     fragment: &crate::painting::paintable_data::FragmentRecord,
     run: &crate::painting::paintable_data::GlyphRunRecord,
     fragment_absolute_rect: CssPixelRect,
     fragment_device_rect: IntRect,
     scale: f64,
 ) -> GlyphRunEmission {
+    let mut baseline = fragment.baseline.to_float();
+    if recorder.inputs.for_printing
+        && !run.is_upright
+        && let Some(style) = recorder.source.node_style_if_live(fragment.style_source)
+    {
+        // Recover the fractional midpoint of the font metrics used to align the line.
+        // Use the style metrics so fallback runs on the same line retain a shared baseline.
+        let metrics = style.font().first_available_font_metrics();
+        let ascent_delta = metrics.ascent - metrics.ascent.round_ties_even();
+        let descent_delta = metrics.descent - metrics.descent.round_ties_even();
+        baseline += (ascent_delta - descent_delta) / 2.0;
+    }
     emission_of_glyphs(
         run.bounding_box,
-        fragment.baseline,
+        baseline,
         fragment.writing_mode,
         fragment_absolute_rect,
         fragment_device_rect,
@@ -582,7 +595,7 @@ pub(crate) fn glyph_run_emission(
 /// `fragment_absolute_rect`, whose baseline is `baseline` from the line-over edge of the box.
 pub(crate) fn emission_of_glyphs(
     bounds: libgfx_rust::FloatRect,
-    baseline: CssPixels,
+    baseline: f32,
     writing_mode: u8,
     fragment_absolute_rect: CssPixelRect,
     fragment_device_rect: IntRect,
@@ -590,7 +603,7 @@ pub(crate) fn emission_of_glyphs(
 ) -> GlyphRunEmission {
     let mut baseline_start = FloatPoint {
         x: (fragment_absolute_rect.x.to_float() as f64 * scale) as f32,
-        y: ((fragment_absolute_rect.y.to_float() + baseline.to_float()) as f64 * scale) as f32,
+        y: ((fragment_absolute_rect.y.to_float() + baseline) as f64 * scale) as f32,
     };
     // https://drafts.csswg.org/css-writing-modes-4/#valdef-writing-mode-sideways-lr
     // "... and all text is typeset sideways, with the glyphs' tops facing left (the line-over side)."
@@ -1116,7 +1129,14 @@ fn paint_text_shadow<O: Observer>(
         baseline_start,
         orientation,
         ..
-    } = glyph_run_emission(fragment, run, fragment_absolute_rect, fragment_device_rect, scale);
+    } = glyph_run_emission(
+        recorder,
+        fragment,
+        run,
+        fragment_absolute_rect,
+        fragment_device_rect,
+        scale,
+    );
 
     // If this is a partial span, slice the glyph run to only include the relevant glyphs.
     let mut span_glyphs = 0..run.glyphs.len();
@@ -1393,7 +1413,14 @@ fn paint_text_fragment<O: Observer>(
         baseline_start,
         orientation,
         glyph_bounding_rect,
-    } = glyph_run_emission(fragment, run, fragment_absolute_rect, fragment_device_rect, scale);
+    } = glyph_run_emission(
+        recorder,
+        fragment,
+        run,
+        fragment_absolute_rect,
+        fragment_device_rect,
+        scale,
+    );
     let style = recorder.source.node_style_if_live(fragment.style_source).unwrap();
     let text = style.inherited_text();
     let font_smoothing = text.font_smoothing;

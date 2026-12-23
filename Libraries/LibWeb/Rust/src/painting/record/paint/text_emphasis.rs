@@ -185,7 +185,7 @@ impl EmphasisMarkRun {
         let device_rect = converter.enclosing_device_rect(self.rect);
         let emission = emission_of_glyphs(
             self.bounding_box,
-            self.baseline,
+            self.baseline.to_float(),
             self.writing_mode,
             self.rect,
             device_rect,

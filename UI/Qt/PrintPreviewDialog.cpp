@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QPageLayout>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPdfWriter>
 #include <QPushButton>
 #include <QSaveFile>
@@ -335,20 +336,45 @@ QImage PrintPreviewDialog::read_page(int index) const
 
     // Paint the same sheet at the same resolution for the preview and the exported PDF.
     QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::TextAntialiasing);
     auto to_qcolor = [](Color color) { return QColor(color.red(), color.green(), color.blue(), color.alpha()); };
     for (auto const& box : m_margin_boxes) {
         if (box.page_index != static_cast<u32>(index))
             continue;
-        auto rect = box.rect.scaled(Web::print_pixels_per_css_pixel);
-        QRectF bounds(rect.x(), rect.y(), rect.width(), rect.height());
+        constexpr auto scale = Web::print_pixels_per_css_pixel;
+        auto raster_rect = [](Gfx::FloatRect rect, Color color) {
+            auto scaled = rect.scaled(scale);
+            return color.alpha() == 255 ? Web::snap_print_rect(scaled) : scaled;
+        };
+        auto qt_rect = [](Gfx::FloatRect rect) { return QRectF(rect.x(), rect.y(), rect.width(), rect.height()); };
+        auto bounds = Web::print_margin_paint_rect(box);
         if (box.background.alpha())
-            painter.fillRect(bounds, to_qcolor(box.background));
-        auto borders = Web::print_margin_border_rects(box);
-        for (size_t side = 0; side < borders.size(); ++side) {
-            auto edge = borders[side].scaled(Web::print_pixels_per_css_pixel);
-            if (!edge.is_empty())
-                painter.fillRect(QRectF(edge.x(), edge.y(), edge.width(), edge.height()), to_qcolor(box.border_colors[side]));
+            painter.fillRect(qt_rect(raster_rect(bounds, box.background)), to_qcolor(box.background));
+        auto const& widths = box.border_widths;
+        auto const& colors = box.border_colors;
+        if (widths[0] > 0 && widths[1] > 0 && widths[2] > 0 && widths[3] > 0
+            && colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3]) {
+            Gfx::FloatRect inner { bounds.x() + widths[3], bounds.y() + widths[0],
+                bounds.width() - widths[1] - widths[3], bounds.height() - widths[0] - widths[2] };
+            auto outer_rect = raster_rect(bounds, colors[0]);
+            auto inner_rect = raster_rect(inner, colors[0]);
+            if (!inner.is_empty() && !outer_rect.contains(inner_rect)) {
+                outer_rect = bounds.scaled(scale);
+                inner_rect = inner.scaled(scale);
+            }
+            QPainterPath ring;
+            ring.setFillRule(Qt::OddEvenFill);
+            ring.addRect(qt_rect(outer_rect));
+            if (!inner.is_empty())
+                ring.addRect(qt_rect(inner_rect));
+            painter.fillPath(ring, to_qcolor(colors[0]));
+        } else {
+            auto borders = Web::print_margin_border_rects(box);
+            for (size_t side = 0; side < borders.size(); ++side) {
+                if (!borders[side].is_empty())
+                    painter.fillRect(qt_rect(raster_rect(borders[side], colors[side])), to_qcolor(colors[side]));
+            }
         }
         if (box.text.is_empty())
             continue;
@@ -366,6 +392,47 @@ QImage PrintPreviewDialog::read_page(int index) const
             : box.vertical_alignment == Web::PrintMarginAlignment::End                       ? Qt::AlignBottom
                                                                                              : Qt::AlignVCenter;
         auto text_rect = Web::print_margin_text_rect(box).scaled(Web::print_pixels_per_css_pixel);
+        if (box.is_vertical()) {
+            QFontMetricsF metrics(font);
+            auto advance = [&](Utf16View text) {
+                return metrics.horizontalAdvance(qstring_from_utf16_string(Utf16String::from_utf16(text)));
+            };
+            auto measure = [&](Utf16View text) -> float {
+                qreal length = 0;
+                for (auto const& run : Web::print_margin_text_runs(box, text))
+                    length += run.upright ? font.pixelSize() : advance(run.text);
+                return length;
+            };
+            auto lines = Web::print_margin_text_lines(box, text_rect.height(), [&](Utf16View text) { return measure(text); });
+            auto line_height = box.line_height > 0 ? box.line_height * Web::print_pixels_per_css_pixel : metrics.height();
+            auto baseline = (line_height - metrics.height()) / 2 + metrics.ascent();
+            auto align = [](Web::PrintMarginAlignment alignment) { return static_cast<qreal>(to_underlying(alignment)) / 2; };
+            auto block_offset = (text_rect.width() - line_height * lines.size()) * align(box.vertical_alignment);
+            painter.save();
+            painter.translate(text_rect.right(), text_rect.top());
+            painter.rotate(90);
+            for (auto line : lines) {
+                auto x = (text_rect.height() - measure(line)) * align(box.horizontal_alignment);
+                auto y = box.writing_mode == Web::PrintWritingMode::VerticalLeftToRight ? text_rect.width() - block_offset - line_height : block_offset;
+                for (auto const& run : Web::print_margin_text_runs(box, line)) {
+                    auto text = qstring_from_utf16_string(Utf16String::from_utf16(run.text));
+                    if (run.upright) {
+                        painter.save();
+                        painter.translate(x, y + line_height / 2);
+                        painter.rotate(-90);
+                        painter.drawText(QPointF(-advance(run.text) / 2, baseline), text);
+                        painter.restore();
+                        x += font.pixelSize();
+                    } else {
+                        painter.drawText(QPointF(x, y + baseline), text);
+                        x += advance(run.text);
+                    }
+                }
+                block_offset += line_height;
+            }
+            painter.restore();
+            continue;
+        }
         auto text = qstring_from_utf16_string(box.text);
         auto layout_text = text.replace(QChar(u'\n'), QChar::LineSeparator);
         QTextLayout layout(layout_text, font);

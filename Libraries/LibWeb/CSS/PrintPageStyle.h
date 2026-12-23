@@ -6,27 +6,33 @@
 
 #pragma once
 
-#include <LibWeb/CSS/StyleValues/StyleValue.h>
+#include <AK/HashMap.h>
+#include <AK/Utf16FlyString.h>
 #include <LibWeb/Export.h>
 #include <LibWeb/Forward.h>
 #include <LibWebCommon/Page/PrintSnapshot.h>
 
 namespace Web::CSS {
 
+struct PrintPageMarginStyle;
+
+struct PrintPageCounters {
+    HashMap<Utf16FlyString, i32> running_values;
+};
+
 struct PrintPageStyle {
-    struct MarginBox {
-        PrintMarginBox layout;
-        NonnullRefPtr<StyleValue const> content;
-        RefPtr<StyleValue const> quotes;
-        bool preserves_newlines { false };
-    };
+    PrintPageStyle();
+    PrintPageStyle(PrintPageStyle const&);
+    PrintPageStyle(PrintPageStyle&&);
+    PrintPageStyle& operator=(PrintPageStyle const&);
+    PrintPageStyle& operator=(PrintPageStyle&&);
+    ~PrintPageStyle();
 
     Gfx::FloatSize paper;
     Gfx::FloatRect content_area;
-    Vector<MarginBox> margin_boxes;
-    Optional<PrintMarginBox> page_border {};
+    RefPtr<PrintPageMarginStyle const> margins;
 
-    void append_margin_boxes(Vector<PrintMarginBox>&, u32 page_index, u32 page_count) const;
+    void append_margin_boxes(DOM::Document const&, Vector<PrintMarginBox>&, PrintPageCounters&, u32 page_index, u32 page_count, u32 first_element = 0) const;
 };
 
 WEB_API RefPtr<Gfx::Font const> resolve_print_margin_font(DOM::Document const&, PrintMarginBox const&);

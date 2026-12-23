@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/Array.h>
+#include <AK/Function.h>
 #include <AK/Math.h>
 #include <AK/Optional.h>
 #include <AK/Types.h>
@@ -14,6 +15,7 @@
 #include <AK/Vector.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibGfx/Color.h>
+#include <LibGfx/Forward.h>
 #include <LibGfx/Rect.h>
 #include <LibIPC/Forward.h>
 #include <LibWebCommon/Export.h>
@@ -47,6 +49,18 @@ inline Gfx::IntSize print_bitmap_size(Gfx::FloatSize paper)
     };
 }
 
+// Quantize both edges in sheet space, so adjacent rects that share an edge
+// use the same raster boundary. Preserve subpixel coverage for hairlines.
+inline Gfx::FloatRect snap_print_rect(Gfx::FloatRect rect)
+{
+    auto left = round(rect.left());
+    auto top = round(rect.top());
+    auto right = round(rect.right());
+    auto bottom = round(rect.bottom());
+    return { right > left ? left : rect.left(), bottom > top ? top : rect.top(),
+        right > left ? right - left : rect.width(), bottom > top ? bottom - top : rect.height() };
+}
+
 struct PrintSettings {
     Gfx::FloatSize paper { default_print_paper };
     // Top, right, bottom, left.
@@ -76,6 +90,18 @@ enum class PrintMarginAlignment : u8 {
     End,
 };
 
+enum class PrintWritingMode : u8 {
+    Horizontal,
+    VerticalRightToLeft,
+    VerticalLeftToRight,
+};
+
+enum class PrintTextOrientation : u8 {
+    Mixed,
+    Upright,
+    Sideways,
+};
+
 struct PrintMarginBox {
     u32 page_index { 0 };
     Gfx::FloatRect rect;
@@ -85,6 +111,7 @@ struct PrintMarginBox {
     Color background { Color::Transparent };
     float font_size { 16 };
     float line_height { 0 };
+    float border_snap_scale { 1 };
     Array<float, 4> text_insets {};
     Array<float, 4> border_widths {};
     Array<Color, 4> border_colors {};
@@ -92,6 +119,9 @@ struct PrintMarginBox {
     bool italic { false };
     PrintMarginAlignment horizontal_alignment { PrintMarginAlignment::Center };
     PrintMarginAlignment vertical_alignment { PrintMarginAlignment::Center };
+    PrintWritingMode writing_mode { PrintWritingMode::Horizontal };
+    PrintTextOrientation text_orientation { PrintTextOrientation::Mixed };
+    bool is_vertical() const { return writing_mode != PrintWritingMode::Horizontal; }
 };
 
 inline bool is_valid_print_margin_rect(Gfx::FloatRect rect, Gfx::FloatSize paper)
@@ -102,9 +132,20 @@ inline bool is_valid_print_margin_rect(Gfx::FloatRect rect, Gfx::FloatSize paper
         && rect.height() > 0 && rect.height() <= 3 * paper.height();
 }
 
+inline Gfx::FloatRect print_margin_paint_rect(PrintMarginBox const& box)
+{
+    if (box.border_widths[0] == 0 && box.border_widths[1] == 0 && box.border_widths[2] == 0 && box.border_widths[3] == 0)
+        return box.rect;
+    // Document borders snap their origin and size independently before the
+    // page is rasterized. Apply the same rule to the page and margin borders.
+    auto scale = box.border_snap_scale;
+    return { round(box.rect.x() * scale) / scale, round(box.rect.y() * scale) / scale,
+        round(box.rect.width() * scale) / scale, round(box.rect.height() * scale) / scale };
+}
+
 inline Array<Gfx::FloatRect, 4> print_margin_border_rects(PrintMarginBox const& box)
 {
-    auto rect = box.rect;
+    auto rect = print_margin_paint_rect(box);
     auto const& border = box.border_widths;
     return { Gfx::FloatRect { rect.x(), rect.y(), rect.width(), min(border[0], rect.height()) },
         Gfx::FloatRect { max(rect.x(), rect.right() - border[1]), rect.y(), min(border[1], rect.width()), rect.height() },
@@ -118,6 +159,16 @@ inline Gfx::FloatRect print_margin_text_rect(PrintMarginBox const& box)
     auto const& inset = box.text_insets;
     return { rect.x() + inset[3], rect.y() + inset[0], max(0.f, rect.width() - inset[1] - inset[3]), max(0.f, rect.height() - inset[0] - inset[2]) };
 }
+
+struct PrintMarginTextRun {
+    Utf16View text;
+    bool upright;
+};
+
+WEBCOMMON_API Utf16View print_margin_text_for_layout(PrintMarginBox const&);
+WEBCOMMON_API Vector<PrintMarginTextRun> print_margin_text_runs(PrintMarginBox const&, Utf16View);
+WEBCOMMON_API float print_margin_text_advance(PrintMarginBox const&, Gfx::Font const&, Utf16View);
+WEBCOMMON_API Vector<Utf16View> print_margin_text_lines(PrintMarginBox const&, float inline_size, Function<float(Utf16View)> measure);
 
 struct PrintSnapshot {
     Optional<Core::AnonymousBuffer> data;

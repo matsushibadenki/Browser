@@ -5,6 +5,8 @@
  */
 
 #include <AK/Array.h>
+#include <AK/HashTable.h>
+#include <AK/NumericLimits.h>
 #include <AK/UnicodeUtils.h>
 #include <AK/Utf16StringBuilder.h>
 #include <LibGfx/FontCascadeList.h>
@@ -22,6 +24,11 @@
 #include <LibWeb/CSS/StyleValues/PercentageStyleValue.h>
 #include <LibWeb/CSS/StyleValues/StyleValueList.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/DOM/Element.h>
+#include <LibWeb/HTML/HTMLElement.h>
+#include <LibWeb/Layout/NodeArena.h>
+#include <LibWeb/Layout/RenderDocument.h>
+#include <LibWeb/Page/Page.h>
 #include <LibWebCommon/Page/PrintSnapshot.h>
 
 namespace Web::CSS {
@@ -97,7 +104,193 @@ static Gfx::FloatSize resolve_paper_size(StyleValue const* value, Length::Resolu
 }
 
 using MarginProperties = HashMap<PropertyID, NonnullRefPtr<StyleValue const>>;
-using MarginRules = HashMap<Utf16String, MarginProperties>;
+struct MarginDeclaration {
+    PropertyID property;
+    NonnullRefPtr<StyleValue const> value;
+};
+using MarginRules = HashMap<Utf16String, Vector<MarginDeclaration>>;
+
+struct CounterDirective {
+    Utf16FlyString name;
+    i32 value;
+};
+
+enum CounterOperation : size_t {
+    Reset,
+    Increment,
+    Set,
+    CounterOperationCount,
+};
+
+using CounterDirectives = Array<Vector<CounterDirective>, CounterOperationCount>;
+using CounterValues = HashMap<Utf16FlyString, i32>;
+using DocumentCounters = HashMap<Utf16FlyString, Vector<i32>>;
+
+struct PrintPageMarginStyleData {
+    MarginRules rules;
+    Length::ResolutionContext context;
+    Gfx::FloatRect border_area;
+    Optional<PrintMarginBox> page_border;
+    PrintMarginBox inherited;
+    LogicalAliasMappingContext axes;
+    RefPtr<StyleValue const> line_height;
+    CounterDirectives counter_directives;
+    bool preserves_newlines { false };
+};
+
+struct PrintPageMarginStyle : RefCounted<PrintPageMarginStyle> {
+    explicit PrintPageMarginStyle(PrintPageMarginStyleData data)
+        : data(move(data))
+    {
+    }
+
+    PrintPageMarginStyleData data;
+};
+
+PrintPageStyle::PrintPageStyle() = default;
+PrintPageStyle::PrintPageStyle(PrintPageStyle const&) = default;
+PrintPageStyle::PrintPageStyle(PrintPageStyle&&) = default;
+PrintPageStyle& PrintPageStyle::operator=(PrintPageStyle const&) = default;
+PrintPageStyle& PrintPageStyle::operator=(PrintPageStyle&&) = default;
+PrintPageStyle::~PrintPageStyle() = default;
+
+static Vector<CounterDirective> counter_directives(StyleValue const* style, Length::ResolutionContext const& context)
+{
+    Vector<CounterDirective> result;
+    if (!style || !style->is_counter_definitions())
+        return result;
+    auto const& definitions = style->rust_style_value_data()->counter_definitions._0->counter_definitions;
+    for (auto const& definition : ReadonlySpan<StyleValueFFI::RetainedCounterDefinition> { definitions.pointer, definitions.length }) {
+        auto name = css_string_from_rust(&definition.name).to_utf16_string();
+        if (name == "pages"_utf16)
+            continue;
+        if (!definition.value.pointer)
+            continue;
+        auto value = StyleValue::adopt_rust_style_value_data(StyleValueFFI::rust_style_value_retain(static_cast<StyleValueFFI::StyleValueData const*>(definition.value.pointer)));
+        if (value->is_integer()) {
+            result.append({ Utf16FlyString { name }, value->rust_style_value_data()->integer.value });
+        } else if (value->is_calculated()) {
+            if (auto number = value->as_calculated().resolve_number({ .length_resolution_context = context }); number.has_value() && isfinite(*number))
+                result.append({ Utf16FlyString { name }, static_cast<i32>(clamp(round(*number), static_cast<double>(NumericLimits<i32>::min()), static_cast<double>(NumericLimits<i32>::max()))) });
+        }
+    }
+    return result;
+}
+
+static i32 add_counter(i32 value, i32 increment)
+{
+    return static_cast<i32>(clamp(static_cast<i64>(value) + increment,
+        static_cast<i64>(NumericLimits<i32>::min()), static_cast<i64>(NumericLimits<i32>::max())));
+}
+
+static i32 document_counter_value(DocumentCounters const& counters, Utf16FlyString const& name)
+{
+    auto counter = counters.find(name);
+    return counter == counters.end() ? 0 : counter->value.last();
+}
+
+static CounterValues make_page_counters(PrintPageCounters& state, CounterDirectives const& directives, DocumentCounters const& document_counters)
+{
+    CounterValues local;
+    auto& running = state.running_values;
+    // A reset starts a counter on this page. Its value shadows the
+    // accumulated counter while leaving it available on later pages.
+    for (auto const& [name, value] : directives[Reset])
+        local.set(name, value);
+    auto value_for = [&](Utf16FlyString const& name) -> i32& {
+        if (auto current = local.find(name); current != local.end())
+            return current->value;
+        return running.ensure(name, [&] {
+            return name == "page"_utf16_fly_string ? 0 : document_counter_value(document_counters, name);
+        });
+    };
+    if (!any_of(directives[Increment], [](auto const& directive) { return directive.name == "page"_utf16_fly_string; })) {
+        auto& page = value_for("page"_utf16_fly_string);
+        page = add_counter(page, 1);
+    }
+    for (auto const& [name, value] : directives[Increment]) {
+        auto& current = value_for(name);
+        current = add_counter(current, value);
+    }
+    for (auto const& [name, value] : directives[Set])
+        value_for(name) = value;
+
+    CounterValues result = running;
+    for (auto const& [name, value] : local)
+        result.set(name, value);
+    return result;
+}
+
+static CounterValues make_margin_counters(CounterValues const& page, CounterDirectives const& directives, DocumentCounters const& document_counters)
+{
+    CounterValues result;
+    for (auto const& [name, value] : directives[Reset])
+        result.set(name, value);
+    for (auto const& [name, value] : directives[Increment]) {
+        auto& current = result.ensure(name, [&] { return page.get(name).value_or(document_counter_value(document_counters, name)); });
+        current = add_counter(current, value);
+    }
+    for (auto const& [name, value] : directives[Set])
+        result.set(name, value);
+    return result;
+}
+
+static PrintWritingMode print_writing_mode(WritingMode mode)
+{
+    if (mode == WritingMode::VerticalRl)
+        return PrintWritingMode::VerticalRightToLeft;
+    if (mode == WritingMode::VerticalLr)
+        return PrintWritingMode::VerticalLeftToRight;
+    return PrintWritingMode::Horizontal;
+}
+
+static PrintTextOrientation print_text_orientation(Keyword keyword)
+{
+    if (keyword == Keyword::Upright)
+        return PrintTextOrientation::Upright;
+    if (keyword == Keyword::Sideways)
+        return PrintTextOrientation::Sideways;
+    return PrintTextOrientation::Mixed;
+}
+
+static WritingMode margin_writing_mode(Keyword keyword, WritingMode fallback)
+{
+    switch (keyword) {
+    case Keyword::HorizontalTb:
+        return WritingMode::HorizontalTb;
+    case Keyword::VerticalRl:
+        return WritingMode::VerticalRl;
+    case Keyword::VerticalLr:
+        return WritingMode::VerticalLr;
+    default:
+        return fallback;
+    }
+}
+
+static Direction margin_direction(Keyword keyword, Direction fallback)
+{
+    if (keyword == Keyword::Ltr)
+        return Direction::Ltr;
+    if (keyword == Keyword::Rtl)
+        return Direction::Rtl;
+    return fallback;
+}
+
+static LogicalAliasMappingContext margin_axes(MarginRules::ValueType const& declarations, LogicalAliasMappingContext inherited)
+{
+    for (auto const& [property, value] : declarations) {
+        if (property == PropertyID::WritingMode)
+            inherited.writing_mode = margin_writing_mode(value->to_keyword(), inherited.writing_mode);
+        else if (property == PropertyID::Direction)
+            inherited.direction = margin_direction(value->to_keyword(), inherited.direction);
+    }
+    return inherited;
+}
+
+static float snap_margin_border_width(float width, float scale)
+{
+    return width > 0 ? min(8192.f, max(1.f, round(width * scale)) / scale) : 0;
+}
 
 static Utf16String margin_font_family(StyleValue const& value)
 {
@@ -118,19 +311,23 @@ static Utf16String margin_font_family(StyleValue const& value)
 struct MarginContent {
     Utf16StringBuilder text;
     StyleValue const* quotes;
-    size_t quote_depth { 0 };
-    u32 page_number;
+    DOM::Document const& document;
+    Layout::BegunRead const& read;
+    CounterValues const& page_counters;
+    CounterValues const& margin_counters;
+    DocumentCounters const& document_counters;
     u32 page_count;
+    size_t quote_depth { 0 };
 };
 
 static void append_margin_content(MarginContent&, StyleValue const&);
 
-static Utf16String margin_text(PrintPageStyle::MarginBox const& box, u32 page_number, u32 page_count)
+static Utf16String margin_text(StyleValue const& content, StyleValue const* quotes, bool preserves_newlines, DOM::Document const& document, Layout::BegunRead const& read, CounterValues const& page_counters, CounterValues const& margin_counters, DocumentCounters const& document_counters, u32 page_count)
 {
-    MarginContent result { {}, box.quotes.ptr(), 0, page_number, page_count };
-    append_margin_content(result, *box.content);
+    MarginContent result { {}, quotes, document, read, page_counters, margin_counters, document_counters, page_count };
+    append_margin_content(result, content);
     auto string = result.text.to_string();
-    if (box.preserves_newlines)
+    if (preserves_newlines)
         return string;
     Utf16StringBuilder collapsed;
     bool pending_space = false;
@@ -187,15 +384,23 @@ RefPtr<Gfx::Font const> resolve_print_margin_font(DOM::Document const& document,
         .font_feature_values_scope = document.style_scope().style_engine_tree_scope(),
     };
     auto cascade = computer.font_cascade_memo().resolve(*snapshot, key, computer.font_feature_values_provider(key.font_feature_values_scope));
-    for (auto code_point : box.text.utf16_view()) {
-        if (code_point > 0x20) {
-            auto const& font = cascade->font_for_code_point(code_point);
-            if (!font.is_invisible())
-                return &font;
-            break;
-        }
+    auto text = box.text.utf16_view();
+    Gfx::Font const* first_visible = nullptr;
+    HashTable<Gfx::Font const*> checked;
+    for (auto code_point : text) {
+        if (code_point <= 0x20 || (first_visible && first_visible->horizontal_advance_of_code_point(code_point).has_value()))
+            continue;
+        auto const& candidate = cascade->font_for_code_point(code_point);
+        if (candidate.is_invisible() || checked.set(&candidate) != AK::HashSetResult::InsertedNewEntry)
+            continue;
+        if (!first_visible)
+            first_visible = &candidate;
+        if (all_of(text, [&](u32 character) {
+                return character <= 0x20 || candidate.horizontal_advance_of_code_point(character).has_value();
+            }))
+            return &candidate;
     }
-    return &cascade->first_available_font();
+    return first_visible ? first_visible : &cascade->first_available_font();
 }
 
 static float margin_line_height(StyleValue const& value, Length::ResolutionContext context, float font_size)
@@ -207,13 +412,11 @@ static float margin_line_height(StyleValue const& value, Length::ResolutionConte
     return clamp(length, 0.0, 8192.0);
 }
 
-static Optional<PrintPageStyle::MarginBox> resolve_margin_box(MarginProperties const& properties, Length::ResolutionContext const& context, PrintMarginBox const& inherited, StyleValue const* inherited_line_height, bool inherited_newlines)
+static PrintMarginBox resolve_margin_box(MarginProperties const& properties, Length::ResolutionContext const& context, PrintMarginBox const& inherited, StyleValue const* inherited_line_height)
 {
-    auto content = properties.get(PropertyID::Content);
-    if (!content.has_value() || first_is_one_of((*content)->to_keyword(), Keyword::None, Keyword::Normal)
-        || (*content)->is_css_wide_keyword())
-        return {};
     auto box = inherited;
+    if (auto orientation = properties.get(PropertyID::TextOrientation); orientation.has_value())
+        box.text_orientation = print_text_orientation((*orientation)->to_keyword());
     if (auto value = properties.get(PropertyID::Color); value.has_value())
         box.color = (*value)->to_color({}).value_or(box.color);
     if (auto value = properties.get(PropertyID::BackgroundColor); value.has_value())
@@ -239,12 +442,7 @@ static Optional<PrintPageStyle::MarginBox> resolve_margin_box(MarginProperties c
         box.line_height = margin_line_height(**value, context, box.font_size);
     else if (inherited_line_height)
         box.line_height = margin_line_height(*inherited_line_height, context, inherited_line_height->is_number() ? box.font_size : inherited.font_size);
-    RefPtr<StyleValue const> quotes;
-    if (auto value = properties.get(PropertyID::Quotes); value.has_value())
-        quotes = *value;
-    auto whitespace = properties.get(PropertyID::WhiteSpaceCollapse);
-    bool preserves_newlines = whitespace.has_value() ? first_is_one_of((*whitespace)->to_keyword(), Keyword::Preserve, Keyword::PreserveBreaks, Keyword::BreakSpaces) : inherited_newlines;
-    return PrintPageStyle::MarginBox { move(box), **content, move(quotes), preserves_newlines };
+    return box;
 }
 
 struct MarginDimension {
@@ -266,14 +464,15 @@ struct MarginDimension {
 };
 
 struct MarginBoxGeometry {
-    PrintPageStyle::MarginBox box;
+    PrintMarginBox box;
     MarginDimension horizontal;
     MarginDimension vertical;
 };
 
-static MarginBoxGeometry measure_margin_box(DOM::Document const& document, PrintPageStyle::MarginBox box, MarginProperties const& properties, Length::ResolutionContext context, Gfx::FloatSize available)
+static MarginBoxGeometry measure_margin_box(DOM::Document const& document, PrintMarginBox box, MarginProperties const& properties, Length::ResolutionContext context, Gfx::FloatSize available)
 {
-    context.font_metrics.font_size = box.layout.font_size;
+    context.font_metrics.font_size = box.font_size;
+    context.subject_inline_axis_is_horizontal = !box.is_vertical();
     auto value_for = [&](PropertyID id, float basis) -> Optional<float> {
         auto value = properties.get(id);
         if (!value.has_value() || (*value)->to_keyword() == Keyword::Auto)
@@ -295,12 +494,12 @@ static MarginBoxGeometry measure_margin_box(DOM::Document const& document, Print
                 default_width = 1;
             if (border.has_value() && (*border)->to_keyword() == Keyword::Thick)
                 default_width = 5;
-            box.layout.border_widths[side] = max(0.f, value_for(border_widths[side], available.width()).value_or(default_width));
+            box.border_widths[side] = snap_margin_border_width(value_for(border_widths[side], available.width()).value_or(default_width), box.border_snap_scale);
             auto color = properties.get(border_colors[side]);
-            box.layout.border_colors[side] = color.has_value() ? (*color)->to_color({}).value_or(box.layout.color) : box.layout.color;
+            box.border_colors[side] = color.has_value() ? (*color)->to_color({}).value_or(box.color) : box.color;
         }
         auto padding = max(0.f, value_for(paddings[side], available.width()).value_or(0));
-        box.layout.text_insets[side] = min(8192.f, padding + box.layout.border_widths[side]);
+        box.text_insets[side] = min(8192.f, padding + box.border_widths[side]);
     }
 
     auto margin_for = [&](PropertyID id, float basis) -> Optional<float> {
@@ -312,32 +511,38 @@ static MarginBoxGeometry measure_margin_box(DOM::Document const& document, Print
         value_for(PropertyID::Width, available.width()),
         margin_for(PropertyID::MarginLeft, available.width()),
         margin_for(PropertyID::MarginRight, available.width()),
-        box.layout.text_insets[1] + box.layout.text_insets[3],
+        box.text_insets[1] + box.text_insets[3],
     };
     MarginDimension vertical {
         value_for(PropertyID::Height, available.height()),
         margin_for(PropertyID::MarginTop, available.height()),
         margin_for(PropertyID::MarginBottom, available.height()),
-        box.layout.text_insets[0] + box.layout.text_insets[2],
+        box.text_insets[0] + box.text_insets[2],
     };
 
-    auto text = margin_text(box, 1, 1);
-    auto text_style = box.layout;
-    text_style.text = text;
+    auto const& text_style = box;
     if (auto font = resolve_print_margin_font(document, text_style)) {
+        auto& inline_dimension = box.is_vertical() ? vertical : horizontal;
+        auto& block_dimension = box.is_vertical() ? horizontal : vertical;
         size_t lines = 0;
-        auto view = text.utf16_view();
-        for (auto line : view.split_view('\n', SplitBehavior::KeepEmpty)) {
+        for (auto line : print_margin_text_for_layout(text_style).split_view('\n', SplitBehavior::KeepEmpty)) {
             ++lines;
-            horizontal.max_content = max(horizontal.max_content, font->width(line));
-            for (auto word : line.split_view(' ', SplitBehavior::Nothing))
-                horizontal.min_content = max(horizontal.min_content, font->width(word));
+            inline_dimension.max_content = max(inline_dimension.max_content, print_margin_text_advance(text_style, *font, line));
+            if (!box.is_vertical()) {
+                for (auto word : line.split_view(' ', SplitBehavior::Nothing))
+                    inline_dimension.min_content = max(inline_dimension.min_content, font->width(word));
+            }
+        }
+        if (box.is_vertical()) {
+            auto advance = [&](Utf16View text) { return print_margin_text_advance(text_style, *font, text); };
+            for (auto segment : print_margin_text_lines(text_style, 0, [&](Utf16View text) { return advance(text); }))
+                inline_dimension.min_content = max(inline_dimension.min_content, advance(segment));
         }
         auto const& metrics = font->pixel_metrics();
-        auto line_height = box.layout.line_height > 0
-            ? box.layout.line_height
-            : round(metrics.ascent) + round(metrics.descent) + round(metrics.line_gap);
-        vertical.max_content = vertical.min_content = lines * line_height;
+        auto line_height = box.line_height > 0
+            ? box.line_height
+            : nearbyintf(metrics.ascent) + nearbyintf(metrics.descent) + nearbyintf(metrics.line_gap);
+        block_dimension.max_content = block_dimension.min_content = lines * line_height;
     }
     auto set_dimensions = [&](MarginDimension& dimension, PropertyID size, PropertyID minimum, PropertyID maximum, float available_size) {
         auto sizing = properties.get(PropertyID::BoxSizing);
@@ -412,29 +617,72 @@ static Gfx::FloatSize resolve_fixed_extent(MarginDimension const& dimension, flo
     return { start, extent };
 }
 
-static void resolve_margin_boxes(DOM::Document const& document, PrintPageStyle& style, MarginRules const& rules, Length::ResolutionContext const& context, Gfx::FloatRect border_area, PrintMarginBox const& inherited, StyleValue const* inherited_line_height, bool inherited_newlines)
+static void append_resolved_margin_boxes(DOM::Document const& document, Layout::BegunRead const& read, PrintPageStyle const& style, Vector<PrintMarginBox>& output, CounterValues const& page_counters, DocumentCounters const& document_counters, u32 page_index, u32 page_count)
 {
+    auto const& [rules, context, border_area, page_border, inherited, inherited_axes, line_height, page_directives, inherited_newlines] = style.margins->data;
+    if (page_border.has_value()) {
+        auto border = *page_border;
+        border.page_index = page_index;
+        output.append(move(border));
+    }
     using Align = PrintMarginAlignment;
+    HashMap<Utf16String, MarginProperties> mapped_rules;
+    for (auto const& [name, declarations] : rules) {
+        auto axes = margin_axes(declarations, inherited_axes);
+        auto& mapped = mapped_rules.ensure(name);
+        for (auto const& [property, value] : declarations) {
+            auto physical = property_is_logical_alias(property) ? map_logical_alias_to_physical_property(property, axes) : property;
+            mapped.set(physical, value);
+        }
+    }
     auto box_for = [&](Utf16String const& name, Gfx::FloatSize available) -> Optional<MarginBoxGeometry> {
-        auto found = rules.find(name);
-        if (found == rules.end())
+        auto found = mapped_rules.find(name);
+        if (found == mapped_rules.end())
             return {};
-        auto box = resolve_margin_box(found->value, context, inherited, inherited_line_height, inherited_newlines);
-        if (!box.has_value())
+        auto const& properties = found->value;
+        auto content = properties.get(PropertyID::Content);
+        if (!content.has_value() || first_is_one_of((*content)->to_keyword(), Keyword::None, Keyword::Normal)
+            || (*content)->is_css_wide_keyword())
             return {};
-        return measure_margin_box(document, box.release_value(), found->value, context, available);
+        auto box = resolve_margin_box(properties, context, inherited, line_height.ptr());
+        box.writing_mode = print_writing_mode(margin_axes(rules.find(name)->value, inherited_axes).writing_mode);
+        CounterDirectives directives;
+        constexpr Array counter_properties { PropertyID::CounterReset, PropertyID::CounterIncrement, PropertyID::CounterSet };
+        for (size_t operation = 0; operation < counter_properties.size(); ++operation) {
+            auto value = properties.get(counter_properties[operation]);
+            if (value.has_value() && (*value)->to_keyword() == Keyword::Inherit)
+                directives[operation] = page_directives[operation];
+            else if (value.has_value())
+                directives[operation] = counter_directives(*value, context);
+        }
+        auto local = make_margin_counters(page_counters, directives, document_counters);
+        auto whitespace = properties.get(PropertyID::WhiteSpaceCollapse);
+        bool preserves_newlines = whitespace.has_value() ? first_is_one_of((*whitespace)->to_keyword(), Keyword::Preserve, Keyword::PreserveBreaks, Keyword::BreakSpaces) : inherited_newlines;
+        auto quotes = properties.get(PropertyID::Quotes);
+        box.text = margin_text(**content, quotes.value_or(nullptr), preserves_newlines, document, read, page_counters, local, document_counters, page_count);
+        return measure_margin_box(document, move(box), properties, context, available);
     };
-    auto place_box = [&](PrintPageStyle::MarginBox box, Utf16String const& name, Gfx::FloatRect rect, Align horizontal, Align vertical) {
+    auto place_box = [&](PrintMarginBox box, Utf16String const& name, Gfx::FloatRect rect, Align horizontal, Align vertical) {
         if (rect.is_empty())
             return;
-        box.layout.rect = rect;
-        auto const& properties = rules.find(name)->value;
+        box.rect = rect;
+        auto const& properties = mapped_rules.find(name)->value;
+        // Defaults describe physical page edges. The renderer takes alignment
+        // in the box's inline and block directions.
+        if (box.is_vertical()) {
+            swap(horizontal, vertical);
+            if (box.writing_mode == PrintWritingMode::VerticalRightToLeft)
+                vertical = static_cast<Align>(to_underlying(Align::End) - to_underlying(vertical));
+        }
         if (auto value = properties.get(PropertyID::TextAlign); value.has_value()) {
-            if (first_is_one_of((*value)->to_keyword(), Keyword::Left, Keyword::Start))
+            auto keyword = (*value)->to_keyword();
+            auto axes = margin_axes(rules.find(name)->value, inherited_axes);
+            bool reversed = axes.direction == Direction::Rtl && box.text_orientation != PrintTextOrientation::Upright;
+            if (keyword == Keyword::Left || keyword == (reversed ? Keyword::End : Keyword::Start))
                 horizontal = Align::Start;
-            else if (first_is_one_of((*value)->to_keyword(), Keyword::Right, Keyword::End))
+            else if (keyword == Keyword::Right || keyword == (reversed ? Keyword::Start : Keyword::End))
                 horizontal = Align::End;
-            else if ((*value)->to_keyword() == Keyword::Center)
+            else if (keyword == Keyword::Center)
                 horizontal = Align::Center;
         }
         if (auto value = properties.get(PropertyID::VerticalAlign); value.has_value()) {
@@ -445,9 +693,10 @@ static void resolve_margin_boxes(DOM::Document const& document, PrintPageStyle& 
             else if ((*value)->to_keyword() == Keyword::Middle)
                 vertical = Align::Center;
         }
-        box.layout.horizontal_alignment = horizontal;
-        box.layout.vertical_alignment = vertical;
-        style.margin_boxes.append(move(box));
+        box.horizontal_alignment = horizontal;
+        box.vertical_alignment = vertical;
+        box.page_index = page_index;
+        output.append(move(box));
     };
     auto place_band = [&](Array<Utf16String, 3> const& names, Gfx::FloatRect rect, bool horizontal, bool outer_edge_at_start) {
         Array boxes { box_for(names[0], rect.size()), box_for(names[1], rect.size()), box_for(names[2], rect.size()) };
@@ -468,16 +717,16 @@ static void resolve_margin_boxes(DOM::Document const& document, PrintPageStyle& 
                     && a.outer_max() == 0 && b.outer_max() == 0 && c.outer_max() == 0) {
                     extents[1] = length / 3;
                 } else if (!b.length.has_value()) {
-                // Compare the space required on both sides after distributing
-                // free space. A larger intrinsic maximum alone does not decide
-                // which side will need more room when the band is constrained.
-                auto center_width_with = [&](MarginDimension const& side) {
-                    MarginDimension doubled { {}, 0.f, 0.f, 0.f, 2 * side.outer_min(), 2 * side.outer_max() };
-                    if (side.length.has_value())
-                        doubled.length = doubled.max_content;
-                    return distribute_margin_extent(b, doubled, length).width();
-                };
-                extents[1] = min(center_width_with(a), center_width_with(c));
+                    // Compare the space required on both sides after distributing
+                    // free space. A larger intrinsic maximum alone does not decide
+                    // which side will need more room when the band is constrained.
+                    auto center_width_with = [&](MarginDimension const& side) {
+                        MarginDimension doubled { {}, 0.f, 0.f, 0.f, 2 * side.outer_min(), 2 * side.outer_max() };
+                        if (side.length.has_value())
+                            doubled.length = doubled.max_content;
+                        return distribute_margin_extent(b, doubled, length).width();
+                    };
+                    extents[1] = min(center_width_with(a), center_width_with(c));
                 }
                 auto side_extent = max(0.f, (length - extents[1]) / 2);
                 if (!a.length.has_value())
@@ -589,29 +838,52 @@ static void append_margin_content(MarginContent& result, StyleValue const& value
             text.append_code_point(depth == 0 ? (opening ? 0x201c : 0x201d) : (opening ? 0x2018 : 0x2019));
         }
     } else if (value.is_counter()) {
-        auto name = css_string_from_rust(&value.rust_style_value_data()->counter._0->counter_name);
-        if (remaining < 3)
-            return;
-        if (name == "page"_utf16_fly_string)
-            text.appendff("{}", result.page_number);
-        else if (name == "pages"_utf16_fly_string)
-            text.appendff("{}", result.page_count);
+        auto const& counter = *value.rust_style_value_data()->counter._0;
+        auto name = Utf16FlyString { css_string_from_rust(&counter.counter_name).to_utf16_string() };
+        i32 scalar = 0;
+        ReadonlySpan<i32> values { &scalar, 1 };
+        if (name == "pages"_utf16_fly_string) {
+            scalar = result.page_count;
+        } else if (auto local = result.margin_counters.get(name); local.has_value()) {
+            scalar = *local;
+        } else if (auto page = result.page_counters.get(name); page.has_value()) {
+            scalar = *page;
+        } else if (auto document = result.document_counters.find(name); document != result.document_counters.end()) {
+            values = document->value.span();
+        }
+        Layout::RustFFI::render_state_format_print_counter(result.document.layout_node_arena_if_created()->host(), &result.read,
+            result.document.style_scope().style_engine_tree_scope().value(), &counter, values.data(), values.size(),
+            &result.text, [](void* context, Layout::RustFFI::FfiUtf16View units) {
+                auto& text = *static_cast<Utf16StringBuilder*>(context);
+                auto size = min(maximum_print_margin_text - text.length_in_code_units(), units.length);
+                auto* data = reinterpret_cast<char16_t const*>(units.utf16);
+                if (size > 0 && size < units.length && AK::UnicodeUtils::is_utf16_high_surrogate(data[size - 1]))
+                    --size;
+                if (size)
+                    text.append(Utf16View { data, size });
+            });
     }
 }
 
-void PrintPageStyle::append_margin_boxes(Vector<PrintMarginBox>& boxes, u32 page_index, u32 page_count) const
+void PrintPageStyle::append_margin_boxes(DOM::Document const& document, Vector<PrintMarginBox>& output, PrintPageCounters& counters, u32 page_index, u32 page_count, u32 first_element) const
 {
-    if (page_border.has_value()) {
-        auto border = *page_border;
-        border.page_index = page_index;
-        boxes.append(move(border));
-    }
-    for (auto const& box : margin_boxes) {
-        auto layout = box.layout;
-        layout.page_index = page_index;
-        layout.text = margin_text(box, page_index + 1, page_count);
-        boxes.append(move(layout));
-    }
+    auto const* arena = document.layout_node_arena_if_created();
+    if (!arena)
+        return;
+    Layout::ForcedReadScope read { document };
+    auto root = document.document_element();
+    if (auto body = document.body())
+        root = body;
+    auto anchor = first_element ? first_element : root ? root->style_node_id().value() : 0;
+    DocumentCounters document_counters;
+    Layout::RustFFI::render_state_visit_print_counters(arena->host(), read, anchor, first_element != 0,
+        &document_counters, [](void* context, Layout::RustFFI::FfiUtf16View name, i32 value) {
+            auto& counters = *static_cast<DocumentCounters*>(context);
+            auto string = Utf16String::from_utf16({ reinterpret_cast<char16_t const*>(name.utf16), name.length });
+            counters.ensure(Utf16FlyString { string }).append(value);
+        });
+    auto page_counters = make_page_counters(counters, margins->data.counter_directives, document_counters);
+    append_resolved_margin_boxes(document, read, *this, output, page_counters, document_counters, page_index, page_count);
 }
 
 PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSettings const& settings, u8 page_class, Optional<Gfx::FloatSize> paper, Utf16View page_name)
@@ -626,8 +898,8 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
         [](void* context, Parser::ValueParserFFI::FfiUtf16View name, u16 property, void const* value) {
             auto& rules = *static_cast<MarginRules*>(context);
             auto key = Utf16String::from_utf16({ reinterpret_cast<char16_t const*>(name.utf16), name.length });
-            rules.ensure(move(key)).set(static_cast<PropertyID>(property),
-                StyleValue::adopt_rust_style_value_data(StyleValueFFI::rust_style_value_retain(static_cast<StyleValueFFI::StyleValueData const*>(value))));
+            rules.ensure(move(key)).append({ static_cast<PropertyID>(property),
+                StyleValue::adopt_rust_style_value_data(StyleValueFFI::rust_style_value_retain(static_cast<StyleValueFFI::StyleValueData const*>(value))) });
         }) };
 
     auto context = Length::ResolutionContext::for_document(document);
@@ -636,6 +908,22 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
         paper_size = settings.paper;
     context.viewport_rect = { {}, CSSPixelSize { settings.paper.width(), settings.paper.height() } };
     PrintMarginBox inherited;
+    inherited.border_snap_scale = clamp(document.page().client().device_pixels_per_css_pixel(), 0.01, 100.0);
+    LogicalAliasMappingContext axes { WritingMode::HorizontalTb, Direction::Ltr };
+    if (auto root = document.document_element()) {
+        if (auto style = root->computed_style()) {
+            axes.writing_mode = style->writing_mode();
+            axes.direction = style->direction();
+            if (auto orientation = style->computed_style_value(PropertyID::TextOrientation))
+                inherited.text_orientation = print_text_orientation(orientation->to_keyword());
+        }
+    }
+    if (auto mode = descriptors.descriptor(DescriptorID::WritingMode))
+        axes.writing_mode = margin_writing_mode(mode->to_keyword(), axes.writing_mode);
+    if (auto direction = descriptors.descriptor(DescriptorID::Direction))
+        axes.direction = margin_direction(direction->to_keyword(), axes.direction);
+    if (auto orientation = descriptors.descriptor(DescriptorID::TextOrientation))
+        inherited.text_orientation = print_text_orientation(orientation->to_keyword());
     if (auto family = descriptors.descriptor(DescriptorID::FontFamily))
         inherited.font_family = margin_font_family(*family);
     // Match the initial fixed font size used by the document style engine.
@@ -658,6 +946,7 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
     constexpr Array border_widths { DescriptorID::BorderTopWidth, DescriptorID::BorderRightWidth, DescriptorID::BorderBottomWidth, DescriptorID::BorderLeftWidth };
     constexpr Array border_colors { DescriptorID::BorderTopColor, DescriptorID::BorderRightColor, DescriptorID::BorderBottomColor, DescriptorID::BorderLeftColor };
     PrintMarginBox page_border;
+    page_border.border_snap_scale = inherited.border_snap_scale;
     Array<float, 4> margin_insets;
     Array<float, 4> content_insets;
     for (size_t side = 0; side < content_insets.size(); ++side) {
@@ -673,7 +962,7 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
             auto keyword = width ? width->to_keyword() : Keyword::Medium;
             auto default_width = keyword == Keyword::Thin ? 1 : keyword == Keyword::Thick ? 5
                                                                                           : 3;
-            page_border.border_widths[side] = clamp(width ? resolve_length(*width, context).value_or(default_width) : default_width, 0.0, 8192.0);
+            page_border.border_widths[side] = snap_margin_border_width(width ? resolve_length(*width, context).value_or(default_width) : default_width, inherited.border_snap_scale);
             page_border.text_insets[side] = page_border.border_widths[side];
             auto color = descriptors.descriptor(border_colors[side]);
             page_border.border_colors[side] = color ? color->to_color({}).value_or(inherited.color) : inherited.color;
@@ -732,14 +1021,31 @@ PrintPageStyle resolve_print_page_style(DOM::Document const& document, PrintSett
     auto inset_area = [&](Array<float, 4> const& insets) {
         return Gfx::FloatRect { insets[3], insets[0], max(1.f, paper_size.width() - insets[3] - insets[1]), max(1.f, paper_size.height() - insets[0] - insets[2]) };
     };
-    PrintPageStyle style { paper_size, { content_insets[3], content_insets[0], content_size.width(), content_size.height() }, {} };
-    page_border.rect = inset_area(margin_insets);
+    PrintPageStyle style;
+    style.paper = paper_size;
+    style.content_area = { content_insets[3], content_insets[0], content_size.width(), content_size.height() };
+    auto border_area = inset_area(margin_insets);
+    page_border.rect = border_area;
+    Optional<PrintMarginBox> border;
     if (any_of(page_border.border_widths, [](float width) { return width > 0; }) && is_valid_print_margin_rect(page_border.rect, style.paper))
-        style.page_border = move(page_border);
-    auto line_height = descriptors.descriptor(DescriptorID::LineHeight);
+        border = move(page_border);
     auto whitespace = descriptors.descriptor(DescriptorID::WhiteSpaceCollapse);
     bool preserves_newlines = whitespace && first_is_one_of(whitespace->to_keyword(), Keyword::Preserve, Keyword::PreserveBreaks, Keyword::BreakSpaces);
-    resolve_margin_boxes(document, style, margin_rules, context, inset_area(margin_insets), inherited, line_height.ptr(), preserves_newlines);
+    CounterDirectives page_directives;
+    constexpr Array counter_descriptors { DescriptorID::CounterReset, DescriptorID::CounterIncrement, DescriptorID::CounterSet };
+    for (size_t operation = 0; operation < counter_descriptors.size(); ++operation)
+        page_directives[operation] = counter_directives(descriptors.descriptor(counter_descriptors[operation]).ptr(), context);
+    style.margins = adopt_ref(*new PrintPageMarginStyle({
+        move(margin_rules),
+        context,
+        border_area,
+        move(border),
+        move(inherited),
+        axes,
+        descriptors.descriptor(DescriptorID::LineHeight),
+        move(page_directives),
+        preserves_newlines,
+    }));
     return style;
 }
 

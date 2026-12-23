@@ -984,7 +984,9 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
     use crate::css::static_data::StaticArc;
     use crate::css::style_value_arc::StyleValueArc;
 
-    type Precedence = (bool, usize, (bool, usize, usize));
+    // The visitor receives declarations in cascade order, so the host
+    // can resolve conflicts after mapping logical properties to physical sides.
+    type Precedence = (bool, usize, (bool, usize, usize), usize);
     fn consider<K: std::hash::Hash + Eq, V>(
         winners: &mut HashMap<K, (Precedence, V)>,
         key: K,
@@ -1023,6 +1025,7 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
     let flags = (page_flags < 8).then_some(page_flags);
     let mut winners = HashMap::new();
     let mut margins = HashMap::new();
+    let mut position = 0;
     for sheet in active() {
         sheet.visit_effective_rule_data(FfiRuleTraversalOrder::Preorder, &[], &mut |rule, prefix, containers| {
             if !containers.is_empty() {
@@ -1032,7 +1035,10 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
                 return;
             };
             let Some(&rank) = ranks.get(prefix) else { return };
-            let precedence = |important| (important, if important { usize::MAX - rank } else { rank }, specificity);
+            let mut precedence = |important| {
+                position += 1;
+                (important, if important { usize::MAX - rank } else { rank }, specificity, position)
+            };
             for descriptor in &rule.descriptors().unwrap().descriptors {
                 consider(&mut winners, descriptor.id, precedence(descriptor.important), || {
                     descriptor.clone()
@@ -1056,6 +1062,8 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
             });
         });
     }
+    let mut margins: Vec<_> = margins.into_iter().collect();
+    margins.sort_unstable_by_key(|(_, (precedence, _))| *precedence);
     for ((name, property), (_, value)) in margins {
         unsafe {
             visit_margin(

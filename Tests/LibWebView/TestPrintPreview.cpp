@@ -344,12 +344,14 @@ TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_proper
             font-size: 20px;
             @top-left {
                 content: open-quote "A" close-quote;
-                width: 100px;
-                max-width: 50px;
-                height: 12px;
+                writing-mode: vertical-rl;
+                text-orientation: upright;
+                block-size: 100px;
+                max-block-size: 50px;
+                inline-size: 13px;
                 margin: auto;
                 padding: 2px;
-                border: solid 1px;
+                border: solid 1.3px;
                 background: yellow;
             }
         }
@@ -371,8 +373,18 @@ TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_proper
         EXPECT_EQ(boxes[0].font_size, 20.f);
         EXPECT_EQ(boxes[0].color, Color::Red);
         EXPECT_EQ(boxes[0].text, "“A”"_utf16);
-        EXPECT_EQ(boxes[0].rect, (Gfx::FloatRect { 24, 3, 56, 18 }));
+        EXPECT_EQ(boxes[0].rect, (Gfx::FloatRect { 24, 2.5, 56, 19 }));
+        EXPECT_EQ(Web::print_margin_paint_rect(boxes[0]), (Gfx::FloatRect { 24, 3, 56, 19 }));
+        // Two shapes meeting on a half pixel must agree on ownership of that pixel.
+        constexpr auto scale = Web::print_pixels_per_css_pixel;
+        auto edge = Web::snap_print_rect(Gfx::FloatRect { 0, 0, 100, 100 }.scaled(scale));
+        auto next = Web::snap_print_rect(Gfx::FloatRect { 0, 100, 100, 30 }.scaled(scale));
+        EXPECT_EQ(edge.bottom(), 313.f);
+        EXPECT_EQ(next.top(), edge.bottom());
+        EXPECT_EQ(boxes[0].border_widths[0], 1.f);
         EXPECT_EQ(boxes[0].text_insets[0], 3.f);
+        EXPECT_EQ(boxes[0].writing_mode, Web::PrintWritingMode::VerticalRightToLeft);
+        EXPECT_EQ(boxes[0].text_orientation, Web::PrintTextOrientation::Upright);
         EXPECT_EQ(boxes[1].rect.x(), 100.f);
 
         auto size = Web::print_bitmap_size(paper);

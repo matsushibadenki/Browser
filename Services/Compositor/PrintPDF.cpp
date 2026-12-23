@@ -25,14 +25,19 @@ static SkRect sk_rect(Gfx::FloatRect rect)
 
 static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, Gfx::Font const* gfx_font, bool paint_background)
 {
-    auto bounds = sk_rect(box.rect);
+    constexpr float scale = Web::print_pixels_per_css_pixel;
+    auto raster_rect = [](Gfx::FloatRect rect, Color color) {
+        auto scaled = rect.scaled(scale);
+        return sk_rect(color.alpha() == 255 ? Web::snap_print_rect(scaled) : scaled);
+    };
+    auto bounds = Web::print_margin_paint_rect(box);
     auto color = [](Color color) { return SkColorSetARGB(color.alpha(), color.red(), color.green(), color.blue()); };
     SkAutoCanvasRestore restore(&canvas, true);
     SkPaint paint;
     paint.setAntiAlias(true);
     if (paint_background && box.background.alpha()) {
         paint.setColor(color(box.background));
-        canvas.drawRect(bounds, paint);
+        canvas.drawRect(raster_rect(bounds, box.background), paint);
     }
     auto const& widths = box.border_widths;
     auto const& colors = box.border_colors;
@@ -40,19 +45,29 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
         && colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3]) {
         // Rasterize uniform borders as one ring so the translucent edge at
         // each corner is covered only once, including at fractional sizes.
-        auto inner = SkRect::MakeLTRB(bounds.left() + widths[3], bounds.top() + widths[0], bounds.right() - widths[1], bounds.bottom() - widths[2]);
+        Gfx::FloatRect inner { bounds.x() + widths[3], bounds.y() + widths[0],
+            bounds.width() - widths[1] - widths[3], bounds.height() - widths[0] - widths[2] };
+        auto outer_rect = raster_rect(bounds, colors[0]);
         paint.setColor(color(colors[0]));
-        if (inner.isEmpty())
-            canvas.drawRect(bounds, paint);
-        else
-            canvas.drawDRRect(SkRRect::MakeRect(bounds), SkRRect::MakeRect(inner), paint);
+        if (inner.is_empty()) {
+            canvas.drawRect(outer_rect, paint);
+        } else {
+            auto inner_rect = raster_rect(inner, colors[0]);
+            if (!outer_rect.contains(inner_rect)) {
+                // A hairline that keeps its fractional coverage can extend
+                // past the snapped outer edge on an extremely narrow box.
+                outer_rect = sk_rect(bounds.scaled(scale));
+                inner_rect = sk_rect(inner.scaled(scale));
+            }
+            canvas.drawDRRect(SkRRect::MakeRect(outer_rect), SkRRect::MakeRect(inner_rect), paint);
+        }
     } else {
         auto borders = print_margin_border_rects(box);
         for (size_t side = 0; side < borders.size(); ++side) {
             if (borders[side].is_empty())
                 continue;
             paint.setColor(color(colors[side]));
-            canvas.drawRect(sk_rect(borders[side]), paint);
+            canvas.drawRect(raster_rect(borders[side], colors[side]), paint);
         }
     }
 
@@ -63,32 +78,18 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     if (!opt_font.has_value())
         return;
     auto font = opt_font.release_value();
+    canvas.scale(scale, scale);
     font.setHinting(SkFontHinting::kNone);
-    font.setSubpixel(true);
+    // Match the document print painter's glyph placement on the 300 dpi grid.
+    font.setSubpixel(false);
     font.setBaselineSnap(false);
-    auto utf8 = box.text.utf16_view().to_utf8();
-    if (utf8.is_error())
-        return;
-    auto text = utf8.release_value();
-
-    // Keep explicit breaks and break at word boundaries before shaping each line.
-    Vector<StringView> lines;
-    for (auto paragraph : text.bytes_as_string_view().split_view('\n', SplitBehavior::KeepEmpty)) {
-        size_t start = 0;
-        size_t previous_break = 0;
-        for (size_t index = 0; index <= paragraph.length(); ++index) {
-            if (index < paragraph.length() && paragraph[index] != ' ')
-                continue;
-            auto candidate = paragraph.substring_view(start, index - start);
-            auto utf16_candidate = Utf16String::from_utf8(candidate);
-            if (previous_break > start && gfx_font->width(utf16_candidate.utf16_view()) > text_rect.width()) {
-                lines.append(paragraph.substring_view(start, previous_break - start));
-                start = previous_break + 1;
-            }
-            previous_break = index;
-        }
-        lines.append(paragraph.substring_view(start));
+    if (box.is_vertical()) {
+        canvas.translate(text_rect.right(), text_rect.top());
+        canvas.rotate(90);
+        text_rect = { 0, 0, text_rect.height(), text_rect.width() };
     }
+    auto lines = Web::print_margin_text_lines(box, text_rect.width(),
+        [&](Utf16View text) { return Web::print_margin_text_advance(box, *gfx_font, text); });
 
     auto align = [](Web::PrintMarginAlignment alignment) {
         return static_cast<float>(to_underlying(alignment)) / 2;
@@ -97,36 +98,71 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     auto ascent = nearbyintf(metrics.ascent);
     auto descent = nearbyintf(metrics.descent);
     auto line_height = box.line_height > 0 ? box.line_height : ascent + descent + nearbyintf(metrics.line_gap);
-    auto baseline = ascent + (line_height - ascent - descent) / 2;
-    auto y = text_rect.y() + (text_rect.height() - line_height * lines.size()) * align(box.vertical_alignment) + baseline;
+    auto baseline = metrics.ascent + (line_height - metrics.ascent - metrics.descent) / 2;
+    auto block_offset = (text_rect.height() - line_height * lines.size()) * align(box.vertical_alignment);
+    bool reverse_columns = box.writing_mode == Web::PrintWritingMode::VerticalLeftToRight;
     paint.setColor(color(box.color));
+    // The font's edging controls glyph coverage, as in display-list replay.
+    paint.setAntiAlias(false);
     auto* shaping_buffer = hb_buffer_create();
     ScopeGuard cleanup { [&] { hb_buffer_destroy(shaping_buffer); } };
     Vector<SkGlyphID> glyph_ids;
     Vector<SkPoint> glyph_positions;
     for (auto line : lines) {
-        hb_buffer_reset(shaping_buffer);
-        auto length = static_cast<int>(line.length());
-        hb_buffer_add_utf8(shaping_buffer, line.characters_without_null_termination(), length, 0, length);
-        hb_buffer_guess_segment_properties(shaping_buffer);
-        hb_shape(gfx_font->harfbuzz_font(), shaping_buffer, nullptr, 0);
-        unsigned count = 0;
-        auto const* glyphs = hb_buffer_get_glyph_infos(shaping_buffer, &count);
-        auto const* positions = hb_buffer_get_glyph_positions(shaping_buffer, nullptr);
-        glyph_ids.clear_with_capacity();
-        glyph_positions.clear_with_capacity();
-        float advance = 0;
-        for (unsigned index = 0; index < count; ++index) {
-            auto const& position = positions[index];
-            glyph_ids.append(glyphs[index].codepoint);
-            glyph_positions.append({ advance + position.x_offset / Gfx::text_shaping_resolution,
-                -position.y_offset / Gfx::text_shaping_resolution });
-            advance += position.x_advance / Gfx::text_shaping_resolution;
+        auto block_start = text_rect.y() + (reverse_columns ? text_rect.height() - block_offset - line_height : block_offset);
+        auto runs = Web::print_margin_text_runs(box, line);
+        float inline_advance = 0;
+        Vector<float, 4> run_advances;
+        for (auto const& run : runs) {
+            auto advance = run.upright ? gfx_font->pixel_size() : gfx_font->width(run.text);
+            run_advances.append(advance);
+            inline_advance += advance;
         }
-        auto x = text_rect.x() + (text_rect.width() - advance) * align(box.horizontal_alignment);
-        if (count)
-            canvas.drawGlyphs({ glyph_ids.data(), glyph_ids.size() }, { glyph_positions.data(), glyph_positions.size() }, { x, y }, font, paint);
-        y += line_height;
+        auto x = text_rect.x() + (text_rect.width() - inline_advance) * align(box.horizontal_alignment);
+        for (size_t run_index = 0; run_index < runs.size(); ++run_index) {
+            auto const& run = runs[run_index];
+            auto utf8 = run.text.to_utf8();
+            if (utf8.is_error())
+                continue;
+            auto text = utf8.value().bytes_as_string_view();
+            hb_buffer_reset(shaping_buffer);
+            auto length = static_cast<int>(text.length());
+            hb_buffer_add_utf8(shaping_buffer, text.characters_without_null_termination(), length, 0, length);
+            if (run.upright)
+                hb_buffer_set_direction(shaping_buffer, HB_DIRECTION_TTB);
+            hb_buffer_guess_segment_properties(shaping_buffer);
+            hb_shape(gfx_font->harfbuzz_font(), shaping_buffer, nullptr, 0);
+            unsigned count = 0;
+            auto const* glyphs = hb_buffer_get_glyph_infos(shaping_buffer, &count);
+            auto const* positions = hb_buffer_get_glyph_positions(shaping_buffer, nullptr);
+            glyph_ids.clear_with_capacity();
+            glyph_positions.clear_with_capacity();
+            float advance = 0;
+            for (unsigned index = 0; index < count; ++index) {
+                auto const& position = positions[index];
+                glyph_ids.append(glyphs[index].codepoint);
+                auto offset_x = position.x_offset / Gfx::text_shaping_resolution;
+                auto offset_y = -position.y_offset / Gfx::text_shaping_resolution;
+                glyph_positions.append(run.upright ? SkPoint { offset_x, advance + offset_y } : SkPoint { advance + offset_x, offset_y });
+                advance += (run.upright ? -position.y_advance : position.x_advance) / Gfx::text_shaping_resolution;
+            }
+            if (count) {
+                auto origin = SkPoint { x, block_start + baseline };
+                SkAutoCanvasRestore restore_run(&canvas, true);
+                if (run.upright) {
+                    canvas.translate(x, block_start + line_height / 2);
+                    canvas.rotate(-90);
+                    origin = { 0, 0 };
+                } else if (!box.is_vertical() && runs.size() == 1) {
+                    // Use the shaped advance for alignment, including the
+                    // HarfBuzz script's own kerning and direction.
+                    origin.fX = text_rect.x() + (text_rect.width() - advance) * align(box.horizontal_alignment);
+                }
+                canvas.drawGlyphs({ glyph_ids.data(), glyph_ids.size() }, { glyph_positions.data(), glyph_positions.size() }, origin, font, paint);
+            }
+            x += run_advances[run_index];
+        }
+        block_offset += line_height;
     }
 }
 
@@ -202,7 +238,6 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
         if (uncompress(static_cast<u8*>(bitmap.getPixels()), &size, compressed, page_size) != Z_OK || size != info.computeMinByteSize())
             return Error::from_string_literal("Could not decode a printed page");
         SkCanvas sheet(bitmap);
-        sheet.scale(Web::print_pixels_per_css_pixel, Web::print_pixels_per_css_pixel);
         for (size_t margin = 0; margin < margin_boxes.size(); ++margin) {
             auto const& box = margin_boxes[margin];
             if (box.page_index != index)

@@ -136,6 +136,33 @@
         "initial": "normal",
         "syntax": ["<'line-height'>"]
       },
+      "counter-reset": {
+        "initial": "none",
+        "syntax": ["<'counter-reset'>"],
+        "allow-css-wide-keywords": true
+      },
+      "counter-increment": {
+        "initial": "none",
+        "syntax": ["<'counter-increment'>"],
+        "allow-css-wide-keywords": true
+      },
+      "counter-set": {
+        "initial": "none",
+        "syntax": ["<'counter-set'>"],
+        "allow-css-wide-keywords": true
+      },
+      "writing-mode": {
+        "initial": "horizontal-tb",
+        "syntax": ["<'writing-mode'>"]
+      },
+      "direction": {
+        "initial": "ltr",
+        "syntax": ["<'direction'>"]
+      },
+      "text-orientation": {
+        "initial": "mixed",
+        "syntax": ["<'text-orientation'>"]
+      },
       "white-space": {
         "initial": "normal",
         "syntax": ["<'white-space'>"]
