@@ -664,6 +664,15 @@ void FontComputer::clear_font_feature_values_cache(Utf16FlyString const& family_
     m_font_feature_values_by_scope = nullptr;
 }
 
+bool FontComputer::has_pending_rendering_fonts() const
+{
+    for (auto const& entry : m_font_faces) {
+        if (any_of(entry.value, [](auto const& face) { return face->has_pending_rendering(); }))
+            return true;
+    }
+    return false;
+}
+
 bool FontComputer::should_defer_initial_paint()
 {
     if (m_has_completed_initial_paint)

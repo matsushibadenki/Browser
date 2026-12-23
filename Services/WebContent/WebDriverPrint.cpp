@@ -8,14 +8,16 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/Math.h>
-#include <LibGfx/Font/FontDatabase.h>
+#include <LibCore/Timer.h>
+#include <LibGfx/Font/Font.h>
+#include <LibWeb/CSS/FontComputer.h>
+#include <LibWeb/CSS/PrintPageStyle.h>
 #include <LibWeb/Compositor/CompositorHost.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/Page/Page.h>
-#include <LibWeb/Platform/FontPlugin.h>
 #include <LibWeb/WebDriver/Properties.h>
 #include <WebContent/WebDriverConnection.h>
 namespace WebContent {
@@ -117,41 +119,10 @@ static ErrorOr<WebDriverPrintOptions, Web::WebDriver::Error> parse_print_options
     return job;
 }
 
-static RefPtr<Gfx::Font> margin_box_font(Web::PrintMarginBox const& box)
-{
-    auto& fonts = Web::Platform::FontPlugin::the();
-    auto family = Utf16FlyString { box.font_family };
-    if (family.is_empty() || family == "serif"_utf16_fly_string)
-        family = fonts.generic_font_name(Web::Platform::GenericFont::Serif);
-    else if (family == "sans-serif"_utf16_fly_string)
-        family = fonts.generic_font_name(Web::Platform::GenericFont::SansSerif);
-    else if (family == "monospace"_utf16_fly_string)
-        family = fonts.generic_font_name(Web::Platform::GenericFont::Monospace);
-    auto size = box.font_size * 0.75f;
-    auto& database = Gfx::FontDatabase::the();
-    auto slope = box.italic ? 1 : 0;
-    auto font = database.get(family, size, box.font_weight, Gfx::FontWidth::Normal, slope);
-    if (!font)
-        font = fonts.default_font(size);
-    for (auto code_point : box.text.utf16_view()) {
-        if (code_point < 0x20 || (font && font->horizontal_advance_of_code_point(code_point).has_value()))
-            continue;
-        auto name = family.view().to_utf8_but_should_be_ported_to_utf16();
-        auto fallback = database.get_font_for_code_point(code_point, name, size, box.font_weight, Gfx::FontWidth::Normal, slope, false);
-        if (fallback && all_of(box.text.utf16_view(), [&](u32 character) {
-                return character < 0x20 || fallback->horizontal_advance_of_code_point(character).has_value();
-            }))
-            return fallback;
-        break;
-    }
-    return font;
-}
-
-static Web::WebDriver::Response print_document(Web::HTML::LocalNavigable& navigable, WebDriverPrintOptions const& job)
+static Web::WebDriver::Response encode_print_document(Web::HTML::LocalNavigable& navigable, WebDriverPrintOptions const& job, Web::PrintSnapshot snapshot)
 {
     using Web::WebDriver::Error;
     using Web::WebDriver::ErrorCode;
-    auto snapshot = navigable.capture_print_snapshot(job.settings);
     if (!snapshot.data.has_value() || snapshot.page_sizes.is_empty())
         return Error::from_code(ErrorCode::UnknownError, "Could not capture the document for printing"sv);
 
@@ -168,7 +139,7 @@ static Web::WebDriver::Response print_document(Web::HTML::LocalNavigable& naviga
     Vector<Compositing::TypefaceRegistration> typefaces;
     HashTable<u64> registered_typefaces;
     for (auto const& box : snapshot.margin_boxes) {
-        if (auto font = margin_box_font(box); font) {
+        if (auto font = Web::CSS::resolve_print_margin_font(*navigable.active_document(), box); font) {
             auto description = Compositing::DisplayListFontDescription::of(*font);
             if (registered_typefaces.set(description.typeface_id) == AK::HashSetResult::InsertedNewEntry)
                 typefaces.append({ description.typeface_id, font->typeface() });
@@ -211,7 +182,37 @@ Web::WebDriver::Response WebDriverConnection::print_page(JsonValue payload)
             }
             auto job = parse_print_options(payload).release_value();
             auto* active_document = connection->current_top_level_browsing_context()->active_document();
-            connection->driver_execution_complete(print_document(*active_document->navigable(), job));
+            auto& navigable = *active_document->navigable();
+            auto snapshot = navigable.capture_print_snapshot(job.settings);
+            if (!active_document->font_computer().has_pending_rendering_fonts()) {
+                connection->driver_execution_complete(encode_print_document(navigable, job, move(snapshot)));
+                return;
+            }
+
+            // Margin-box measuring can initiate a web font load. Allow it
+            // to finish and remeasure before encoding the PDF.
+            auto deadline = MonotonicTime::now() + AK::Duration::from_seconds(2);
+            connection->m_print_fonts_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(20),
+                [connection, document = GC::Weak { *active_document }, job = move(job), deadline] {
+                    if (!connection)
+                        return;
+                    auto open = connection->ensure_current_top_level_browsing_context_is_open();
+                    auto* current = open.is_error() ? nullptr : connection->current_top_level_browsing_context()->active_document();
+                    if (current && current == document.ptr().ptr() && current->font_computer().has_pending_rendering_fonts() && MonotonicTime::now() < deadline)
+                        return;
+                    connection->m_print_fonts_timer->stop();
+                    if (open.is_error()) {
+                        connection->driver_execution_complete(open.release_error());
+                        return;
+                    }
+                    if (!current || current != document.ptr().ptr()) {
+                        connection->driver_execution_complete(Web::WebDriver::Error::from_code(Web::WebDriver::ErrorCode::UnknownError, "The document changed while preparing to print"sv));
+                        return;
+                    }
+                    auto& navigable = *current->navigable();
+                    connection->driver_execution_complete(encode_print_document(navigable, job, navigable.capture_print_snapshot(job.settings)));
+                });
+            connection->m_print_fonts_timer->start();
         }));
         document->page().client().request_frame();
     }));

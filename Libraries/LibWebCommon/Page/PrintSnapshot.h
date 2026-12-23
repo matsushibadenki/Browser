@@ -67,7 +67,7 @@ inline constexpr u8 print_page_first = 1;
 inline constexpr u8 print_page_left = 2;
 inline constexpr u8 print_page_blank = 4;
 inline constexpr u8 print_page_class_count = 8;
-inline constexpr size_t maximum_print_margin_boxes = 16;
+inline constexpr size_t maximum_print_margin_boxes = 17; // 16 margin boxes and the page border.
 inline constexpr size_t maximum_print_margin_text = 4096;
 
 enum class PrintMarginAlignment : u8 {
@@ -84,11 +84,40 @@ struct PrintMarginBox {
     Color color { Color::Black };
     Color background { Color::Transparent };
     float font_size { 16 };
+    float line_height { 0 };
+    Array<float, 4> text_insets {};
+    Array<float, 4> border_widths {};
+    Array<Color, 4> border_colors {};
     u16 font_weight { 400 };
     bool italic { false };
     PrintMarginAlignment horizontal_alignment { PrintMarginAlignment::Center };
     PrintMarginAlignment vertical_alignment { PrintMarginAlignment::Center };
 };
+
+inline bool is_valid_print_margin_rect(Gfx::FloatRect rect, Gfx::FloatSize paper)
+{
+    return rect.x() >= -paper.width() && rect.x() <= 2 * paper.width()
+        && rect.y() >= -paper.height() && rect.y() <= 2 * paper.height()
+        && rect.width() > 0 && rect.width() <= 3 * paper.width()
+        && rect.height() > 0 && rect.height() <= 3 * paper.height();
+}
+
+inline Array<Gfx::FloatRect, 4> print_margin_border_rects(PrintMarginBox const& box)
+{
+    auto rect = box.rect;
+    auto const& border = box.border_widths;
+    return { Gfx::FloatRect { rect.x(), rect.y(), rect.width(), min(border[0], rect.height()) },
+        Gfx::FloatRect { max(rect.x(), rect.right() - border[1]), rect.y(), min(border[1], rect.width()), rect.height() },
+        Gfx::FloatRect { rect.x(), max(rect.y(), rect.bottom() - border[2]), rect.width(), min(border[2], rect.height()) },
+        Gfx::FloatRect { rect.x(), rect.y(), min(border[3], rect.width()), rect.height() } };
+}
+
+inline Gfx::FloatRect print_margin_text_rect(PrintMarginBox const& box)
+{
+    auto rect = box.rect;
+    auto const& inset = box.text_insets;
+    return { rect.x() + inset[3], rect.y() + inset[0], max(0.f, rect.width() - inset[1] - inset[3]), max(0.f, rect.height() - inset[0] - inset[2]) };
+}
 
 struct PrintSnapshot {
     Optional<Core::AnonymousBuffer> data;

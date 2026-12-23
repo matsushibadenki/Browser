@@ -239,6 +239,7 @@ public:
 
     static Gfx::Font const& initial_font();
     bool should_defer_initial_paint();
+    bool has_pending_rendering_fonts() const;
     bool has_completed_initial_paint() const { return m_has_completed_initial_paint; }
     bool initial_paint_had_pending_fonts() const { return m_initial_paint_had_pending_fonts; }
 

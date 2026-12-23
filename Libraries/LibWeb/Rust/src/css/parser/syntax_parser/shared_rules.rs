@@ -312,8 +312,8 @@ impl<'a> SharedRule<'a> {
         }
     }
 
-    pub(crate) fn print_page_specificity(self, flags: Option<u8>) -> Option<(usize, usize)> {
-        self.parsed()?.page_selector_list()?.print_specificity(flags)
+    pub(crate) fn print_page_specificity(self, flags: Option<u8>, name: &[u16]) -> Option<(bool, usize, usize)> {
+        self.parsed()?.page_selector_list()?.print_specificity(flags, name)
     }
 
     pub(crate) fn margin_declarations(self) -> Option<(&'a [u16], SharedDeclarationBlock)> {

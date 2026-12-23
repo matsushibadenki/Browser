@@ -84,6 +84,7 @@ struct PainterOptions {
     // A canvas gives its colors in the color space of its surface, where a display list gives them in sRGB.
     bool colors_are_in_surface_color_space { false };
     bool draws_text_unhinted_and_uncached { false };
+    Optional<Gfx::FloatRect> print_fragment {};
 };
 
 // Paints with Skia whatever a Rust replay draws through the raster painter it is handed. It knows nothing of the

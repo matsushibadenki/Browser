@@ -128,9 +128,9 @@ void CompositorContextHandle::prepare_remote_descendants_for_screenshot(Composit
     m_host.prepare_remote_descendants_for_screenshot(m_context_id, request_id, move(callback));
 }
 
-PrintSnapshot CompositorContextHandle::capture_print_snapshot(Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together)
+PrintSnapshot CompositorContextHandle::capture_print_snapshot(Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background)
 {
-    return m_host.capture_print_snapshot(m_context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together));
+    return m_host.capture_print_snapshot(m_context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background);
 }
 
 bool CompositorContextHandle::name_screenshot_frame(Compositing::ScreenshotRequestId request_id, Gfx::IntSize size, Gfx::IntPoint origin)
@@ -457,12 +457,12 @@ void CompositorHost::prepare_remote_descendants_for_screenshot(Web::CompositorCo
     callback();
 }
 
-PrintSnapshot CompositorHost::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together)
+PrintSnapshot CompositorHost::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background)
 {
     auto* connection = compositor_connection();
     if (!connection)
         return {};
-    auto response = connection->try_capture_print_snapshot(context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together));
+    auto response = connection->try_capture_print_snapshot(context_id, area, device_scale, paper_size, move(page_areas), first_page_is_right, shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background);
     if (response.is_error())
         return {};
     return { response.value().take_snapshot(), response.value().take_page_sizes(), paper_size, {}, response.value().take_page_classes() };

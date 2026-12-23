@@ -500,6 +500,7 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
     inputs.should_paint_overlay = config.paint_overlay;
     inputs.records_in_finest_runs = config.records_in_finest_runs;
     inputs.records_whole_document = config.records_whole_document;
+    inputs.for_printing = config.for_printing;
     inputs.notes_record_origins = config.notes_record_origins;
     inputs.has_blocking_wheel_event_region_covering_viewport = has_root_blocking_wheel_event_listener;
     inputs.wheel_event_listener_state_generation = document.page().wheel_event_listener_state_generation();

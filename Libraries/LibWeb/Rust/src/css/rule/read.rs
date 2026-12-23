@@ -235,13 +235,13 @@ impl<'a> RuleRef<'a> {
         }
     }
 
-    pub(crate) fn print_page_specificity(self, flags: Option<u8>) -> Option<(usize, usize)> {
+    pub(crate) fn print_page_specificity(self, flags: Option<u8>, name: &[u16]) -> Option<(bool, usize, usize)> {
         match self {
             Self::Materialized(rule) => match &rule.payload {
-                RulePayload::Page { selectors, .. } => selectors.borrow().print_specificity(flags),
+                RulePayload::Page { selectors, .. } => selectors.borrow().print_specificity(flags, name),
                 _ => None,
             },
-            Self::Shared(rule, _) => rule.print_page_specificity(flags),
+            Self::Shared(rule, _) => rule.print_page_specificity(flags, name),
         }
     }
 

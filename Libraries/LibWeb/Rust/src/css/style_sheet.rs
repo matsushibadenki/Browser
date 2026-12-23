@@ -966,7 +966,7 @@ pub unsafe extern "C" fn rust_style_sheets_visit_font_face_rules(
     }
 }
 
-/// Cascades unnamed page rules for a page class and exposes the winning margin declarations.
+/// Cascades matching page rules for a page class and exposes the winning margin declarations.
 ///
 /// # Safety
 /// The array and its sheets must be live for the duration of the call. The visitor may retain
@@ -976,6 +976,7 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
     sheets: *const *const NativeStyleSheet,
     count: usize,
     page_flags: u8,
+    page_name: FfiUtf16View<'_>,
     context: *mut c_void,
     visit_margin: unsafe extern "C" fn(*mut c_void, FfiUtf16View<'_>, u16, *const c_void),
 ) -> *mut crate::css::descriptor_block::FfiDescriptorBlock {
@@ -983,7 +984,7 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
     use crate::css::static_data::StaticArc;
     use crate::css::style_value_arc::StyleValueArc;
 
-    type Precedence = (bool, usize, (usize, usize));
+    type Precedence = (bool, usize, (bool, usize, usize));
     fn consider<K: std::hash::Hash + Eq, V>(
         winners: &mut HashMap<K, (Precedence, V)>,
         key: K,
@@ -1018,6 +1019,7 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
         .enumerate()
         .map(|(rank, name)| (name, rank))
         .collect();
+    let page_name = page_name.to_utf16().unwrap_or_default();
     let flags = (page_flags < 8).then_some(page_flags);
     let mut winners = HashMap::new();
     let mut margins = HashMap::new();
@@ -1026,7 +1028,7 @@ pub unsafe extern "C" fn rust_style_sheets_print_page_descriptors(
             if !containers.is_empty() {
                 return;
             }
-            let Some(specificity) = rule.print_page_specificity(flags) else {
+            let Some(specificity) = rule.print_page_specificity(flags, &page_name) else {
                 return;
             };
             let Some(&rank) = ranks.get(prefix) else { return };

@@ -928,8 +928,30 @@ static void draw_shape(SkCanvas& canvas, RustFFI::FfiShape const& shape, SkPaint
 
 void SkiaPainter::fill(RustFFI::FfiShape const& shape, RustFFI::FfiPaint const& paint)
 {
-    if (auto skia_paint = skia_paint_of(paint); skia_paint.has_value())
-        draw_shape(canvas_for_drawing(), shape, *skia_paint, paint);
+    auto skia_paint = skia_paint_of(paint);
+    if (!skia_paint.has_value())
+        return;
+    auto& canvas = canvas_for_drawing();
+    // At a fractional page edge, the integer device clip can admit part of
+    // a neighbouring block. Clip solid fills before rasterizing the edge.
+    if (m_options.print_fragment.has_value() && paint.source_kind == RustFFI::PaintSourceKind::Color
+        && !paint.blur_sigma && paint.filter_bytes.is_empty() && canvas.getTotalMatrix().isScaleTranslate()) {
+        auto clip = to_skia_rect(*m_options.print_fragment);
+        if (shape.kind == RustFFI::ShapeKind::RoundedRectRing) {
+            auto bounds = canvas.getTotalMatrix().mapRect(to_skia_rect(shape.rounded_rect.rect));
+            if (!SkRect::Intersects(bounds, clip))
+                return;
+        } else if (shape.kind == RustFFI::ShapeKind::Rect) {
+            auto rect = canvas.getTotalMatrix().mapRect(to_skia_rect(shape.rect));
+            if (!rect.intersect(clip))
+                return;
+            SkAutoCanvasRestore restore(&canvas, true);
+            canvas.resetMatrix();
+            canvas.drawRect(rect, *skia_paint);
+            return;
+        }
+    }
+    draw_shape(canvas, shape, *skia_paint, paint);
 }
 
 void SkiaPainter::stroke(RustFFI::FfiShape const& shape, RustFFI::Stroke const& stroke, RustFFI::FfiPaint const& paint)

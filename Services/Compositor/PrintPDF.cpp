@@ -12,26 +12,54 @@
 #include <core/SkCanvas.h>
 #include <core/SkColorSpace.h>
 #include <core/SkFont.h>
+#include <core/SkRRect.h>
 #include <hb.h>
 #include <zlib.h>
 
 namespace Compositor {
 
-static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, Gfx::Font const& gfx_font, bool paint_background)
+static SkRect sk_rect(Gfx::FloatRect rect)
 {
-    auto bounds = SkRect::MakeXYWH(box.rect.x(), box.rect.y(), box.rect.width(), box.rect.height());
+    return SkRect::MakeXYWH(rect.x(), rect.y(), rect.width(), rect.height());
+}
+
+static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, Gfx::Font const* gfx_font, bool paint_background)
+{
+    auto bounds = sk_rect(box.rect);
     auto color = [](Color color) { return SkColorSetARGB(color.alpha(), color.red(), color.green(), color.blue()); };
     SkAutoCanvasRestore restore(&canvas, true);
-    canvas.clipRect(bounds);
     SkPaint paint;
+    paint.setAntiAlias(true);
     if (paint_background && box.background.alpha()) {
         paint.setColor(color(box.background));
         canvas.drawRect(bounds, paint);
     }
+    auto const& widths = box.border_widths;
+    auto const& colors = box.border_colors;
+    if (widths[0] > 0 && widths[1] > 0 && widths[2] > 0 && widths[3] > 0
+        && colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3]) {
+        // Rasterize uniform borders as one ring so the translucent edge at
+        // each corner is covered only once, including at fractional sizes.
+        auto inner = SkRect::MakeLTRB(bounds.left() + widths[3], bounds.top() + widths[0], bounds.right() - widths[1], bounds.bottom() - widths[2]);
+        paint.setColor(color(colors[0]));
+        if (inner.isEmpty())
+            canvas.drawRect(bounds, paint);
+        else
+            canvas.drawDRRect(SkRRect::MakeRect(bounds), SkRRect::MakeRect(inner), paint);
+    } else {
+        auto borders = print_margin_border_rects(box);
+        for (size_t side = 0; side < borders.size(); ++side) {
+            if (borders[side].is_empty())
+                continue;
+            paint.setColor(color(colors[side]));
+            canvas.drawRect(sk_rect(borders[side]), paint);
+        }
+    }
 
-    if (box.text.is_empty())
+    auto text_rect = print_margin_text_rect(box);
+    if (!gfx_font || box.text.is_empty())
         return;
-    auto opt_font = skia_font(gfx_font, 1);
+    auto opt_font = skia_font(*gfx_font, 1);
     if (!opt_font.has_value())
         return;
     auto font = opt_font.release_value();
@@ -42,38 +70,64 @@ static void paint_margin_box(SkCanvas& canvas, Web::PrintMarginBox const& box, G
     if (utf8.is_error())
         return;
     auto text = utf8.release_value();
-    auto text_length = static_cast<int>(text.bytes().size());
-    auto* shaping_buffer = hb_buffer_create();
-    ScopeGuard cleanup { [&] { hb_buffer_destroy(shaping_buffer); } };
-    hb_buffer_add_utf8(shaping_buffer, reinterpret_cast<char const*>(text.bytes().data()), text_length, 0, text_length);
-    hb_buffer_guess_segment_properties(shaping_buffer);
-    hb_shape(gfx_font.harfbuzz_font(), shaping_buffer, nullptr, 0);
 
-    unsigned count = 0;
-    auto const* glyphs = hb_buffer_get_glyph_infos(shaping_buffer, &count);
-    auto const* positions = hb_buffer_get_glyph_positions(shaping_buffer, nullptr);
-    Vector<SkGlyphID> glyph_ids;
-    Vector<SkPoint> glyph_positions;
-    float advance = 0;
-    for (unsigned index = 0; index < count; ++index) {
-        auto const& position = positions[index];
-        glyph_ids.append(glyphs[index].codepoint);
-        glyph_positions.append({ advance + position.x_offset / Gfx::text_shaping_resolution,
-            -position.y_offset / Gfx::text_shaping_resolution });
-        advance += position.x_advance / Gfx::text_shaping_resolution;
+    // Keep explicit breaks and break at word boundaries before shaping each line.
+    Vector<StringView> lines;
+    for (auto paragraph : text.bytes_as_string_view().split_view('\n', SplitBehavior::KeepEmpty)) {
+        size_t start = 0;
+        size_t previous_break = 0;
+        for (size_t index = 0; index <= paragraph.length(); ++index) {
+            if (index < paragraph.length() && paragraph[index] != ' ')
+                continue;
+            auto candidate = paragraph.substring_view(start, index - start);
+            auto utf16_candidate = Utf16String::from_utf8(candidate);
+            if (previous_break > start && gfx_font->width(utf16_candidate.utf16_view()) > text_rect.width()) {
+                lines.append(paragraph.substring_view(start, previous_break - start));
+                start = previous_break + 1;
+            }
+            previous_break = index;
+        }
+        lines.append(paragraph.substring_view(start));
     }
 
     auto align = [](Web::PrintMarginAlignment alignment) {
         return static_cast<float>(to_underlying(alignment)) / 2;
     };
-    auto const& metrics = gfx_font.pixel_metrics();
-    auto line_height = round(metrics.ascent) + round(metrics.descent) + round(metrics.line_gap);
-    auto baseline = metrics.ascent + (line_height - metrics.ascent - metrics.descent) / 2;
-    auto x = bounds.x() + (bounds.width() - advance) * align(box.horizontal_alignment);
-    auto y = bounds.y() + (bounds.height() - line_height) * align(box.vertical_alignment) + baseline;
+    auto const& metrics = gfx_font->pixel_metrics();
+    auto ascent = nearbyintf(metrics.ascent);
+    auto descent = nearbyintf(metrics.descent);
+    auto line_height = box.line_height > 0 ? box.line_height : ascent + descent + nearbyintf(metrics.line_gap);
+    auto baseline = ascent + (line_height - ascent - descent) / 2;
+    auto y = text_rect.y() + (text_rect.height() - line_height * lines.size()) * align(box.vertical_alignment) + baseline;
     paint.setColor(color(box.color));
-    paint.setAntiAlias(true);
-    canvas.drawGlyphs({ glyph_ids.data(), glyph_ids.size() }, { glyph_positions.data(), glyph_positions.size() }, { x, y }, font, paint);
+    auto* shaping_buffer = hb_buffer_create();
+    ScopeGuard cleanup { [&] { hb_buffer_destroy(shaping_buffer); } };
+    Vector<SkGlyphID> glyph_ids;
+    Vector<SkPoint> glyph_positions;
+    for (auto line : lines) {
+        hb_buffer_reset(shaping_buffer);
+        auto length = static_cast<int>(line.length());
+        hb_buffer_add_utf8(shaping_buffer, line.characters_without_null_termination(), length, 0, length);
+        hb_buffer_guess_segment_properties(shaping_buffer);
+        hb_shape(gfx_font->harfbuzz_font(), shaping_buffer, nullptr, 0);
+        unsigned count = 0;
+        auto const* glyphs = hb_buffer_get_glyph_infos(shaping_buffer, &count);
+        auto const* positions = hb_buffer_get_glyph_positions(shaping_buffer, nullptr);
+        glyph_ids.clear_with_capacity();
+        glyph_positions.clear_with_capacity();
+        float advance = 0;
+        for (unsigned index = 0; index < count; ++index) {
+            auto const& position = positions[index];
+            glyph_ids.append(glyphs[index].codepoint);
+            glyph_positions.append({ advance + position.x_offset / Gfx::text_shaping_resolution,
+                -position.y_offset / Gfx::text_shaping_resolution });
+            advance += position.x_advance / Gfx::text_shaping_resolution;
+        }
+        auto x = text_rect.x() + (text_rect.width() - advance) * align(box.horizontal_alignment);
+        if (count)
+            canvas.drawGlyphs({ glyph_ids.data(), glyph_ids.size() }, { glyph_positions.data(), glyph_positions.size() }, { x, y }, font, paint);
+        y += line_height;
+    }
 }
 
 ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& snapshot, ReadonlySpan<u32> page_sizes, Gfx::FloatSize paper, ReadonlySpan<Web::PrintMarginBox> margin_boxes, ReadonlySpan<Compositing::DisplayListFontDescription> fonts, ReadonlySpan<Compositing::TypefaceRegistration> typefaces, ReadonlySpan<u8> pages, bool print_backgrounds)
@@ -153,15 +207,13 @@ ErrorOr<Core::AnonymousBuffer> encode_print_pdf(Core::AnonymousBuffer const& sna
             auto const& box = margin_boxes[margin];
             if (box.page_index != index)
                 continue;
-            if (!(box.rect.x() >= 0 && box.rect.y() >= 0 && box.rect.width() > 0 && box.rect.height() > 0
-                    && box.rect.right() <= paper.width() + 0.01f && box.rect.bottom() <= paper.height() + 0.01f))
+            if (!Web::is_valid_print_margin_rect(box.rect, paper))
                 return Error::from_string_literal("Invalid print margin box");
             auto const& description = fonts[margin];
-            auto typeface = registered_typefaces.get(description.typeface_id);
-            if (!typeface.has_value())
-                continue;
-            auto font = (*typeface)->font(box.font_size * 0.75f, description.variation_settings, {}, description.synthesis, description.metrics_overrides, description.palette);
-            paint_margin_box(sheet, box, *font, print_backgrounds);
+            RefPtr<Gfx::Font> font;
+            if (auto typeface = registered_typefaces.get(description.typeface_id); typeface.has_value() && !description.is_invisible)
+                font = (*typeface)->font(description.point_size, description.variation_settings, {}, description.synthesis, description.metrics_overrides, description.palette);
+            paint_margin_box(sheet, box, font.ptr(), print_backgrounds);
         }
         auto* destination = rgb.data();
         for (int y = 0; y < bitmap.height(); ++y) {

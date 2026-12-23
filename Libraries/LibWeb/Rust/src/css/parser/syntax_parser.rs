@@ -62,7 +62,7 @@ use crate::css::static_data::{StaticArc, StaticSlice, UserAgentStyleSheetKind, p
 use crate::css::style_compute::value_is_computationally_independent;
 use crate::css::style_rule::StyleRule;
 use crate::css::style_value::{RetainedRequestUrlModifierList, RetainedString, StyleValueBox, StyleValueData};
-use crate::css::style_value::{ShorthandPayload, UrlPayload};
+use crate::css::style_value::{RetainedStyleValueData, UrlPayload};
 use crate::css::style_value_arc::StyleValueArc;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -487,16 +487,16 @@ pub(crate) fn parse_page_selector_list<'a>(source: impl Into<TokenizerInput<'a>>
 }
 
 impl PageSelectorList {
-    /// Specificity for an unnamed page. The absent flags ask for the generic page
+    /// Specificity for a matching page selector. The absent flags ask for the generic page
     /// style, which supplies the paper size before pagination starts.
-    pub(crate) fn print_specificity(&self, flags: Option<u8>) -> Option<(usize, usize)> {
+    pub(crate) fn print_specificity(&self, flags: Option<u8>, name: &[u16]) -> Option<(bool, usize, usize)> {
         if self.selectors.is_empty() {
-            return Some((0, 0));
+            return Some((false, 0, 0));
         }
         let flags = flags?;
         self.selectors
             .iter()
-            .filter(|selector| selector.name.is_none())
+            .filter(|selector| selector.name.as_deref().is_none_or(|candidate| candidate == name))
             .filter_map(|selector| {
                 let mut specificity = (0, 0);
                 for pseudo in &selector.pseudo_classes {
@@ -514,7 +514,7 @@ impl PageSelectorList {
                         PagePseudoClass::Left | PagePseudoClass::Right => specificity.1 += 1,
                     }
                 }
-                Some(specificity)
+                Some((selector.name.is_some(), specificity.0, specificity.1))
             })
             .max()
     }
@@ -2548,27 +2548,21 @@ fn collect_descriptors<'a>(
         if !longhands.is_empty()
             && let StyleValueData::Shorthand(shorthand_payload) = descriptor.value.as_ref()
         {
-            let ShorthandPayload {
-                sub_properties, values, ..
-            } = &**shorthand_payload;
-            for longhand in longhands {
-                let Some(index) = sub_properties
-                    .as_slice()
-                    .iter()
-                    .position(|property| *property == longhand.property_id)
-                else {
-                    continue;
-                };
-                append_collected_descriptor(
-                    &mut descriptors,
-                    DescriptorData {
-                        id: longhand.descriptor_id,
-                        important: declaration.important && at_rule == 1,
-                        name: CssString::from_utf16(&longhand.name.encode_utf16().collect::<Vec<_>>()),
-                        value: values.as_slice()[index].clone().into_arc(),
-                    },
-                );
-            }
+            let property = shorthand_payload.shorthand_property;
+            let value = RetainedStyleValueData::from_arc(descriptor.value.clone());
+            crate::css::style_compute::expand_shorthands_with(property, &value, false, &mut |property, value, _| {
+                if let Some(longhand) = longhands.iter().find(|entry| entry.property_id == property) {
+                    append_collected_descriptor(
+                        &mut descriptors,
+                        DescriptorData {
+                            id: longhand.descriptor_id,
+                            important: declaration.important && at_rule == 1,
+                            name: CssString::from_utf16(&longhand.name.encode_utf16().collect::<Vec<_>>()),
+                            value: value.clone().into_arc(),
+                        },
+                    );
+                }
+            });
             continue;
         }
         append_collected_descriptor(

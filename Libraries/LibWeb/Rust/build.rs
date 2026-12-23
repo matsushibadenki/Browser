@@ -404,17 +404,18 @@ fn generate_descriptor_metadata(manifest_dir: &Path, out_dir: &Path) -> Result<(
                 continue;
             }
             let mut generated_longhands = Vec::new();
-            for longhand in longhands {
+            let mut pending = longhands.iter().rev().collect::<Vec<_>>();
+            while let Some(longhand) = pending.pop() {
                 let longhand = longhand.as_str().ok_or("property longhand is not a string")?;
-                if !descriptors.contains_key(longhand) {
-                    generated_longhands.clear();
-                    break;
+                if let Some(nested) = properties[longhand]["longhands"].as_array() {
+                    pending.extend(nested.iter().rev());
+                } else if descriptors.contains_key(longhand) {
+                    generated_longhands.push((
+                        descriptor_id(longhand)?,
+                        longhand.replace('-', "_").to_ascii_uppercase(),
+                        longhand,
+                    ));
                 }
-                generated_longhands.push((
-                    descriptor_id(longhand)?,
-                    longhand.replace('-', "_").to_ascii_uppercase(),
-                    longhand,
-                ));
             }
             if generated_longhands.is_empty() {
                 continue;

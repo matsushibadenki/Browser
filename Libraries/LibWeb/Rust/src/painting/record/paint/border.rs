@@ -1524,7 +1524,14 @@ pub(crate) fn paint_box_borders<O: Observer>(
         paint_border_shape(&mut recorder.recorder, &border_shape, borders_data.force_dark_role);
         return;
     }
-    let device_border_rect = converter.rounded_device_rect(border_box_rect);
+    let mut device_border_rect = converter.rounded_device_rect(border_box_rect);
+    // Print fragments translate already recorded drawing commands. Snap the
+    // border's size independently of its position in the continuous document.
+    if recorder.inputs.for_printing {
+        let size = converter.rounded_device_size(border_box_rect.size());
+        device_border_rect.width = size.width;
+        device_border_rect.height = size.height;
+    }
     let corner_radii = border_radii.as_corners(&converter);
     if let Some(style) = recorder.source.node_style_if_live(paintable) {
         let shapes = CornerShapes::of(style);

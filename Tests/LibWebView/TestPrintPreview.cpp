@@ -317,3 +317,160 @@ TEST_CASE(print_page_selectors_margins_and_running_page_numbers)
     view->run_javascript("print()"_string);
     loop.spin_until([&] { return received_preview; });
 }
+
+TEST_CASE(print_reflows_explicitly_separated_pages_and_applies_margin_box_properties)
+{
+    Test::HeadlessTestEnvironment environment { "TestPrintPageReflow"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 800, 600 });
+
+    auto& loop = Core::EventLoop::current();
+    bool loaded = false;
+    view->on_load_finish = [&](auto const&) { loaded = true; };
+    loop.spin_until([&] { return loaded; });
+
+    loaded = false;
+    view->load_html(R"HTML(<!doctype html>
+        <style>
+        body { margin: 0 }
+        section { height: 120px; width: 100vw; background: lime }
+        section + section { break-before: page; background: blue }
+        @page {
+            size: 400px 240px;
+            margin: 24px;
+            color: red;
+            font-size: 20px;
+            @top-left {
+                content: open-quote "A" close-quote;
+                width: 100px;
+                max-width: 50px;
+                height: 12px;
+                margin: auto;
+                padding: 2px;
+                border: solid 1px;
+                background: yellow;
+            }
+        }
+        @page :left { margin-left: 100px }
+        </style>
+        <section></section><section></section>
+    )HTML"sv);
+    loop.spin_until([&] { return loaded; });
+
+    bool received = false;
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Gfx::FloatSize paper, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+        received = true;
+        complete(false);
+        EXPECT_EQ(sizes.size(), 2u);
+        EXPECT_EQ(boxes.size(), 2u);
+        if (!snapshot.has_value() || sizes.size() != 2 || boxes.size() != 2)
+            return;
+
+        EXPECT_EQ(boxes[0].font_size, 20.f);
+        EXPECT_EQ(boxes[0].color, Color::Red);
+        EXPECT_EQ(boxes[0].text, "“A”"_utf16);
+        EXPECT_EQ(boxes[0].rect, (Gfx::FloatRect { 24, 3, 56, 18 }));
+        EXPECT_EQ(boxes[0].text_insets[0], 3.f);
+        EXPECT_EQ(boxes[1].rect.x(), 100.f);
+
+        auto size = Web::print_bitmap_size(paper);
+        auto byte_count = static_cast<size_t>(size.width()) * size.height() * 4;
+        auto bitmap = MUST(ByteBuffer::create_uninitialized(byte_count));
+        auto pixel_at = [&](int css_x, int css_y) {
+            auto x = static_cast<size_t>(css_x * Web::print_pixels_per_css_pixel);
+            auto y = static_cast<size_t>(css_y * Web::print_pixels_per_css_pixel);
+            auto offset = (y * size.width() + x) * 4;
+            return Color(bitmap[offset + 2], bitmap[offset + 1], bitmap[offset]);
+        };
+        unsigned long output_size = byte_count;
+        EXPECT_EQ(uncompress(bitmap.data(), &output_size, snapshot->data<u8>(), sizes[0]), Z_OK);
+        // The first section fills its own 352px page area, not the later sheet's 276px.
+        EXPECT_EQ(pixel_at(330, 40), Color::Green);
+        output_size = byte_count;
+        EXPECT_EQ(uncompress(bitmap.data(), &output_size, snapshot->data<u8>() + sizes[0], sizes[1]), Z_OK);
+        EXPECT_EQ(pixel_at(95, 40), Color::White);
+        EXPECT_EQ(pixel_at(360, 40), Color::Blue);
+    };
+    view->run_javascript("print()"_string);
+    loop.spin_until([&] { return received; });
+}
+
+TEST_CASE(print_reflows_natural_and_named_pages)
+{
+    Test::HeadlessTestEnvironment environment { "TestPrintNamedPages"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 800, 600 });
+    auto& loop = Core::EventLoop::current();
+    bool loaded = false;
+    view->on_load_finish = [&](auto const&) { loaded = true; };
+    loop.spin_until([&] { return loaded; });
+
+    loaded = false;
+    view->load_html(R"HTML(<!doctype html>
+        <style>
+        @page {
+            size: 400px 240px;
+            margin: 20px;
+            @top-left { content: "body " counter(page) "/" counter(pages) }
+        }
+        @page chapter {
+            margin-left: 80px;
+            @top-left { content: "chapter " counter(page) "/" counter(pages) }
+        }
+        @page chapter:left { margin-left: 120px; margin-bottom: 60px }
+        @page :first { margin-left: 40px }
+        @page appendix {
+            margin-left: 60px;
+            @top-left { content: "appendix " counter(page) "/" counter(pages) }
+        }
+        body { margin: 0 }
+        section { page: chapter; width: 100vw; height: 100vh; background: red }
+        section + section { background: blue; height: 50vh }
+        footer { background: lime; height: 20px }
+        aside { page: appendix; height: 300px; background: yellow }
+        </style>
+        <section></section><section></section><footer></footer><aside></aside>
+    )HTML"sv);
+    loop.spin_until([&] { return loaded; });
+
+    bool received = false;
+    view->on_request_print_preview = [&](Optional<Core::AnonymousBuffer> snapshot, Vector<u32> sizes, Gfx::FloatSize paper, Vector<Web::PrintMarginBox> boxes, Function<void(bool)> complete) {
+        received = true;
+        complete(false);
+        EXPECT_EQ(sizes.size(), 5u);
+        EXPECT_EQ(boxes.size(), 5u);
+        if (!snapshot.has_value() || sizes.size() != 5 || boxes.size() != 5)
+            return;
+        EXPECT_EQ(boxes[0].text, "chapter 1/5"_utf16);
+        EXPECT_EQ(boxes[1].text, "chapter 2/5"_utf16);
+        EXPECT_EQ(boxes[2].text, "body 3/5"_utf16);
+        EXPECT_EQ(boxes[3].text, "appendix 4/5"_utf16);
+        EXPECT_EQ(boxes[4].text, "appendix 5/5"_utf16);
+        auto size = Web::print_bitmap_size(paper);
+        auto pixels = MUST(ByteBuffer::create_uninitialized(static_cast<size_t>(size.width()) * size.height() * 4));
+        size_t offset = 0;
+        constexpr Array left { 80, 120, 20, 60, 60 };
+        constexpr Array bottom { 220, 100, 40, 220, 120 };
+        constexpr Array colors { Color::Red, Color::Blue, Color::Green, Color::Yellow, Color::Yellow };
+        for (size_t i = 0; i < sizes.size(); ++i) {
+            EXPECT_EQ(boxes[i].rect.left(), left[i]);
+            unsigned long length = pixels.size();
+            EXPECT_EQ(uncompress(pixels.data(), &length, snapshot->data<u8>() + offset, sizes[i]), Z_OK);
+            offset += sizes[i];
+            auto pixel = [&](int x, int y) {
+                auto index = (static_cast<size_t>(y * Web::print_pixels_per_css_pixel) * size.width() + static_cast<size_t>(x * Web::print_pixels_per_css_pixel)) * 4;
+                return Color(pixels[index + 2], pixels[index + 1], pixels[index]);
+            };
+            EXPECT_EQ(pixel(left[i] - 2, 25), Color::White);
+            EXPECT_EQ(pixel(left[i] + 2, 25), colors[i]);
+            EXPECT_EQ(pixel(375, bottom[i] - 2), colors[i]);
+            EXPECT_EQ(pixel(375, bottom[i] + 2), Color::White);
+        }
+    };
+    view->run_javascript("print()"_string);
+    loop.spin_until([&] { return received; });
+}

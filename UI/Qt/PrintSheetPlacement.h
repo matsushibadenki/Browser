@@ -39,7 +39,7 @@ struct PrintSheetPlacement {
     int percent { 100 };
     int quarter_turns { 0 };
     QPoint alignment { 1, 1 };
-    QPoint offset_microns;
+    QPoint offset_microns {};
 };
 
 }

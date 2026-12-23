@@ -27,6 +27,8 @@ ladybird_test("TestFullscreenDebounce.cpp" UI/Qt
 )
 
 ladybird_test("TestKeyEventModifiers.cpp" UI/Qt LIBS ladybird_impl)
+ladybird_test("TestPrintSheetPlacement.cpp" UI/Qt LIBS Qt::Gui)
+target_sources(TestPrintSheetPlacement PRIVATE "${LADYBIRD_SOURCE_DIR}/UI/Qt/PrintSheetPlacement.cpp")
 ladybird_test("TestVulkanWindowGeometry.cpp" UI/Qt LIBS Qt::Core)
 ladybird_test("TestWaylandSurfaceGeometry.cpp" UI/Qt LIBS Qt::Core)
 

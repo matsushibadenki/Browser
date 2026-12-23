@@ -112,6 +112,130 @@
     "spec": "https://drafts.csswg.org/css-page-3/#at-page-rule",
     "FIXME": "There are a lot more properties that are valid, see https://drafts.csswg.org/css-page-3/#properties-list",
     "descriptors": {
+      "border": {
+        "initial": "medium none currentcolor",
+        "syntax": ["<'border'>"]
+      },
+      "border-width": {
+        "initial": "medium",
+        "syntax": ["<'border-width'>"]
+      },
+      "border-style": {
+        "initial": "none",
+        "syntax": ["<'border-style'>"]
+      },
+      "border-color": {
+        "initial": "currentcolor",
+        "syntax": ["<'border-color'>"]
+      },
+      "font": {
+        "initial": "normal",
+        "syntax": ["<'font'>"]
+      },
+      "line-height": {
+        "initial": "normal",
+        "syntax": ["<'line-height'>"]
+      },
+      "white-space": {
+        "initial": "normal",
+        "syntax": ["<'white-space'>"]
+      },
+      "white-space-collapse": {
+        "initial": "collapse",
+        "syntax": ["<'white-space-collapse'>"]
+      },
+      "border-top": {
+        "initial": "medium none currentcolor",
+        "syntax": ["<'border-top'>"]
+      },
+      "border-top-width": {
+        "initial": "medium",
+        "syntax": ["<'border-top-width'>"]
+      },
+      "border-top-style": {
+        "initial": "none",
+        "syntax": ["<'border-top-style'>"]
+      },
+      "border-top-color": {
+        "initial": "currentcolor",
+        "syntax": ["<'border-top-color'>"]
+      },
+      "border-right": {
+        "initial": "medium none currentcolor",
+        "syntax": ["<'border-right'>"]
+      },
+      "border-right-width": {
+        "initial": "medium",
+        "syntax": ["<'border-right-width'>"]
+      },
+      "border-right-style": {
+        "initial": "none",
+        "syntax": ["<'border-right-style'>"]
+      },
+      "border-right-color": {
+        "initial": "currentcolor",
+        "syntax": ["<'border-right-color'>"]
+      },
+      "border-bottom": {
+        "initial": "medium none currentcolor",
+        "syntax": ["<'border-bottom'>"]
+      },
+      "border-bottom-width": {
+        "initial": "medium",
+        "syntax": ["<'border-bottom-width'>"]
+      },
+      "border-bottom-style": {
+        "initial": "none",
+        "syntax": ["<'border-bottom-style'>"]
+      },
+      "border-bottom-color": {
+        "initial": "currentcolor",
+        "syntax": ["<'border-bottom-color'>"]
+      },
+      "border-left": {
+        "initial": "medium none currentcolor",
+        "syntax": ["<'border-left'>"]
+      },
+      "border-left-width": {
+        "initial": "medium",
+        "syntax": ["<'border-left-width'>"]
+      },
+      "border-left-style": {
+        "initial": "none",
+        "syntax": ["<'border-left-style'>"]
+      },
+      "border-left-color": {
+        "initial": "currentcolor",
+        "syntax": ["<'border-left-color'>"]
+      },
+      "color": {
+        "initial": "canvastext",
+        "syntax": ["<'color'>"]
+      },
+      "font-family": {
+        "initial": "serif",
+        "syntax": ["<'font-family'>"]
+      },
+      "font-size": {
+        "initial": "medium",
+        "syntax": ["<'font-size'>"]
+      },
+      "font-style": {
+        "initial": "normal",
+        "syntax": ["<'font-style'>"]
+      },
+      "font-weight": {
+        "initial": "normal",
+        "syntax": ["<'font-weight'>"]
+      },
+      "width": {
+        "initial": "auto",
+        "syntax": ["<'width'>"]
+      },
+      "height": {
+        "initial": "auto",
+        "syntax": ["<'height'>"]
+      },
       "bleed": {
         "initial": "auto",
         "syntax": [

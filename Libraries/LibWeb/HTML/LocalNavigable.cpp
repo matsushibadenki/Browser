@@ -4863,6 +4863,109 @@ bool LocalNavigable::paint_next_frame_if_needed(DOM::UpdateLayoutReason layout_r
     return true;
 }
 
+// Keep the identity of the next block across viewport changes. A document
+// offset alone is unstable when earlier blocks wrap at a different width.
+struct PrintFlowBlock {
+    Optional<UniqueNodeID> id;
+    Utf16FlyString page_name;
+    CSSPixels start;
+    CSSPixels end;
+    CSSPixels inline_end;
+    bool forced_break;
+};
+
+static Utf16FlyString print_page_name(DOM::Element const* element, Utf16FlyString const& inherited)
+{
+    if (element) {
+        if (auto style = element->computed_style()) {
+            auto value = style->computed_style_value(CSS::PropertyID::Page);
+            if (value && value->is_custom_ident())
+                return CSS::string_from_style_value(value.release_nonnull());
+        }
+    }
+    return inherited;
+}
+
+// A block container adopts the page names of its first and last in-flow
+// children at its boundaries. Keep the enclosing decoration in their range.
+static bool collect_print_blocks(Layout::NodeWithStyle const& container, CSS::WritingMode writing_mode, CSSPixelSize viewport, Utf16FlyString const& default_name, Vector<PrintFlowBlock>& blocks, size_t depth = 0)
+{
+    if (depth >= 64)
+        return false;
+    bool break_after = false;
+    for (auto* child = container.first_child(); child; child = child->next_sibling()) {
+        auto const* styled = as_if<Layout::NodeWithStyle>(*child);
+        if (!styled || !Painting::has_committed_box(*child))
+            continue;
+        if (!styled->display().is_block_outside() || styled->is_absolutely_positioned()
+            || CSS::float_from_reset_bits(styled->reset_bits()) != CSS::Float::None || blocks.size() >= maximum_print_breaks)
+            return false;
+        auto const& breaks = styled->style_group<CSS::ComputedValues::MiscLayoutValues>();
+        auto bounds = Painting::absolute_border_box_rect(*child);
+        auto margins = Painting::box_model(*child).margin;
+        auto start = bounds.y() - max(CSSPixels {}, margins.top);
+        auto end = bounds.bottom();
+        auto inline_end = bounds.right();
+        if (writing_mode == CSS::WritingMode::VerticalLr) {
+            start = bounds.x() - max(CSSPixels {}, margins.left);
+            end = bounds.right();
+            inline_end = bounds.bottom();
+        } else if (writing_mode == CSS::WritingMode::VerticalRl) {
+            start = viewport.width() - bounds.right() - max(CSSPixels {}, margins.right);
+            end = viewport.width() - bounds.left();
+            inline_end = bounds.bottom();
+        }
+        start = max(CSSPixels {}, start);
+        auto* element = as_if<DOM::Element>(child->dom_node());
+        auto name = print_page_name(element, default_name);
+        auto first = blocks.size();
+        auto inside = static_cast<CSS::BreakInside>(breaks.break_inside);
+        if (styled->display().is_flow_inside() && styled->writing_mode() == writing_mode
+            && !first_is_one_of(inside, CSS::BreakInside::Avoid, CSS::BreakInside::AvoidPage)
+            && styled->first_child() && !styled->first_child()->is_text_node() && !styled->first_child()->is_inline_node()) {
+            if (!collect_print_blocks(*styled, writing_mode, viewport, name, blocks, depth + 1))
+                return false;
+        }
+        if (blocks.size() == first) {
+            Optional<UniqueNodeID> id;
+            if (element)
+                id = element->unique_id();
+            blocks.append({ id, move(name), start, end, inline_end, false });
+        } else {
+            blocks[first].start = min(blocks[first].start, start);
+            blocks.last().end = max(blocks.last().end, end);
+            for (size_t i = first; i < blocks.size(); ++i)
+                blocks[i].inline_end = max(blocks[i].inline_end, inline_end);
+        }
+        auto& leading = blocks[first];
+        leading.forced_break |= break_after || static_cast<CSS::BreakBetween>(breaks.break_before) == CSS::BreakBetween::Page;
+        if (first > 0) {
+            if (leading.start < blocks[first - 1].end)
+                return false;
+            leading.forced_break |= leading.page_name != blocks[first - 1].page_name;
+        }
+        break_after = static_cast<CSS::BreakBetween>(breaks.break_after) == CSS::BreakBetween::Page;
+    }
+    return true;
+}
+
+static Vector<PrintFlowBlock> print_flow_blocks(DOM::Document& document, Layout::BegunRead const& read, CSS::WritingMode writing_mode, CSSPixelSize viewport)
+{
+    auto* body = document.body();
+    auto* container = body ? body->layout_node(read) : nullptr;
+    if (!container || !container->display().is_flow_inside() || container->writing_mode() != writing_mode)
+        return {};
+    auto default_name = print_page_name(body, print_page_name(document.document_element(), {}));
+    Vector<PrintFlowBlock> blocks;
+    if (!collect_print_blocks(*container, writing_mode, viewport, default_name, blocks))
+        return {};
+    if (blocks.is_empty() && !default_name.is_empty() && writing_mode == CSS::WritingMode::HorizontalTb && Painting::has_committed_box(*container)) {
+        auto bounds = Painting::absolute_border_box_rect(*container);
+        blocks.append({ body->unique_id(), move(default_name), {}, bounds.bottom(), bounds.right(), false });
+    }
+    return blocks;
+}
+
 PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settings)
 {
     if (!has_compositor_context() || !compositor_context().ready_for_frame())
@@ -4904,11 +5007,18 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
     } };
 
     document->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
+    auto device_scale = page().client().device_pixels_per_css_pixel() / settings.scale;
+    auto device_edge = [&](CSSPixels position) {
+        return static_cast<int>(round(position.to_double() * page().client().device_pixels_per_css_pixel()));
+    };
     Gfx::IntRect area;
     Vector<i32> break_offsets;
     Vector<u8> break_kinds;
     Vector<Gfx::IntRect> keep_together;
     bool first_page_is_right = true;
+    CSS::WritingMode writing_mode = CSS::WritingMode::HorizontalTb;
+    Vector<PrintFlowBlock> initial_blocks;
+    bool can_reflow = true;
     {
         Layout::ForcedReadScope read { *document };
         auto* box = document->layout_node(read);
@@ -4919,8 +5029,16 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         CSSPixels content_bottom { 1 };
         HashMap<i32, PrintBreak> forced_breaks;
         if (auto element = document->document_element()) {
-            if (auto const* styled = element->layout_node(read))
+            if (auto const* styled = element->layout_node(read)) {
                 first_page_is_right = styled->direction() != CSS::Direction::Rtl;
+                writing_mode = styled->writing_mode();
+                can_reflow = first_is_one_of(writing_mode, CSS::WritingMode::HorizontalTb, CSS::WritingMode::VerticalRl, CSS::WritingMode::VerticalLr);
+            }
+        }
+        initial_blocks = print_flow_blocks(*document, read, writing_mode, print_area);
+        for (size_t i = 1; i < initial_blocks.size(); ++i) {
+            if (writing_mode == CSS::WritingMode::HorizontalTb && initial_blocks[i].page_name != initial_blocks[i - 1].page_name)
+                forced_breaks.set(device_edge(initial_blocks[i].start), PrintBreak::Page);
         }
 
         auto add_forced_break = [&](int y, CSS::BreakBetween value) {
@@ -4953,12 +5071,23 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             if (&node == box || !Painting::has_committed_box(node))
                 return TraversalDecision::Continue;
             auto const* styled = as_if<Layout::NodeWithStyle>(node);
-            if (!styled || styled->is_fixed_position())
-                return styled ? TraversalDecision::SkipChildrenAndContinue : TraversalDecision::Continue;
+            if (!styled)
+                return TraversalDecision::Continue;
+            if (styled->is_fixed_position()) {
+                can_reflow = false;
+                return TraversalDecision::SkipChildrenAndContinue;
+            }
             auto bounds = Painting::absolute_border_box_rect(node);
             content_bottom = max(content_bottom, bounds.bottom());
-            if (styled->is_absolutely_positioned())
+            if (styled->is_absolutely_positioned()) {
+                can_reflow = false;
+                // A standalone positioned flow can itself contain page breaks.
+                // An overlay on normal content must not paginate its siblings.
+                auto* parent = node.parent();
+                if (parent && parent->dom_node() == document->body() && parent->first_child() == &node && !node.next_sibling())
+                    return TraversalDecision::Continue;
                 return TraversalDecision::SkipChildrenAndContinue;
+            }
             if (!styled->display().is_block_outside())
                 return TraversalDecision::Continue;
 
@@ -4970,10 +5099,10 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
             if (before != CSS::BreakBetween::Auto) {
                 // A forced break preserves the margin of the following box.
                 auto margin_top = Painting::box_model(node).margin.top;
-                auto start = page().enclosing_device_rect({ { bounds.x(), bounds.y() - max(CSSPixels {}, margin_top) }, bounds.size() });
-                add_forced_break(max(0, start.y().value()), before);
+                auto offset = max(0, device_edge(bounds.y() - max(CSSPixels {}, margin_top)));
+                add_forced_break(offset, before);
             }
-            add_forced_break(device_bounds.bottom(), after);
+            add_forced_break(device_edge(bounds.bottom()), after);
             if (keep_together.size() < maximum_print_breaks && first_is_one_of(inside, CSS::BreakInside::Avoid, CSS::BreakInside::AvoidPage))
                 keep_together.append(device_bounds);
             return TraversalDecision::Continue;
@@ -4993,22 +5122,179 @@ PrintSnapshot LocalNavigable::capture_print_snapshot(PrintSettings const& settin
         quick_sort(keep_together, [](auto const& a, auto const& b) { return a.y() > b.y(); });
     }
 
-    page().prepare_canvas_contexts_for_compositing();
-    for (auto& descendant : descendants.in_reverse()) {
-        if (descendant.ptr() == this || !descendant->active_document() || !descendant->has_compositor_context())
-            continue;
-        descendant->active_document()->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
-        descendant->commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds });
+    auto publish_print_frame = [&](Gfx::IntSize whole_document_size) {
+        page().prepare_canvas_contexts_for_compositing();
+        for (auto& descendant : descendants.in_reverse()) {
+            if (descendant.ptr() == this || !descendant->active_document() || !descendant->has_compositor_context())
+                continue;
+            descendant->active_document()->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
+            descendant->commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds });
+        }
+        if (!commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds, .records_whole_document = true, .canvas_fill_rect = Gfx::IntRect { {}, whole_document_size } }))
+            return false;
+        main_thread_event_loop().take_committed_frames_in();
+        return has_compositor_context();
+    };
+
+    auto page_background = [&]() -> Color {
+        if (!settings.print_backgrounds)
+            return Color::Transparent;
+        Layout::ForcedReadScope read { *document };
+        return document->background_color(read);
+    };
+    bool changed_print_viewport = false;
+    auto reflow_pages = [&]() -> PrintSnapshot {
+        if (!can_reflow || initial_blocks.is_empty()
+            || !all_of(break_kinds, [](u8 kind) { return kind == to_underlying(PrintBreak::Page); }))
+            return {};
+        bool has_named_pages = any_of(initial_blocks, [](auto const& block) { return !block.page_name.is_empty(); });
+        auto viewport_for = [&](CSS::PrintPageStyle const& style) {
+            return CSSPixelSize { style.content_area.width() / settings.scale, style.content_area.height() / settings.scale };
+        };
+        bool vertical = writing_mode != CSS::WritingMode::HorizontalTb;
+        if (!vertical && !has_named_pages && all_of(page_styles, [&](auto const& style) { return viewport_for(style) == print_area; }))
+            return {};
+
+        ByteBuffer bytes;
+        PrintSnapshot result;
+        result.paper_size = page_style.paper;
+        Vector<CSS::PrintPageStyle> sheet_styles;
+        auto page_class_for = [&](size_t sheet) -> u8 {
+            bool left = (sheet % 2 == 0) != first_page_is_right;
+            return (sheet == 0 ? print_page_first : 0) | (left ? print_page_left : 0);
+        };
+        auto style_for = [&](size_t sheet, Utf16FlyString const& name) {
+            auto page_class = page_class_for(sheet);
+            if (name.is_empty())
+                return page_styles[page_class];
+            return CSS::resolve_print_page_style(*document, settings, page_class, page_style.paper, name.view());
+        };
+        size_t next = 0;
+        auto current_viewport = print_area;
+        auto blocks = initial_blocks;
+        while (next < blocks.size()) {
+            auto sheet = sheet_styles.size();
+            if (sheet >= maximum_print_pages)
+                return {};
+            auto name = blocks[next].page_name;
+            auto style = style_for(sheet, name);
+            auto viewport = viewport_for(style);
+            if (viewport != current_viewport) {
+                changed_print_viewport = true;
+                document->set_print_media(true, viewport);
+                document->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
+                current_viewport = viewport;
+                Layout::ForcedReadScope read { *document };
+                blocks = print_flow_blocks(*document, read, writing_mode, viewport);
+                if (blocks.size() != initial_blocks.size())
+                    return {};
+                for (size_t i = 0; i < blocks.size(); ++i) {
+                    if (blocks[i].id != initial_blocks[i].id || blocks[i].page_name != initial_blocks[i].page_name
+                        || blocks[i].forced_break != initial_blocks[i].forced_break)
+                        return {};
+                }
+            }
+
+            // Take complete blocks up to the next forced break or the last
+            // boundary that fits. The next sheet resumes at that same block,
+            // after remeasuring it in the new page area.
+            auto start = next == 0 ? CSSPixels {} : blocks[next].start;
+            auto limit = start + (vertical ? viewport.width() : viewport.height());
+            // An oversized block can continue through the compositor's line
+            // and whitespace breaks while the following sheets share its area.
+            bool continuous = blocks[next].end > limit;
+            if (continuous && vertical)
+                return {};
+            auto first = next++;
+            while (next < blocks.size() && !blocks[next].forced_break && (continuous || blocks[next].end <= limit))
+                ++next;
+            auto end = next < blocks.size() ? blocks[next].start : blocks.last().end;
+            if (!continuous)
+                end = min(limit, end);
+            if (end <= start)
+                return {};
+
+            auto inline_extent = vertical ? viewport.height() : viewport.width();
+            for (size_t index = first; index < next; ++index)
+                inline_extent = max(inline_extent, blocks[index].inline_end);
+            CSSPixelRect slice { 0, start, inline_extent, end - start };
+            CSSPixelSize frame { inline_extent, max(viewport.height(), blocks.last().end) };
+            auto destination = style.content_area;
+            if (vertical) {
+                auto extent = end - start;
+                auto x = writing_mode == CSS::WritingMode::VerticalRl ? viewport.width() - end : start;
+                slice = { x, 0, extent, inline_extent };
+                auto physical_width = extent.to_float() * settings.scale;
+                if (writing_mode == CSS::WritingMode::VerticalRl)
+                    destination.set_x(destination.right() - physical_width);
+                destination.set_width(physical_width);
+                frame = { max(viewport.width(), blocks.last().end), inline_extent };
+            }
+            slice.translate_by(-scroll_origin);
+            // The display list rounds block edges to device coordinates. Use
+            // those same edges for adjacent slices to avoid painting a row twice.
+            auto x = device_edge(slice.left());
+            auto y = device_edge(slice.top());
+            Gfx::IntRect source { x, y, device_edge(slice.right()) - x, device_edge(slice.bottom()) - y };
+            // The final fragment has no following content to exclude. Keep a
+            // border that rounded independently of the document's end edge.
+            if (!vertical && next == blocks.size())
+                source.set_height(max(source.height(), device_edge(slice.height())));
+            destination.set_x(round(destination.x() * device_scale) / device_scale);
+            destination.set_y(round(destination.y() * device_scale) / device_scale);
+            if (source.is_empty())
+                return {};
+            auto frame_size = page().enclosing_device_rect({ {}, frame }).size().to_type<int>();
+            if (!publish_print_frame(frame_size))
+                return {};
+            Vector<Gfx::FloatRect> same_page_areas;
+            for (size_t i = 0; i < print_page_class_count; ++i)
+                same_page_areas.append(destination);
+            auto page = compositor_context().capture_print_snapshot(source, device_scale, page_style.paper, move(same_page_areas), first_page_is_right, settings.shrink_to_fit, {}, {}, {}, page_background());
+            if (!page.data.has_value() || page.page_sizes.is_empty() || (!continuous && page.page_sizes.size() != 1)
+                || page.page_sizes.size() > maximum_print_pages - sheet
+                || page.data->size() > maximum_print_snapshot_size - bytes.size())
+                return {};
+            size_t captured_bytes = 0;
+            for (auto size : page.page_sizes) {
+                auto index = sheet_styles.size();
+                if (index != sheet) {
+                    auto continuation = style_for(index, name);
+                    if (continuation.content_area != style.content_area)
+                        return {};
+                    sheet_styles.append(move(continuation));
+                } else {
+                    sheet_styles.append(style);
+                }
+                if (size > page.data->size() - captured_bytes)
+                    return {};
+                captured_bytes += size;
+                result.page_sizes.append(size);
+                result.page_classes.append(page_class_for(index));
+            }
+            if (captured_bytes != page.data->size() || bytes.try_append({ page.data->data<u8>(), captured_bytes }).is_error())
+                return {};
+        }
+        for (size_t index = 0; index < sheet_styles.size(); ++index)
+            sheet_styles[index].append_margin_boxes(result.margin_boxes, index, sheet_styles.size());
+        auto output = Core::AnonymousBuffer::create_with_size(bytes.size());
+        if (output.is_error())
+            return {};
+        memcpy(output.value().data<void>(), bytes.data(), bytes.size());
+        result.data = output.release_value();
+        return result;
+    };
+
+    auto snapshot = reflow_pages();
+    if (snapshot.data.has_value())
+        return snapshot;
+    if (changed_print_viewport) {
+        document->set_print_media(true, print_area);
+        document->update_layout(DOM::UpdateLayoutReason::ProcessScreenshot);
     }
-
-    if (!commit_frame({ .for_printing = true, .suppress_backgrounds = !settings.print_backgrounds, .records_whole_document = true, .canvas_fill_rect = Gfx::IntRect { {}, area.size() } }))
+    if (!publish_print_frame(area.size()))
         return {};
-
-    main_thread_event_loop().take_committed_frames_in();
-    if (!has_compositor_context())
-        return {};
-
-    auto snapshot = compositor_context().capture_print_snapshot(area, page().client().device_pixels_per_css_pixel() / settings.scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together));
+    snapshot = compositor_context().capture_print_snapshot(area, device_scale, page_style.paper, move(page_areas), first_page_is_right, settings.shrink_to_fit, move(break_offsets), move(break_kinds), move(keep_together), page_background());
     for (size_t index = 0; index < snapshot.page_classes.size(); ++index) {
         if (snapshot.page_classes[index] >= page_styles.size())
             return {};

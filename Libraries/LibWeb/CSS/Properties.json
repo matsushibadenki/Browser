@@ -4794,6 +4794,19 @@
       "unitless-length"
     ]
   },
+  "page": {
+    "style-group": "MiscLayoutValues",
+    "animation-type": "discrete",
+    "inherited": false,
+    "initial": "auto",
+    "requires-computation": "never",
+    "valid-identifiers": [
+      "auto"
+    ],
+    "valid-types": [
+      "custom-ident ![auto]"
+    ]
+  },
   "page-break-after": {
     "legacy-shorthand": true,
     "initial": "auto",

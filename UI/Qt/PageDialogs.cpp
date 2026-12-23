@@ -186,8 +186,7 @@ void PageDialogs::connect_javascript_dialogs()
             }
             for (auto const& box : margin_boxes) {
                 if (box.page_index >= page_sizes.size()
-                    || !(box.rect.x() >= 0 && box.rect.y() >= 0 && box.rect.width() > 0 && box.rect.height() > 0
-                        && box.rect.right() <= paper_size.width() + 0.01f && box.rect.bottom() <= paper_size.height() + 0.01f))
+                    || !Web::is_valid_print_margin_rect(box.rect, paper_size))
                     return false;
             }
             return remaining == 0 && !snapshot->validate_backing_size().is_error();

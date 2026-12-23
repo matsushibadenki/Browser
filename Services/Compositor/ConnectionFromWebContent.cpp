@@ -334,9 +334,9 @@ void ConnectionFromWebContent::prepare_remote_descendants_for_screenshot(Composi
     m_compositor_state->prepare_remote_descendants_for_screenshot(*this, request_id, context_id);
 }
 
-Messages::CompositorWebContentServer::CapturePrintSnapshotResponse ConnectionFromWebContent::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together)
+Messages::CompositorWebContentServer::CapturePrintSnapshotResponse ConnectionFromWebContent::capture_print_snapshot(Web::CompositorContextId context_id, Gfx::IntRect area, double device_scale, Gfx::FloatSize paper_size, Vector<Gfx::FloatRect> page_areas, bool first_page_is_right, bool shrink_to_fit, Vector<i32> break_offsets, Vector<u8> break_kinds, Vector<Gfx::IntRect> keep_together, Gfx::Color page_background)
 {
-    auto result = m_compositor_state->capture_print_snapshot(*this, context_id, area, device_scale, paper_size, page_areas, first_page_is_right, shrink_to_fit, break_offsets, break_kinds, keep_together);
+    auto result = m_compositor_state->capture_print_snapshot(*this, context_id, area, device_scale, paper_size, page_areas, first_page_is_right, shrink_to_fit, break_offsets, break_kinds, keep_together, page_background);
     if (result.is_error())
         return { {}, {}, {} };
     auto snapshot = result.release_value();
