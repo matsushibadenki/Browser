@@ -2,8 +2,15 @@
 
 ## Performance · 性能 · 性能
 
+[macOS and Linux performance design · macOS と Linux の高速化設計 · macOS 与 Linux 性能设计](BrowserPerformanceDesign.md)
+
 | Status | English | 日本語 | 简体中文 |
 | --- | --- | --- | --- |
+| 🟢 [Done] | Ranked all 20 workloads in the existing M4 baseline by elapsed time difference from Chrome. The largest gap was 48.23 ms in React-Stockcharts-SVG. | 既存の M4 測定値から全20項目を Chrome との所要時間差で集計。最大は React-Stockcharts-SVG の 48.23 ms。 | 按与 Chrome 的耗时差对已有 M4 基准的 20 项测试排序。React-Stockcharts-SVG 差距最大，为 48.23 ms。 |
+| 🟠 [Next] | Trace chart rendering, panning and zooming across JS, layout, paint and presentation. Measure Canvas transfers and WebGL waits separately. | グラフの描画・移動・拡大を JS、レイアウト、描画、画面表示まで追跡。Canvas の転送と WebGL の待機を個別に計測する。 | 分阶段跟踪图表绘制、平移和缩放，从 JS、布局、绘制到显示。分别测量 Canvas 传输和 WebGL 等待。 |
+| 🟠 [Next] | Test partial Canvas updates on both systems and GPU synchronization for shared Linux WebGL surfaces. Keep the existing fallback paths. | 両 OS で Canvas の部分更新を検証し、Linux で WebGL 共有画像の GPU キュー間同期を試す。現行の代替経路は保持する。 | 在两个系统上验证 Canvas 局部更新，在 Linux 上测试 WebGL 共享图像的 GPU 同步。保留现有回退路径。 |
+| ⭕️ [Pending] | Verify Wayland and X11 on Linux hardware, including Intel, AMD and NVIDIA drivers. | Linux 実機で Wayland と X11 を検証する。Intel、AMD、NVIDIA の各ドライバーを対象とする。 | 在 Linux 真机上验证 Wayland 和 X11，覆盖 Intel、AMD 和 NVIDIA 驱动。 |
+| 🔴 [Later] | Prototype WebGPU with wgpu-core on Metal and Vulkan. Gate exposure on conformance, isolation and recovery tests. | wgpu-core で Metal・Vulkan 向け WebGPU を試作。適合性・分離・障害復旧を検証してから公開する。 | 基于 wgpu-core 在 Metal 和 Vulkan 上试作 WebGPU。通过一致性、隔离和故障恢复测试后再开放。 |
 | 🟢 [Done] | Run opt-in dedicated workers in jillclimb. Keep page JavaScript on LibJS JIT. | 指定した専用 Worker で jillclimb を実行。ページの JavaScript は LibJS JIT で実行。 | 指定的专用 Worker 使用 jillclimb，网页 JavaScript 使用 LibJS JIT。 |
 | 🟢 [Done] | Run Number arithmetic and comparisons directly even after the jillclimb heap is initialized. | jillclimb のヒープ初期化後も Number の演算と比較を直接実行。 | jillclimb 堆初始化后直接执行 Number 运算与比较。 |
 | 🟢 [Done] | Establish a Speedometer 3.1 baseline across five macOS browsers. | macOS 上の5ブラウザで Speedometer 3.1 の基準値を測定。 | 测量五款 macOS 浏览器的 Speedometer 3.1 基准成绩。 |

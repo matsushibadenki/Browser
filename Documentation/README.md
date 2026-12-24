@@ -32,6 +32,7 @@ If you have any questions that are not answered here or in the [FAQ](FAQ.md), yo
 
 ## Browser/LibWeb
 * [General Architecture](ProcessArchitecture.md)
+* [macOS and Linux performance design · macOS と Linux の高速化設計 · macOS 与 Linux 性能设计](BrowserPerformanceDesign.md)
 * [Omnibox Design](Omnibox.md)
 * [LibWeb: From Loading to Painting](LibWebFromLoadingToPainting.md)
 * [LibWeb: Browsing Contexts and Navigables](BrowsingContextsAndNavigables.md)
