@@ -2249,10 +2249,9 @@ impl Request {
         false
     }
 
-    /// Notes the connection of the request, which is an HTTP/2 connection, as one to the origin of the request, unless
-    /// it is to an alternative service or to a proxy.
+    /// Include the origin's HTTP/2 connection when it wins the race against HTTP/3.
     fn note_http2_connection(&self) {
-        if self.alternative_service.is_some() || self.proxy.is_some() {
+        if self.proxy.is_some() || !self.connects_to_origin_authority() {
             return;
         }
         let (Some(easy), Some(host)) = (&self.easy, self.url.serialized_host()) else {
@@ -3397,6 +3396,11 @@ impl Request {
         }
     }
 
+    fn connects_to_origin_authority(&self) -> bool {
+        self.connect_host() == self.url.serialized_host().unwrap_or_default()
+            && self.connect_port() == port_or_default(&self.url)
+    }
+
     fn handle_dns_lookup_state(&mut self) {
         if !self
             .url
@@ -3746,7 +3750,13 @@ impl Request {
 
         self.set_request_body_and_headers();
 
-        if self.alternative_service.is_some() {
+        if self.alternative_service.is_some() && self.connects_to_origin_authority() {
+            // For h3=":443" on an HTTPS origin at port 443, TCP reaches the origin itself.
+            // Curl races the handshakes before sending the request on the winning
+            // connection. This also avoids the timeout for POST without replaying
+            // the request body. Never negotiate TCP at another authority.
+            self.set_long_option(CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_3);
+        } else if self.alternative_service.is_some() {
             // https://www.rfc-editor.org/rfc/rfc7838#section-2.4
             // If the connection to the alternative service does not negotiate the expected protocol (for example, ALPN
             // fails to negotiate h2, or an Upgrade request to h2c is not accepted), the connection to the alternative

@@ -672,7 +672,7 @@ private:
     ErrorOr<void> launch_devtools_server();
     // Returns whether the combined rules changed.
     ErrorOr<bool> load_content_blocker_lists();
-    void install_content_blocker_rules_in_ui_process();
+    ErrorOr<bool> install_content_blocker_rules(Core::AnonymousBuffer);
     void apply_content_blocker_settings();
     void rebuild_content_blocker_list_paths();
     ByteString content_blocker_list_path(StringView identifier) const;

@@ -35,6 +35,9 @@ set(INTERNAL_RESOURCES
     utils.js
     WebCompat.json
     webShield.txt
+    webShieldYouTube.js
+    easyList.txt
+    easyPrivacy.txt
 )
 list(TRANSFORM INTERNAL_RESOURCES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/")
 if (NOTO_EMOJI_FONT)

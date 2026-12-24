@@ -1,0 +1,16 @@
+phase,round,video,mode,observation_s,ad_marker,ad_played,ad_advance_s,main_played,main_advance_s,first_ad_s,first_main_s,same_document,error
+compare,1,97rrm_J7Si0,browser-off,12.0,True,True,9.57,False,0,3.11,,True,
+compare,1,97rrm_J7Si0,browser-on,12.0,False,False,0,True,4.39,,7.62,True,
+compare,1,97rrm_J7Si0,brave-off,12.1,True,True,10.76,False,0,1.18,,True,
+compare,1,97rrm_J7Si0,brave-on,12.1,False,False,0,True,8.16,,3.87,True,
+compare,2,97rrm_J7Si0,brave-on,12.1,False,False,0,True,9.71,,2.45,True,
+compare,2,97rrm_J7Si0,brave-off,12.1,True,True,10.98,False,0,1.21,,True,
+compare,2,97rrm_J7Si0,browser-on,12.0,False,False,0,False,0,,,True,
+compare,2,97rrm_J7Si0,browser-off,12.0,True,True,10.27,False,0,2.59,,True,
+compare,3,97rrm_J7Si0,browser-off,12.1,True,True,10.0,False,0,2.63,,True,
+compare,3,97rrm_J7Si0,browser-on,12.1,False,False,0,True,0.68,,11.38,True,
+compare,3,97rrm_J7Si0,brave-off,12.0,True,True,11.13,False,0,1.14,,True,
+compare,3,97rrm_J7Si0,brave-on,12.0,False,False,0,True,9.68,,2.36,True,
+long,1,97rrm_J7Si0,browser-on,20.0,False,False,0,True,9.01,,11.03,True,
+search-result-missing,,97rrm_J7Si0,browser-on,,,,,,,,,,"{'value': {'error': 'no such element', 'message': 'The requested element does not exist', 'stacktrace': ''}}"
+long,2,97rrm_J7Si0,browser-on,20.0,False,False,0,True,17.47,,2.57,True,

@@ -1255,22 +1255,17 @@ QSize physical_size_for_device_pixel_ratio(QSize size, qreal device_pixel_ratio)
     };
 }
 
-// The strand of the logomark's artwork, which the artwork strokes 109 units wide in a box of 2179 by 1774 units.
-static constexpr auto LOGOMARK_STRAND = "M-4-9c190 274 656 863 919 836s16-774-74-951S503-828-2-829-798-266-898 7s-245 814-5 823S-281 361-29 10s720-886 957-837S948-57 787 232 360 876-86 825-819 247-930-100s-184-752 57-728S-194-283-4-9z"sv;
-static constexpr QSizeF LOGOMARK_BOX { 2179, 1774 };
-
-// The artwork has a heavier strand at small sizes: 128 units up to a width of 30 px, and 109 units from 50 px.
-static qreal logomark_strand_width(qreal logomark_width)
-{
-    return clamp(156.5 - 0.95 * logomark_width, 109.0, 128.0);
-}
+// Use the monochrome app icon's centerline so the toolbar can tint the entire loop.
+static constexpr auto LOGOMARK_STRAND = "M -140 -81 C -164 -201 -108 -350 0 -350 C 108 -350 164 -201 140 -81 C 123 4 65 105 0 162 "
+                                        "C -92 243 -249 269 -303 175 C -357 81 -256 -42 -140 -81 C -58 -109 58 -109 140 -81 "
+                                        "C 256 -42 357 81 303 175 C 249 269 92 243 0 162 C -65 105 -123 4 -140 -81 Z"sv;
 
 void paint_logomark(QPainter& painter, QRectF const& rect, QBrush const& brush)
 {
     static auto const strand = parse_svg_path(LOGOMARK_STRAND);
     static auto const strand_bounds = strand.boundingRect();
 
-    auto strand_width = logomark_strand_width(min(rect.width(), rect.height() * LOGOMARK_BOX.width() / LOGOMARK_BOX.height()));
+    constexpr qreal strand_width = 84;
     auto scale = min(rect.width() / (strand_bounds.width() + strand_width), rect.height() / (strand_bounds.height() + strand_width));
     QPainterPathStroker stroker;
     stroker.setWidth(strand_width);

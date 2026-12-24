@@ -1,3 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<g transform="translate(512 512) scale(0.15898)" fill="none" stroke-width="270"><linearGradient id="a" y1=".45" x2=".91" y2=".41"><stop stop-color="#e8e1f9"/><stop offset="1" stop-color="#baa5ef"/></linearGradient><linearGradient id="b" y1=".33" x2=".19" y2=".9"><stop stop-color="#baa5ef"/><stop offset="1" stop-color="#aa91ee"/></linearGradient><linearGradient id="c" x1=".64" y1="1.09" x2=".25"><stop stop-color="#aa91ee"/><stop offset="1" stop-color="#9ba4f8"/></linearGradient><linearGradient id="d" x1=".05" y1=".12" x2=".81"><stop stop-color="#9ba4f8"/><stop offset=".57" stop-color="#90b0ff"/><stop offset="1" stop-color="#9cb8ff"/></linearGradient><linearGradient id="e" y1="1.4" x2="-.54" y2=".33"><stop stop-color="#9cb8ff"/><stop offset=".86" stop-color="#c4d5ff"/><stop offset="1" stop-color="#d2dfff"/></linearGradient><linearGradient id="f" x1=".83" x2=".56" y2="1.06"><stop stop-color="#d2dfff"/><stop offset=".31" stop-color="#eff5ff"/><stop offset=".71" stop-color="#fbfbfe"/><stop offset="1" stop-color="#e8e1f9"/></linearGradient><path stroke="url(#a)" d="M1794-1658C1214-1676 114-227-65 32s-1195 1684-1753 1624"/><path stroke="url(#b)" d="M1732-1655c591-77 243 1116 69 1608S1028 1696-51 1656"/><path stroke="url(#c)" d="M3 1657c-1044 3-1627-1212-1796-1683s-542-1710 63-1629"/><path stroke="url(#d)" d="M1840 1653C1333 1744 387 540 8 8s-1282-1675-1797-1667"/><path stroke="url(#e)" d="M1786 1658c515-3 188-1129 13-1622S1027-1693-45-1657"/><path stroke="url(#f)" d="M0-1658c-1041 0-1621 1201-1792 1675s-532 1682 36 1640"/></g>
+    <g transform="translate(512 512) scale(1) translate(0 34)">
+        <defs>
+            <linearGradient id="crownIn" gradientUnits="userSpaceOnUse" x1="0" y1="-350" x2="0" y2="-81">
+                <stop offset="0" stop-color="#65fff6"/>
+                <stop offset="0.12" stop-color="#65fff6"/>
+                <stop offset="0.64" stop-color="#1dc1ff"/>
+                <stop offset="0.99" stop-color="#5235b1"/>
+                <stop offset="1" stop-color="#5235b1"/>
+            </linearGradient>
+            <linearGradient id="crownOut" gradientUnits="userSpaceOnUse" x1="0" y1="-350" x2="0" y2="162">
+                <stop offset="0" stop-color="#65fff6"/>
+                <stop offset="0.08" stop-color="#65fff6"/>
+                <stop offset="0.49" stop-color="#1dc1ff"/>
+                <stop offset="0.79" stop-color="#4381ff"/>
+                <stop offset="1" stop-color="#2f3ac6"/>
+            </linearGradient>
+            <linearGradient id="westIn" gradientUnits="userSpaceOnUse" x1="-303" y1="175" x2="-70" y2="40">
+                <stop offset="0" stop-color="#5c77ff"/>
+                <stop offset="0.12" stop-color="#5c77ff"/>
+                <stop offset="0.64" stop-color="#37a2ff"/>
+                <stop offset="0.99" stop-color="#2f3ac6"/>
+                <stop offset="1" stop-color="#2f3ac6"/>
+            </linearGradient>
+            <linearGradient id="westOut" gradientUnits="userSpaceOnUse" x1="-303" y1="175" x2="140" y2="-81">
+                <stop offset="0" stop-color="#5c77ff"/>
+                <stop offset="0.08" stop-color="#5c77ff"/>
+                <stop offset="0.49" stop-color="#37a2ff"/>
+                <stop offset="0.79" stop-color="#30d6ff"/>
+                <stop offset="1" stop-color="#3129b1"/>
+            </linearGradient>
+            <linearGradient id="eastIn" gradientUnits="userSpaceOnUse" x1="303" y1="175" x2="70" y2="41">
+                <stop offset="0" stop-color="#c27bff"/>
+                <stop offset="0.12" stop-color="#c27bff"/>
+                <stop offset="0.64" stop-color="#a966ff"/>
+                <stop offset="0.99" stop-color="#3129b1"/>
+                <stop offset="1" stop-color="#3129b1"/>
+            </linearGradient>
+            <linearGradient id="eastOut" gradientUnits="userSpaceOnUse" x1="303" y1="175" x2="-140" y2="-81">
+                <stop offset="0" stop-color="#c27bff"/>
+                <stop offset="0.08" stop-color="#c27bff"/>
+                <stop offset="0.49" stop-color="#a966ff"/>
+                <stop offset="0.79" stop-color="#6f8eff"/>
+                <stop offset="1" stop-color="#5235b1"/>
+            </linearGradient>
+        </defs>
+        <g fill="none" stroke-width="84">
+            <path stroke="url(#westOut)" d="M -4 -102 C 48 -102 98 -95 140 -81"/>
+            <path stroke="url(#crownIn)" d="M -140 -81 C -164 -201 -108 -350 0 -350 L 5 -350"/>
+            <path stroke="url(#eastIn)" d="M 140 -81 C 256 -42 357 81 303 175 L 301 179"/>
+            <path stroke="url(#crownOut)" d="M 0 -350 C 108 -350 164 -201 140 -81 C 123 4 65 105 0 162"/>
+            <path stroke="url(#westIn)" d="M 0 162 C -92 243 -249 269 -303 175 L -306 171"/>
+            <path stroke="url(#eastOut)" d="M 303 175 C 249 269 92 243 0 162 C -65 105 -123 4 -140 -81"/>
+            <path stroke="url(#westOut)" d="M -303 175 C -357 81 -256 -42 -140 -81 C -99 -95 -49.5 -102 0 -102"/>
+        </g>
+    </g>
 </svg>

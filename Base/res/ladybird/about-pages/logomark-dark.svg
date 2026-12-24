@@ -1,1 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2179 -1774 4358 3548" fill="none" stroke-width="225"><linearGradient id="a" y1=".83" x2="1.08" y2=".65"><stop stop-color="#432891"/><stop offset=".52" stop-color="#6343b7"/><stop offset="1" stop-color="#7855d0"/></linearGradient><linearGradient id="b" y1=".25" x2=".16" y2=".93"><stop stop-color="#7855d0"/><stop offset="1" stop-color="#8966e4"/></linearGradient><linearGradient id="c" x1=".66" y1="1.09" x2=".24"><stop stop-color="#8966e4"/><stop offset="1" stop-color="#7885d5"/></linearGradient><linearGradient id="d" x1=".05" y1=".13" x2=".8"><stop stop-color="#7885d5"/><stop offset=".56" stop-color="#6d99cc"/><stop offset="1" stop-color="#668ac2"/></linearGradient><linearGradient id="e" x1=".69" y1="1.06" x2=".1"><stop stop-color="#668ac2"/><stop offset=".85" stop-color="#4e5aa2"/><stop offset="1" stop-color="#454997"/></linearGradient><linearGradient id="f" x1=".85" x2=".55" y2="1.07"><stop stop-color="#454997"/><stop offset=".33" stop-color="#31237e"/><stop offset=".74" stop-color="#2d1677"/><stop offset="1" stop-color="#432891"/></linearGradient><path stroke="url(#a)" d="M1794-1658C1214-1676 114-227-65 32s-1195 1684-1753 1624"/><path stroke="url(#b)" d="M1732-1655c591-77 243 1116 69 1608S1028 1696-51 1656"/><path stroke="url(#c)" d="M3 1657c-1044 3-1627-1212-1796-1683s-542-1710 63-1629"/><path stroke="url(#d)" d="M1840 1653C1333 1744 387 540 8 8s-1282-1675-1797-1667"/><path stroke="url(#e)" d="M1786 1658c515-3 188-1129 13-1622S1027-1693-45-1657"/><path stroke="url(#f)" d="M0-1658c-1041 0-1621 1201-1792 1675s-532 1682 36 1640"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-374 -399 748 710">
+    <defs>
+        <linearGradient id="crownIn" gradientUnits="userSpaceOnUse" x1="0" y1="-350" x2="0" y2="-81">
+            <stop offset="0" stop-color="#00e4fc"/>
+            <stop offset="0.12" stop-color="#00e4fc"/>
+            <stop offset="0.64" stop-color="#039cff"/>
+            <stop offset="0.99" stop-color="#1937af"/>
+            <stop offset="1" stop-color="#1937af"/>
+        </linearGradient>
+        <linearGradient id="crownOut" gradientUnits="userSpaceOnUse" x1="0" y1="-350" x2="0" y2="162">
+            <stop offset="0" stop-color="#00e4fc"/>
+            <stop offset="0.08" stop-color="#00e4fc"/>
+            <stop offset="0.49" stop-color="#039cff"/>
+            <stop offset="0.79" stop-color="#3052ff"/>
+            <stop offset="1" stop-color="#1625a9"/>
+        </linearGradient>
+        <linearGradient id="westIn" gradientUnits="userSpaceOnUse" x1="-303" y1="175" x2="-70" y2="40">
+            <stop offset="0" stop-color="#2839fc"/>
+            <stop offset="0.12" stop-color="#2839fc"/>
+            <stop offset="0.64" stop-color="#1171ff"/>
+            <stop offset="0.99" stop-color="#1625a9"/>
+            <stop offset="1" stop-color="#1625a9"/>
+        </linearGradient>
+        <linearGradient id="westOut" gradientUnits="userSpaceOnUse" x1="-303" y1="175" x2="140" y2="-81">
+            <stop offset="0" stop-color="#2839fc"/>
+            <stop offset="0.08" stop-color="#2839fc"/>
+            <stop offset="0.49" stop-color="#1171ff"/>
+            <stop offset="0.79" stop-color="#06c8ff"/>
+            <stop offset="1" stop-color="#1628aa"/>
+        </linearGradient>
+        <linearGradient id="eastIn" gradientUnits="userSpaceOnUse" x1="303" y1="175" x2="70" y2="41">
+            <stop offset="0" stop-color="#973aff"/>
+            <stop offset="0.12" stop-color="#973aff"/>
+            <stop offset="0.64" stop-color="#8740ff"/>
+            <stop offset="0.99" stop-color="#1628aa"/>
+            <stop offset="1" stop-color="#1628aa"/>
+        </linearGradient>
+        <linearGradient id="eastOut" gradientUnits="userSpaceOnUse" x1="303" y1="175" x2="-140" y2="-81">
+            <stop offset="0" stop-color="#973aff"/>
+            <stop offset="0.08" stop-color="#973aff"/>
+            <stop offset="0.49" stop-color="#8740ff"/>
+            <stop offset="0.79" stop-color="#226fff"/>
+            <stop offset="1" stop-color="#1937af"/>
+        </linearGradient>
+    </defs>
+    <g fill="none" stroke-width="84">
+        <path stroke="url(#westOut)" d="M -4 -102 C 48 -102 98 -95 140 -81"/>
+        <path stroke="url(#crownIn)" d="M -140 -81 C -164 -201 -108 -350 0 -350 L 5 -350"/>
+        <path stroke="url(#eastIn)" d="M 140 -81 C 256 -42 357 81 303 175 L 301 179"/>
+        <path stroke="url(#crownOut)" d="M 0 -350 C 108 -350 164 -201 140 -81 C 123 4 65 105 0 162"/>
+        <path stroke="url(#westIn)" d="M 0 162 C -92 243 -249 269 -303 175 L -306 171"/>
+        <path stroke="url(#eastOut)" d="M 303 175 C 249 269 92 243 0 162 C -65 105 -123 4 -140 -81"/>
+        <path stroke="url(#westOut)" d="M -303 175 C -357 81 -256 -42 -140 -81 C -99 -95 -49.5 -102 0 -102"/>
+    </g>
+</svg>

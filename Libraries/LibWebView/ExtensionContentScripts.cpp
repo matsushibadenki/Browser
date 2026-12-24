@@ -9,6 +9,7 @@
 #include <AK/NeverDestroyed.h>
 #include <AK/QuickSort.h>
 #include <AK/StringBuilder.h>
+#include <LibCore/Resource.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebView/Application.h>
@@ -65,6 +66,34 @@ static String fallback_origin(NavigationLoader const& loader, Web::HTML::Documen
     return {};
 }
 
+// The player can carry ads in the same response as the video. Only the bundled
+// script runs here, in the page's world without extension APIs or list-supplied code.
+static void add_webshield_player_filter(Web::HTML::DocumentInitialization& initialization)
+{
+    auto const& url = initialization.creation_url;
+    if (url.scheme() != "https"sv || url.port().has_value() || !url.serialized_host().is_one_of("www.youtube.com"sv, "m.youtube.com"sv))
+        return;
+    if (!initialization.origin.is_same_origin(url.origin()))
+        return;
+
+    auto const& settings = Application::settings();
+    auto webshield = settings.content_blocker_list("webShield"sv);
+    if (!Application::the().content_blocking_enabled() || !webshield.has_value() || !webshield->enabled || !settings.content_blocker_enabled_for_site(url.serialized_host()))
+        return;
+
+    constexpr auto resource_url = "resource://ladybird/webShieldYouTube.js"sv;
+    auto resource = Core::Resource::load_from_uri(resource_url);
+    if (resource.is_error())
+        return;
+    auto source = String::from_utf8(resource.value()->data());
+    if (source.is_error())
+        return;
+    Web::WebExtensions::ContentScriptsOfExtension scripts {};
+    scripts.extension_uuid = "browser-webshield"_string;
+    scripts.document_start_scripts.append({ "webshield-youtube.js"_string, source.release_value(), Web::WebExtensions::ContentScriptWorld::Main });
+    initialization.content_scripts.append(move(scripts));
+}
+
 void add_to_population(WebContentPage& page, NavigationLoader const& loader, CanonicalDocument* populated_document, Web::HTML::NavigationPopulation& population)
 {
     if (!population.document.has_value() || !populated_document || populated_document->id() != population.document->initialization.document_id)
@@ -73,6 +102,8 @@ void add_to_population(WebContentPage& page, NavigationLoader const& loader, Can
     if (populated_document->is_the_browsers_own())
         return;
     auto& initialization = document.initialization;
+    if (page.traversable().id() == population.navigable_id)
+        add_webshield_player_filter(initialization);
     auto fallback_url = fallback_origin(loader, initialization);
     if (initialization.origin.is_opaque()) {
         auto const& url = initialization.creation_url;

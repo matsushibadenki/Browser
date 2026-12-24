@@ -15,11 +15,13 @@
 #include <AK/StringBuilder.h>
 #include <AK/TemporaryChange.h>
 #include <AK/Time.h>
+#include <AK/Utf8View.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/Directory.h>
 #include <LibCore/Environment.h>
 #include <LibCore/File.h>
+#include <LibCore/MappedFile.h>
 #include <LibCore/StandardPaths.h>
 #include <LibCore/StatsLog.h>
 #include <LibCore/System.h>
@@ -826,6 +828,11 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         TRY(m_settings->complete_first_run());
         m_settings->set_background_networking_enabled(false);
         m_settings->set_content_blocker_enabled(true);
+        // Test-mode fixtures supply their own filters. Keep them independent of list updates.
+        for (auto const& list : m_settings->content_blocker_lists()) {
+            if (list.built_in && list.enabled)
+                m_settings->set_content_blocker_list_enabled(list.identifier, false);
+        }
     }
 
     m_browser_options.urls = sanitize_urls(m_browser_options.raw_urls);
@@ -1643,6 +1650,33 @@ Optional<UnixDateTime> Application::content_blocker_list_last_updated_at(StringV
     return {};
 }
 
+static ByteString bundled_filter_path(StringView identifier)
+{
+    return LexicalPath::join(s_ladybird_resource_root, "ladybird"sv, ByteString::formatted("{}.txt", identifier)).string();
+}
+
+// Reject error pages and broken downloads before they can replace an offline list.
+static bool is_valid_filter_download(StringView identifier, ReadonlyBytes bytes)
+{
+    StringView text { bytes };
+    if (text.is_empty() || !Utf8View(text).validate(AllowLonelySurrogates::No) || text.contains('\0'))
+        return false;
+    if (!identifier.is_one_of("easyList"sv, "easyPrivacy"sv))
+        return true;
+    auto header = text.substring_view(0, min(text.length(), 1024uz));
+    auto title = identifier == "easyList"sv ? "! Title: EasyList"sv : "! Title: EasyPrivacy"sv;
+    return header.starts_with("[Adblock"sv) && header.contains(title) && header.contains("! Version: "sv)
+        && text.contains("\n||"sv);
+}
+
+static bool has_usable_filter_file(StringView identifier, StringView path)
+{
+    auto file = Core::MappedFile::map(path);
+    if (file.is_error() || file.value()->bytes().size() > maximum_content_blocker_list_size)
+        return false;
+    return is_valid_filter_download(identifier, file.value()->bytes());
+}
+
 void Application::rebuild_content_blocker_list_paths()
 {
     m_browser_options.content_blocker_list_paths = m_explicit_content_blocker_list_paths;
@@ -1650,11 +1684,14 @@ void Application::rebuild_content_blocker_list_paths()
     for (auto const& list : m_settings->content_blocker_lists()) {
         if (!list.enabled)
             continue;
-        auto path = list.built_in && !list.url.has_value()
-            ? LexicalPath::join(s_ladybird_resource_root, "ladybird"sv, ByteString::formatted("{}.txt", list.identifier)).string()
-            : content_blocker_list_path(list.identifier);
-        if (FileSystem::is_regular_file(path))
+        auto path = content_blocker_list_path(list.identifier);
+        if ((!list.built_in || list.url.has_value()) && FileSystem::is_regular_file(path) && has_usable_filter_file(list.identifier, path)) {
             m_browser_options.content_blocker_list_paths.append(move(path));
+        } else if (list.built_in) {
+            auto bundled = bundled_filter_path(list.identifier);
+            if (FileSystem::is_regular_file(bundled))
+                m_browser_options.content_blocker_list_paths.append(move(bundled));
+        }
     }
 }
 
@@ -1664,9 +1701,7 @@ ErrorOr<bool> Application::load_content_blocker_lists()
     if (m_browser_options.content_blocker_list_paths.is_empty() && custom_filters.is_empty()) {
         if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->size() == 0)
             return false;
-        m_content_blocker_list_buffer = TRY(Core::AnonymousBuffer::create_with_size(0));
-        install_content_blocker_rules_in_ui_process();
-        return true;
+        return install_content_blocker_rules(TRY(Core::AnonymousBuffer::create_with_size(0)));
     }
 
     Checked<size_t> total_size = 0;
@@ -1697,18 +1732,19 @@ ErrorOr<bool> Application::load_content_blocker_lists()
     bytes[offset++] = '\n';
     VERIFY(offset == bytes.size());
 
-    if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->bytes() == blocker_list_buffer.bytes())
-        return false;
-
-    m_content_blocker_list_buffer = move(blocker_list_buffer);
-    install_content_blocker_rules_in_ui_process();
-    return true;
+    return install_content_blocker_rules(move(blocker_list_buffer));
 }
 
-void Application::install_content_blocker_rules_in_ui_process()
+ErrorOr<bool> Application::install_content_blocker_rules(Core::AnonymousBuffer buffer)
 {
-    if (auto result = Web::ContentBlocker::the().set_rules_from_bytes(m_content_blocker_list_buffer->bytes()); result.is_error())
-        warnln("Unable to set the content blocker rules of the UI process: {}", result.error());
+    if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->bytes() == buffer.bytes())
+        return false;
+
+    // Publish only rules that the browser could install, keeping the previous
+    // policy in both the browser and its renderers on failure.
+    TRY(Web::ContentBlocker::the().set_rules_from_bytes(buffer.bytes()));
+    m_content_blocker_list_buffer = move(buffer);
+    return true;
 }
 
 HashTable<String> Application::sites_without_content_blocking() const
@@ -1828,7 +1864,9 @@ void Application::start_next_content_blocker_list_update()
             if (network_error.has_value()) {
                 warnln("Unable to update content blocker list: {}", Requests::network_error_to_string(*network_error));
             } else if (!m_content_blocker_list_update_cancelled && m_content_blocker_list_update_response_ok) {
-                if (auto result = save_content_blocker_list(m_active_content_blocker_list_update->path, m_content_blocker_list_update_payload.bytes()); result.is_error())
+                if (!is_valid_filter_download(m_active_content_blocker_list_update->identifier, m_content_blocker_list_update_payload.bytes()))
+                    warnln("Invalid content blocker list update for {}", m_active_content_blocker_list_update->name);
+                else if (auto result = save_content_blocker_list(m_active_content_blocker_list_update->path, m_content_blocker_list_update_payload.bytes()); result.is_error())
                     warnln("Unable to save content blocker list update: {}", result.error());
                 else
                     m_content_blocker_list_update_had_success = true;
@@ -4742,6 +4780,9 @@ void Application::update_content_blocker_lists(Badge<SettingsUI>)
 
 void Application::download_content_blocker_list_if_needed(Badge<Application, SettingsUI>, StringView identifier)
 {
+    auto list = m_settings->content_blocker_list(identifier);
+    if (!list.has_value() || !list->url.has_value() || (list->built_in && FileSystem::is_regular_file(bundled_filter_path(identifier))))
+        return;
     if (content_blocker_list_last_updated_at(identifier).has_value())
         return;
     start_content_blocker_list_update(ContentBlockerListUpdateTrigger::UserInitiated, identifier);

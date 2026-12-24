@@ -52,17 +52,26 @@ folder are skipped. Safari's history, credentials and other archive entries stay
 
 ## Media downloads and WebShield · 動画保存と WebShield · 视频下载和 WebShield
 
-Browser ships WebShield’s standard ad and tracker list. It works offline and is enabled for new profiles.
-Manage it in **Settings → Content blocking**. To pause protection for one site, use the site controls in the address bar.
-Existing profiles keep their saved content-blocking setting.
+New profiles use WebShield, EasyList and EasyPrivacy offline from the first launch.
+Existing profiles keep their saved choices. Enable individual lists in **Settings → Content blocking**
+or pause blocking for one site from the address bar. Automatic filter updates are optional.
 
-WebShield の広告・トラッカー遮断リストを内蔵し、新しいプロファイルではオフラインでも有効です。
-切り替えは **設定 → コンテンツブロック**、サイト別の一時停止はアドレスバーから行えます。
-既存のプロファイルでは、保存済みのコンテンツブロック設定を引き継ぎます。
+新しいプロファイルでは、初回起動時から WebShield・EasyList・EasyPrivacy がオフラインでも有効です。
+既存のプロファイルでは保存済みの設定を引き継ぎます。リストの切り替えは **設定 → コンテンツブロック**、
+サイト別の一時停止はアドレスバーから行えます。リストの自動更新は任意です。
 
-Browser 内置 WebShield 广告和跟踪器拦截列表，新建配置即使离线也会启用。
-可在 **设置 → 内容拦截** 中切换，或通过地址栏单独暂停某个网站的保护。
-现有配置保留已保存的内容拦截设置。
+新建配置从首次启动起即可离线使用 WebShield、EasyList 和 EasyPrivacy。
+现有配置保留已保存的选项。可在 **设置 → 内容拦截** 中切换各列表，或通过地址栏暂停某个网站的保护。
+可按需开启列表自动更新。
+
+### Filter licenses · フィルターのライセンス · 过滤列表许可
+
+[EasyList](https://easylist.to/easylist/easylist.txt) · [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt)
+© [The EasyList authors](https://easylist.to/pages/licence.html) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+
+The bundled copies (version `202612240004`) retain this license. Browser added attribution and trimmed trailing whitespace.
+同梱版は上記のライセンスで配布し、出典の追記と行末の空白の削除を行いました。
+内置副本依照上述许可分发，增加了来源说明并去除了行尾空白。
 
 To load Reelport, quit Browser and start it from the repository with the command below.
 Open the Reelport toolbar button on a video page. Direct saves appear in Browser’s **Downloads**.

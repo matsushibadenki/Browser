@@ -376,7 +376,7 @@ PrintPreviewDialog::PrintPreviewDialog(Core::AnonymousBuffer snapshot, Vector<u3
     export_image->setMenu(image_formats);
     footer->addWidget(export_image);
     auto* buttons = new QDialogButtonBox(this);
-    auto* save_pdf = buttons->addButton(translate_browser_message("Save as PDF…"sv), QDialogButtonBox::AcceptRole);
+    auto* save_pdf = buttons->addButton(translate_browser_message("Save as PDF…"sv), QDialogButtonBox::ActionRole);
     auto* print = buttons->addButton(translate_browser_message("Print…"sv), QDialogButtonBox::AcceptRole);
     auto* cancel = buttons->addButton(translate_browser_message("Cancel"sv), QDialogButtonBox::RejectRole);
     footer->addWidget(buttons, 1);

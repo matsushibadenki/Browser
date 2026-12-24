@@ -611,8 +611,8 @@ LogomarkColors logomark()
     };
     if (!s_color_theme.accent.has_value()) {
         if (is_dark())
-            return { with_contrast_on_chrome(rgb(0x8fa8ff), 3), with_contrast_on_chrome(rgb(0xb68cff), 3) };
-        return { with_contrast_on_chrome(rgb(0x301c7b), 3), with_contrast_on_chrome(rgb(0x8966e4), 3) };
+            return { with_contrast_on_chrome(rgb(0x75f9ff), 3), with_contrast_on_chrome(rgb(0xd37bff), 3) };
+        return { with_contrast_on_chrome(rgb(0x0664ff), 3), with_contrast_on_chrome(rgb(0x743aff), 3) };
     }
     auto color = with_contrast_on_chrome(*s_color_theme.accent, 4.5f);
     return { color, color };

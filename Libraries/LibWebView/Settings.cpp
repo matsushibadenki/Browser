@@ -866,16 +866,17 @@ void Settings::reset_to_defaults()
 
     enum class ListCategory {
         General,
+        Bundled,
         Language,
     };
     auto add_list = [&](StringView identifier, StringView name, StringView description, StringView url, ListCategory category = ListCategory::General) {
         m_content_blocker_lists.append({ MUST(String::from_utf8(identifier)), MUST(String::from_utf8(name)),
-            URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
+            URL::Parser::basic_parse(url), category == ListCategory::Bundled, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
     };
     m_content_blocker_lists.append({ "webShield"_string, "WebShield"_string, {}, true, true, false,
-        "Blocks third-party ads and trackers with a bundled list."_string });
-    add_list("easyList"sv, "EasyList"sv, "Blocks advertising on English-language websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
-    add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
+        "Blocks ads and trackers, including ads in search results and video feeds."_string });
+    add_list("easyList"sv, "EasyList"sv, "Blocks ad requests and hides ad spaces. Included with Browser."sv, "https://easylist.to/easylist/easylist.txt"sv, ListCategory::Bundled);
+    add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts and pixels. Included with Browser."sv, "https://easylist.to/easylist/easyprivacy.txt"sv, ListCategory::Bundled);
     add_list("easyListCookie"sv, "EasyList Cookie List"sv, "Blocks cookie banners and other cookie notices."sv, "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"sv);
     add_list("fanboyAnnoyances"sv, "Fanboy's Annoyance List"sv, "Blocks pop-ups, social widgets, newsletters, and other annoyances."sv, "https://secure.fanboy.co.nz/fanboy-annoyance.txt"sv);
     add_list("fanboySocial"sv, "Fanboy's Social Blocking List"sv, "Blocks social media widgets and other social content."sv, "https://easylist.to/easylist/fanboy-social.txt"sv);

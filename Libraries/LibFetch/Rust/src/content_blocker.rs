@@ -133,7 +133,9 @@ impl GenericSelectorListRules {
 
         for line in rules.lines() {
             let trimmed_line = line.trim();
-            if trimmed_line.is_empty() || trimmed_line.starts_with('!') || trimmed_line.starts_with('[') {
+            // This supplemental index only handles comma-separated cosmetic selectors.
+            // Leave network rules and single selectors to the main engine.
+            if trimmed_line.starts_with(['!', '[']) || !trimmed_line.contains(',') || !trimmed_line.contains('#') {
                 continue;
             }
 
@@ -318,20 +320,25 @@ fn has_generic_cosmetic_selectors_for_url(
     classes: &[&str],
     ids: &[&str],
 ) -> bool {
-    let resources = engine.engine.url_cosmetic_resources(url);
-    if resources.generichide {
+    let matches = |exceptions: &HashSet<String>| {
+        !engine
+            .engine
+            .hidden_class_id_selectors(classes.iter().copied(), ids.iter().copied(), exceptions)
+            .is_empty()
+            || engine.generic_selector_list_rules.has_hidden_selectors_for_class_or_id(
+                classes.iter().copied(),
+                ids.iter().copied(),
+                exceptions,
+            )
+    };
+
+    // Most new DOM tokens have no matching rule. Avoid building the full site
+    // selector set for every new class or id, but always honor site exceptions.
+    if !matches(&HashSet::new()) {
         return false;
     }
-
-    !engine
-        .engine
-        .hidden_class_id_selectors(classes.iter().copied(), ids.iter().copied(), &resources.exceptions)
-        .is_empty()
-        || engine.generic_selector_list_rules.has_hidden_selectors_for_class_or_id(
-            classes.iter().copied(),
-            ids.iter().copied(),
-            &resources.exceptions,
-        )
+    let resources = engine.engine.url_cosmetic_resources(url);
+    !resources.generichide && (resources.exceptions.is_empty() || matches(&resources.exceptions))
 }
 
 fn redirect_resources() -> [Resource; 6] {

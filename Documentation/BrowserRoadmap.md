@@ -121,9 +121,204 @@ Before and after timing records are in `Build/speedometer-targeted-before.jsonl`
 | Status | English | 日本語 | 简体中文 |
 | --- | --- | --- | --- |
 | 🟢 [Done] | Load Reelport from the toolbar to detect and save videos through Browser’s download manager. | Reelport で動画を検出し、Browser のダウンロード管理で保存。 | 从工具栏使用 Reelport 检测视频，并通过 Browser 下载管理保存。 |
-| 🟢 [Done] | Ship the WebShield standard list for offline ad and tracker blocking. | WebShield の標準リストを同梱し、オフラインでも広告とトラッカーを遮断。 | 内置 WebShield 标准列表，离线也可拦截广告和跟踪器。 |
+| 🟢 [Done] | Bundle WebShield, EasyList and EasyPrivacy for offline blocking. Apply regional rules and site exceptions to network requests and dynamically inserted ads. | WebShield・EasyList・EasyPrivacy を同梱。地域別の広告通信と動的に追加される広告枠を遮断し、サイト別の例外にも対応。 | 内置 WebShield、EasyList 和 EasyPrivacy，离线拦截地区性广告请求并隐藏动态插入的广告位，支持网站例外。 |
+| 🟢 [Done] | Compare six pages with Brave and fix missed ad requests on YouTube, Yahoo! JAPAN, Impress Watch and 7movies. | 6ページで Brave と比較し、YouTube・Yahoo! JAPAN・Impress Watch・7movies の広告関連通信の取りこぼしを修正。 | 对比 Brave 在六个页面上的表现，修复 YouTube、Yahoo! JAPAN、Impress Watch 和 7movies 的漏拦截问题。 |
+| 🟢 [Done] | Reduce stalls when HTTP/3 is unavailable at the origin. Recheck six pages against Brave. | 同じホスト・ポートで HTTP/3 が応答しない場合の待ち時間を短縮し、6ページで Brave と再比較。 | 缩短同一主机和端口上 HTTP/3 无响应时的等待时间，复测六个页面并与 Brave 对比。 |
+| 🟢 [Done] | Filter YouTube client-side ad schedules and ad-only requests. Verify with local playback data. | YouTube の再生前・途中の広告枠と広告専用通信を遮断。ローカルの再生データで検証。 | 过滤 YouTube 客户端的片头和片中广告安排及广告专用请求，使用本地播放数据验证。 |
+| 🟢 [Done] | Filter native JSON responses from YouTube’s player API when requested through XMLHttpRequest. Verify in WebDriver that the media URL, captions and site exceptions work. | YouTube のプレーヤー API から XMLHttpRequest で直接受け取る JSON の広告枠も除去。本編 URL・字幕・サイト例外を WebDriver で確認。 | 移除通过 XMLHttpRequest 直接从 YouTube 播放器 API 获取的 JSON 广告位。通过 WebDriver 验证正片地址、字幕和网站例外。 |
+| 🟢 [Done] | Preload the two late font stylesheets on desktop YouTube search and check live player data with protection on and off. | PC 版 YouTube 検索で遅れて追加されるフォント用 CSS 2件を先読み。保護オン・オフで実配信の広告枠を照合。 | 在桌面版 YouTube 搜索页预加载两份稍后添加的字体样式表，对比开启和关闭保护时实际下发的广告位。 |
+| 🟠 [Next] | Compare longer paired runs using in-page timestamps to resolve differences below 100 ms. | ページ内の時刻を使い、100 ミリ秒未満の差を判別できる精度で測定回数を増やして比較。 | 使用页面内时间戳增加配对测试次数，分辨小于 100 毫秒的差异。 |
+| 🟢 [Done] | Reproduce a live pre-roll with protection off and compare the same search-to-video route with Brave. | 保護オフで実配信の再生前広告を再現し、検索結果から動画への同じ遷移で Brave と比較。 | 关闭保护复现实际片头广告，通过相同的搜索结果入口与 Brave 对比。 |
+| 🟢 [Done] | Filter streamed YouTube watch responses and shorten same-origin POST connection fallback. Recheck live pre-roll protection against Brave. | YouTube のストリーム経由の再生応答で広告枠除去に対応し、同一接続先の POST の切り替え待ちを短縮。Brave と再生前広告の結果を再比較。 | 过滤 YouTube 流式播放响应并缩短同一源 POST 的连接回退等待，与 Brave 复测实际片头广告。 |
+| 🟠 [Next] | Measure and reduce the remaining gap between video requests after pre-roll blocking. | 再生前広告を遮断したあと、動画データの要求間に残る待ち時間を計測し、短縮する。 | 测量并缩短拦截片头广告后视频数据请求之间的剩余等待。 |
+| ⭕️ [Pending] | Verify live mid-roll protection when playback can be reproduced with protection off. | 保護オフで途中広告の再生を再現できる条件で、実配信の遮断を検証。 | 待关闭保护可复现片中广告后，验证实际拦截效果。 |
 | 🔴 [Later] | Stream generated HLS files to disk and support tab recording. | HLS のディスクへのストリーミング保存とタブ録画に対応。 | 支持将 HLS 流式写入磁盘和录制标签页。 |
 | 🔴 [Later] | Port WebShield’s site-specific repair tools and filter update UI. | WebShield のサイト別の修復ツールとフィルター更新画面を移植。 | 移植 WebShield 的网站修复工具和筛选列表更新界面。 |
+
+### Initial live comparison · 初回の実サイト比較 · 首次实际网站对比
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release (WebShield, EasyList, EasyPrivacy) · Brave 1.101.67 (Standard) · [CSV](BlockingComparison.csv)
+
+**English** · Each cell shows blocked ad endpoints / observed endpoints across three visits, then the median time in milliseconds until the page finished loading and the main content appeared. The sample covers specific ad delivery and measurement endpoints. It cannot establish a browser-wide block rate.
+
+**日本語** · 各セルは、3回分の「遮断した広告配信・計測先の数 / 観測した対象数」と、読み込み完了と主要コンテンツ表示の両方を確認するまでの時間の中央値（ミリ秒）です。選定した通信先の結果であり、ブラウザ全体の広告遮断率は推定できません。
+
+**简体中文** · 每格依次列出三次访问中拦截的广告投放及测量端点数 / 观察到的目标端点数，以及页面加载完成且主要内容可见所需时间的中位数（毫秒）。样本仅涵盖选定的端点，无法推算浏览器的整体广告拦截率。
+
+| Site · サイト · 网站 | Browser | Brave |
+| --- | ---: | ---: |
+| [YouTube · Search](https://www.youtube.com/results?search_query=web+browser&hl=ja&gl=JP) | 12/12 · 1853 ms | 12/12 · 1540 ms |
+| [YouTube · Me at the zoo](https://www.youtube.com/watch?v=jNQXAC9IVRw&hl=ja&gl=JP&autoplay=0&mute=1) | 18/18 · 1285 ms | 18/18 · 1511 ms |
+| [Yahoo! JAPAN](https://www.yahoo.co.jp/) | 9/12 · 705 ms | 6/9 · 703 ms |
+| [Impress Watch](https://www.watch.impress.co.jp/) | 12/12 · 363 ms | 12/12 · 580 ms |
+| [Ars Technica](https://arstechnica.com/) | 6/6 · 1447 ms | 6/6 · 1294 ms |
+| [7movies · Discover](https://7movies.la/discover?lang=ja) | 9/9 · 574 ms | 6/9 · 720 ms |
+| **Total · 合計 · 合计** | **66/69 (95.7%)** | **60/66 (90.9%)** |
+
+**English** · Browser now blocks the Yahoo! JAPAN banner that covered the news and weather, the Impress Watch auction script, and YouTube follow-on measurement and event logging. The Yahoo loader allowed by EasyList remains enabled. On 7movies the same placement switched hosts. Restricting the rule to third-party scripts on that site raised the observed count from 2/3 to 9/9. Both browsers displayed the listing with 30 large images. Only the listing was tested. The three candidate scripts were identified by matching placement IDs across hosts. No horizontal overflow or missing primary content was observed. Browser still showed the Impress cookie notice. YouTube playback advanced in all three trials per browser using the play button when needed. An earlier scripted autoplay attempt stalled in Browser. No inserted video ad was observed, so in-stream blocking remains unverified.
+
+**日本語** · Yahoo! JAPAN ではニュースや天気に重なったバナーを止め、EasyList が互換性のために許可しているスクリプトは引き続き読み込めます。Impress Watch の広告入札、YouTube の広告効果測定とイベント送信も遮断しました。7movies では同じ広告枠が別のホストに切り替わったため、同サイトの第三者スクリプトに限定して対処しました。遮断は修正前の 2/3 から修正後の 9/9 になり、両ブラウザで一覧の大きな画像 30 枚を確認しました。7movies の対象は一覧のみで、配信先をまたいで広告枠 ID を照合した候補を集計しました。横方向のはみ出しや主要コンテンツの欠落は確認されませんでした。Browser では Impress の Cookie 通知が表示されました。YouTube では必要に応じて再生ボタンを押し、両ブラウザで各3回とも再生位置が進みました。予備測定では Browser でスクリプトによる再生開始が一度失敗しました。動画内広告は観測できず、遮断の成否は未検証です。
+
+**简体中文** · Browser 已拦截遮挡 Yahoo! JAPAN 新闻和天气的横幅，同时保留 EasyList 为兼容性而放行的加载脚本。还拦截了 Impress Watch 的广告竞价脚本以及 YouTube 的广告效果测量和事件上报。7movies 的同一广告位会切换域名，因此仅对该站的第三方脚本添加规则。拦截结果从修改前的 2/3 提升至 9/9，两个浏览器均显示了 30 张大图。7movies 仅测试了列表页，按广告位 ID 跨域匹配候选脚本。未发现横向溢出或主要内容缺失。Browser 仍显示 Impress 的 Cookie 提示。在需要时点击播放按钮后，两个浏览器的 YouTube 播放进度均在三次测试中前进。预试时 Browser 有一次未能通过脚本启动播放。未观察到插播广告，尚无法验证其拦截效果。
+
+<details>
+<summary>Method and limits · 測定方法と制約 · 方法与局限</summary>
+
+**English** · We alternated the order of signed-out headless visits in fresh profiles with empty site caches, after Brave’s filter components had downloaded. Browser used WebDriver, Brave used CDP. We polled about every 100 ms for five seconds from navigation. Readiness required `document.readyState === "complete"` and visible results, video, news links or listing cards. This excludes startup and can vary with the network and page content. Screenshots and document width covered the initial viewport. Cookie notices were left untouched.
+
+**日本語** · Brave のフィルター配信完了後、サイトキャッシュのない未ログインの一時プロファイルを使い、ヘッドレスで測定順を交互に変更しました。Browser は WebDriver、Brave は CDP で、遷移開始から5秒間、約100ミリ秒間隔で確認しました。`document.readyState === "complete"` と検索結果・動画・記事リンク・一覧のいずれかの表示を条件としています。起動時間は含まず、回線や配信内容に左右されます。初期画面の画像とページ幅を確認し、Cookie 通知は操作していません。
+
+**简体中文** · 等待 Brave 过滤组件下载完成后，使用未登录、无站点缓存的临时配置，交替安排两个无头浏览器的测试顺序。Browser 使用 WebDriver，Brave 使用 CDP。从导航开始每约 100 毫秒检查一次，共 5 秒。就绪条件为 `document.readyState === "complete"` 且搜索结果、视频、新闻链接或列表卡片可见。时间不含启动过程，受网络和页面内容影响。检查首屏截图和页面宽度，未操作 Cookie 提示。
+
+**English** · We counted each host and path once per visit, ignoring queries. All attempts had to be blocked. Browser used a temporary trace of Fetch decisions. Brave counted explicit client blocks and 21 inferred local substitutes (HTTP 200, HTTP/1.1, no remote address and initial encoded length −1). On 7movies, all three Brave misses failed certificate validation. Those requests did not deliver ads and were not credited to the ad blocker. Earlier blocking can prevent later requests, so denominators differ. Each page uses its first three paired runs after its own fix and playback checks were in place. General analytics, video streams and cookie notices were excluded.
+
+**日本語** · クエリを除くホストとパスの組を訪問ごとに1件とし、全試行が遮断された場合だけ成功としました。Browser は一時的に Fetch の判定を記録しました。Brave は明示的な遮断に加え、ローカル代替応答と推定した 21 件（HTTP 200、HTTP/1.1、接続先アドレスなし、初期転送長 −1）も含めました。7movies で Brave の遮断に数えなかった3件は、すべて証明書エラーで失敗しており、広告が表示されたわけではありません。先行する遮断によって後続の通信が発生せず、分母が変わります。ページごとの修正と再生確認の手順を適用した後の最初の3組を採用しました。一般的なアクセス解析、動画本体、Cookie 通知は集計対象外です。
+
+**简体中文** · 每次访问按主机名和路径去重，忽略查询参数，仅在所有尝试均被拦截时计为成功。Browser 临时记录 Fetch 的判断。Brave 除明确的客户端拦截外，还计入 21 次推定的本地替代响应（HTTP 200、HTTP/1.1、无远端地址、初始编码长度为 −1）。在 7movies 上，Brave 未计入拦截的三次请求均因证书错误而失败，并未实际展示广告。提前拦截可能阻止后续请求，因此分母会不同。各页面采用对应修复和播放检查就绪后的前三组成对测试。排除常规访问分析、视频流和 Cookie 提示。
+
+| CSV | Endpoint sample · 集計対象 · 统计范围 |
+| --- | --- |
+| `yt`, `watch` | `*.doubleclick.net`, Google / YouTube `/pagead/`, `/measurement/follow_on/`, `/api/stats/ads` |
+| `yahoo` | `yads.c.yimg.jp`, `yads.yjtag.yahoo.co.jp`, `s.yimg.jp/images/listing/tool/yads/`, `s.yimg.jp/images/advertising/common/js/`, `da.flvcdn.net/spaces/da-media/` |
+| `impress` | `flux-cdn.com/client/impress/`, `c.amazon-adsystem.com`, `*.doubleclick.net`, `cdn.microad.jp`, `yield-manager.browsiprod.com`, `cdn.jsdelivr.net/gh/prebid/` |
+| `ars` | `www.googletagservices.com`, `ads-static.conde.digital` |
+| `seven` | `/154553`, `/159025` (third-party scripts · 第三者スクリプト · 第三方脚本) |
+
+</details>
+
+### YouTube follow-up · YouTube 再検証 · YouTube 复测
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release · Brave 1.101.67 Standard · [36 visits · 全36回 · 36 次访问](BlockingComparisonYouTube.csv)
+
+**English** · The three Browser search times were 1,869, 1,742 and 2,351 ms. The range narrowed from 2,844 to 609 ms, while the median changed from 1,853 to 1,869 ms. Brave’s new median was 1,534 ms. The first visible result appeared at a median of 1,199 ms in Browser and 1,392 ms in Brave. With only three visits per browser, the reduction in variation needs longer monitoring. We repeated the six-page test above with the same browser settings, cache policy and readiness checks, creating a fresh profile for each visit.
+
+**日本語** · Browser の検索は 1,869、1,742、2,351 ミリ秒でした。最短と最長の差は 2,844 から 609 ミリ秒に縮まり、中央値は 1,853 から 1,869 ミリ秒とほぼ横ばいでした。Brave の今回の中央値は 1,534 ミリ秒です。最初の検索結果が見えるまでの中央値は Browser が 1,199 ミリ秒、Brave が 1,392 ミリ秒でした。前回と同じ6ページを、毎回新しいプロファイルで、同じキャッシュ条件と表示判定で比較しました。各3回と少ないため、ばらつきの改善が続くかは継続測定が必要です。
+
+**简体中文** · Browser 的三次搜索耗时为 1,869、1,742 和 2,351 毫秒。最快与最慢之差从 2,844 缩小到 609 毫秒，中位数从 1,853 变为 1,869 毫秒，基本持平。Brave 本次的中位数为 1,534 毫秒。首条搜索结果可见时间的中位数分别为 Browser 1,199 毫秒、Brave 1,392 毫秒。沿用上次的六个页面、缓存条件和就绪判定，每次使用全新配置。每个浏览器仅测三次，仍需持续观察波动。
+
+| Blocked / observed · 遮断 / 対象 · 拦截 / 目标 | Browser | Brave |
+| --- | ---: | ---: |
+| YouTube · Search | 12/12 · 1869 ms | 12/12 · 1534 ms |
+| YouTube · Me at the zoo | 18/18 · 1316 ms | 18/18 · 1406 ms |
+| Yahoo! JAPAN | 9/12 · 662 ms | 6/9 · 661 ms |
+| Impress Watch | 12/12 · 364 ms | 12/12 · 448 ms |
+| Ars Technica | 6/6 · 2000 ms | 6/6 · 1151 ms |
+| [7movies · Discover](https://7movies.la/discover?lang=ja) | 9/9 · 566 ms | 6/9 · 1023 ms |
+| **Total · 合計 · 合计** | **66/69 (95.7%)** | **60/66 (90.9%)** |
+
+**English** · Times are medians. Counts include 21 inferred local substitutions in Brave. The rates cover only the selected endpoints listed above. Earlier blocks can prevent later requests, so the totals differ. All pages showed their main content without horizontal overflow. Both browsers showed 30 images on the 7movies listing. Three Brave requests there failed certificate validation and were excluded from the blocked count. Both players advanced in all three trials. Neither browser showed an ad indicator during loading or the first three seconds of playback. In three additional Browser visits, the initial page contained no entries in `adPlacements`, `adSlots` or `playerAds` even before filtering. Live ad removal remains unverified.
+
+**日本語** · 時間は中央値です。Brave の遮断数にはローカル代替応答と推定した 21 件を含みます。遮断率は選定した通信先について集計しました。先行する遮断で後続の通信が発生しない場合があり、分母は異なります。動画内広告の除去率は算出していません。全ページで主要コンテンツが表示され、横方向のはみ出しはありませんでした。7movies は一覧のみを確認し、両ブラウザで画像30枚を表示しました。Brave で証明書エラーになった3件は遮断に数えていません。両ブラウザとも3回すべてで動画の再生位置が進みました。読み込み中と再生冒頭の約3秒間に、どちらでも広告表示を示す状態は検出されませんでした。Browser で別途3回確認した初期データは、処理前から `adPlacements`・`adSlots`・`playerAds` が各0件で、実配信での除去効果は未検証です。
+
+**简体中文** · 时间取中位数。Brave 的拦截数包含 21 次推定的本地替代响应。拦截率仅针对选定的端点，不能据此推算视频插播广告的去除率。提前拦截可能阻止后续请求，因此分母不同。所有页面的主要内容均可见，未出现横向溢出。7movies 仅检查列表，两款浏览器均显示 30 张图片。Brave 的三次请求因证书验证失败，未计入拦截数。两款浏览器在三次测试中均能播放视频。加载期间和播放开始约 3 秒内，两款浏览器均未检测到广告播放标记。另用 Browser 检查了三次初始页面，过滤前 `adPlacements`、`adSlots` 和 `playerAds` 均为零条，实际投放时的拦截效果仍待验证。
+
+<details>
+<summary>Implementation and checks · 実装と検証 · 实现与验证</summary>
+
+**English** · A slow search showed ~2 s waits for thumbnails and the Cast script. A local TLS server advertising HTTP/3 with silent UDP reproduced a 2.007 s delay. For GET, HEAD and OPTIONS at the same host and port, [curl can start TCP while QUIC is pending](https://curl.se/docs/http3.html). The entire regression test took 0.12 s after the change and verified one HTTP request per navigation. The live timings alone cannot identify every cause of delay.
+
+**日本語** · 遅い検索ではサムネイルと Cast 用スクリプトで約2秒の待ちがありました。HTTP/3 を通知し、UDP に応答しないローカル TLS サーバーで 2.007 秒の遅延を再現しました。ホストとポートが同じ GET・HEAD・OPTIONS に限り、QUIC の応答待ち中に TCP でも接続を試みます。修正後の単独テストは全体で 0.12 秒で完了し、リクエストが二重送信されないことを確認しました。実サイトの遅延原因をすべて特定できたわけではありません。
+
+**简体中文** · 较慢的搜索中，缩略图和 Cast 脚本均等待了约 2 秒。在声明支持 HTTP/3 但不响应 UDP 的本地 TLS 服务器上，复现了 2.007 秒的延迟。仅对主机和端口相同的 GET、HEAD 和 OPTIONS，在等待 QUIC 响应时也尝试建立 TCP 连接。修改后，单项测试总耗时 0.12 秒，确认请求没有重复发送。实际网站延迟还可能有其他原因。
+
+**English** · With WebShield enabled, the top-level HTTPS pages on `www.youtube.com` and `m.youtube.com` filter client-side pre-roll and mid-roll schedules in playable responses. The local WebDriver fixture covers the initial page, later API responses, site exceptions, disabled filters, captions and the original media URL. Network rules also cover `/youtubei/v1/player/ad_break` and YouTube media requests marked `source=yt_ads`. Reload after changing protection. Server-stitched ads remain outside this filter.
+
+**日本語** · WebShield が有効なとき、`www.youtube.com` と `m.youtube.com` の HTTPS トップレベルページで、再生可能な応答からクライアントが挿入する再生前・途中の広告枠を除きます。初期ページ、後続の API 応答、サイト例外、保護オフ、字幕と本編 URL の保持をローカルの WebDriver テストで確認しました。通信側でも `/youtubei/v1/player/ad_break` と `source=yt_ads` が付いた YouTube のメディアリクエストを遮断します。保護設定を変更したらページを再読み込みしてください。配信側で動画本体に合成した広告は対象外です。
+
+**简体中文** · 启用 WebShield 后，在`www.youtube.com` 和 `m.youtube.com` 的 HTTPS 顶层页面中，从可播放的响应里移除由客户端插入的片头及片中广告安排。本地 WebDriver 测试覆盖初始页面、后续 API 响应、网站例外、关闭保护以及保留字幕和正片网址。网络层还会拦截 `/youtubei/v1/player/ad_break` 和带有 `source=yt_ads` 标记的 YouTube 媒体请求。修改保护设置后请重新加载页面。此过滤器不处理服务端已拼接到视频流中的广告。
+
+</details>
+
+### Search completion and live ad placements · 検索表示後の待ち時間と実配信の広告枠 · 搜索结果显示后的等待时间与实际广告位
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release · Brave 1.101.67 Standard · [36 visits · 全36回 · 36 次访问](BlockingComparisonSearch.csv) · [14 playback checks · 再生確認14回 · 14 次播放检查](YouTubePlayerComparison.csv)
+
+| Median in ms · 中央値（ミリ秒） · 中位数（毫秒） | Browser · 前回 · 上次 | Browser · 今回 · 本次 | Brave · 今回 · 本次 |
+| --- | ---: | ---: | ---: |
+| First result · 最初の検索結果 · 首条搜索结果 | 1,199 | 1,164 | 1,336 |
+| Remaining wait · 表示後の待ち時間 · 显示后的等待时间 | 670 | 643 | 331 |
+| Search ready · 検索の読み込み完了 · 搜索加载完成 | 1,869 | 1,780 | 1,740 |
+| Watch page ready · 動画ページの読み込み完了 · 视频页加载完成 | 1,316 | 1,272 | 1,447 |
+
+**English** · On desktop YouTube search, WebShield preloads two late stylesheets for Roboto italic and Roboto Mono at low priority if the site has loaded its main Roboto stylesheet. The page still controls when to apply them. In each run the two requests served both stylesheets without a second fetch. We measured the remaining wait per visit as `ready_ms − first_visible_ms` and then took the median. Browser recorded 616, 643 and 712 ms. The median fell by 27 ms, less than the roughly 100 ms polling interval. Three visits cannot establish a repeatable speedup.
+
+**日本語** · PC 版 YouTube 検索では、サイトが Roboto の基本スタイルを読み込んだ場合に限り、後から追加される斜体と Roboto Mono の CSS 2件を WebShield が低い優先度で先読みします。スタイルの適用時期はページ側が決めます。3回とも追加の CSS は各1回の取得で済みました。表示後の待ち時間は訪問ごとに `ready_ms − first_visible_ms` を計算し、その中央値を取りました。Browser の実測は 616、643、712 ミリ秒です。中央値の短縮幅は 27 ミリ秒で、約 100 ミリ秒の測定間隔より小さく、3回の結果だけでは継続的な改善を断定できません。
+
+**简体中文** · 在桌面版 YouTube 搜索页，只有网站已加载 Roboto 主样式表时，WebShield 才会以低优先级预加载稍后添加的 Roboto 斜体和 Roboto Mono 样式表。应用样式的时机仍由页面决定。三次测试中，两份额外的 CSS 每份均只请求一次。每次访问先计算 `ready_ms − first_visible_ms`，再取中位数。Browser 三次分别为 616、643 和 712 毫秒。中位数缩短 27 毫秒，小于约 100 毫秒的轮询间隔，仅凭三次测试无法确认提速是否稳定。
+
+| Blocked / observed · 遮断 / 対象 · 拦截 / 目标 | Browser | Brave |
+| --- | ---: | ---: |
+| YouTube · Search | 12/12 · 1780 ms | 12/12 · 1740 ms |
+| YouTube · Me at the zoo | 18/18 · 1272 ms | 18/18 · 1447 ms |
+| Yahoo! JAPAN | 9/12 · 761 ms | 6/9 · 610 ms |
+| Impress Watch | 12/12 · 347 ms | 12/12 · 453 ms |
+| Ars Technica | 6/6 · 1698 ms | 6/6 · 1575 ms |
+| [7movies · Discover](https://7movies.la/discover?lang=ja) | 9/9 · 569 ms | 6/9 · 740 ms |
+| **Total · 合計 · 合计** | **66/69 (95.7%)** | **60/66 (90.9%)** |
+
+**English** · We repeated the same six pages three times per browser with fresh profiles, the same endpoint sample and the same readiness checks. Times are medians. Brave’s count includes 21 inferred substitutions. All pages showed the main content without horizontal overflow. On 7movies we checked only the listing. Three Brave requests failed certificate validation and did not count as blocks. Both browsers advanced playback in all three trials. In a separate test, Browser opened seven videos once with protection on and once with it off. We sampled the player for about 10 seconds from navigation and compared the original inline response with the player object for the same video. Six videos supplied one `adPlacements` entry each. WebShield removed all six. All six remained with protection off. Neither setting showed an ad indicator, so the proportion of video ads prevented is unknown.
+
+**日本語** · 前回と同じ6ページを両ブラウザで各3回、新規プロファイルで測定しました。集計する通信先と表示判定は前回と同じで、時間は中央値です。Brave の遮断数には代替応答と推定した 21 件を含めました。全ページで主要コンテンツを表示でき、横方向のはみ出しはありませんでした。7movies は一覧のみで、Brave の証明書エラー3件は遮断に数えていません。動画は両ブラウザとも3回すべてで再生が進みました。別途 Browser で7本を保護オン・オフ各1回、ページ遷移から約10秒間観測し、同じ動画のページ内の初期データとプレーヤーのデータを照合しました。6本に `adPlacements` が各1件あり、オンでは6件すべてが除かれ、オフでは6件とも残りました。どちらでも広告再生を示す状態は検出されず、広告映像の遮断率は未確定です。
+
+**简体中文** · 沿用上次的六个页面、统计端点和就绪判定，每款浏览器各测三次，每次使用全新配置。耗时取中位数。Brave 的拦截数包含 21 次推定的本地替代响应。所有页面均显示主要内容，未出现横向溢出。7movies 仅检查列表，Brave 的三次证书错误未计入拦截数。两款浏览器三次均能正常推进播放。另用 Browser 对七个视频分别开启和关闭保护各测一次，从打开页面起观察约 10 秒，对比同一视频的页面初始数据和播放器数据。其中六个视频各含一条 `adPlacements`。开启保护时六条全部移除，关闭时六条全部保留。两种设置下均未检测到广告播放标记，无法据此计算广告视频的实际拦截率。
+
+**English** · We repeated both settings on videos `97rrm_J7Si0` and `lBBLydvww-I` for about 20 seconds per visit. All four initial responses had a start placement (`AD_PLACEMENT_KIND_START`, `clientForecastingAdRenderer`). Both protected visits removed it. No ad playback was observed across the four visits. Later mid-rolls were outside this observation window.
+
+**日本語** · 動画 `97rrm_J7Si0` と `lBBLydvww-I` は、保護オン・オフで各約20秒間、追加確認しました。4回とも再生開始時の広告候補枠（`AD_PLACEMENT_KIND_START`、`clientForecastingAdRenderer`）があり、オンの2回はどちらも除去できました。4回とも広告映像の再生は確認できず、観測時間より後の途中広告は検証対象外です。
+
+**简体中文** · 对视频 `97rrm_J7Si0` 和 `lBBLydvww-I` 分别开启和关闭保护，每次追加观察约 20 秒。四次初始响应均含片头广告候选位（`AD_PLACEMENT_KIND_START`、`clientForecastingAdRenderer`），开启保护的两次均已移除。四次均未观察到广告视频播放，观察时段之后的片中广告尚未验证。
+
+### YouTube ad playback after XHR support · XHR 対応後の YouTube 広告再生 · 支持 XHR 后的 YouTube 广告播放
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release · Brave 1.101.67 Standard · [Trial data · 検証データ · 验证数据](YouTubeAdPlaybackAfterXHR.csv)
+
+**English** · With protection off, direct visits to 11 videos in both browsers showed no video ads. The 85-second direct checks and 18-second windowed checks on one of the videos also showed no ads. A pre-roll played after clicking the [Vivaldi tutorial](https://www.youtube.com/watch?v=97rrm_J7Si0) in YouTube search results. We confirmed the advertisement visually in Browser and paired the same route in both browsers. Each mode used three fresh, signed-out, Japanese-language profiles, muted playback, and a 12-second observation window. Brave used Standard Shields or the temporary YouTube-only Shields exception. Browser used WebShield, EasyList and EasyPrivacy or disabled content blocking.
+
+**日本語** · 保護オフで11本の動画を両ブラウザから直接開いたところ、広告映像は流れませんでした。1本を対象にした85秒の直接再生と、ウインドウを表示する通常モードでの18秒の観測でも広告は確認されませんでした。YouTube 検索結果から [Vivaldi の解説動画](https://www.youtube.com/watch?v=97rrm_J7Si0) をクリックすると、再生前広告が流れました。Browser では広告画面も目視し、両ブラウザを同じ遷移で比較しました。日本語設定の新規プロファイル、ログアウト、消音の条件で保護オン・オフを各3回、クリックから12秒間観測しました。Brave は標準 Shields と YouTube のサイト例外を、Browser は WebShield・EasyList・EasyPrivacy が有効な設定とコンテンツブロック無効を使いました。
+
+**简体中文** · 关闭保护后，两款浏览器直接打开 11 个视频时均未播放视频广告。对其中一个视频直接观察 85 秒，以及在有界面的模式下额外观察 18 秒，也未出现广告。从 YouTube 搜索结果点击 [Vivaldi 教程](https://www.youtube.com/watch?v=97rrm_J7Si0) 时复现了片头广告，并在 Browser 中查看画面确认是广告。两款浏览器使用相同入口，日语、未登录、静音，每次使用新配置。每种保护模式测三次，点击后观察 12 秒。Brave 使用标准 Shields 或仅对 YouTube 关闭，Browser 使用 WebShield、EasyList 和 EasyPrivacy 或关闭内容拦截。
+
+| Mode · 設定 · 设置 | Ad played · 広告が再生 · 播放广告 | Main video started · 本編が再生 · 播放正片 | Median main start time · 本編開始の中央値 · 正片开始时间中位数 |
+| --- | ---: | ---: | ---: |
+| Browser · Off | 3/3 | 0/3 | — |
+| Browser · On | 0/3 | 1/3 | 7.29 s |
+| Brave · Off | 3/3 | 0/3 | — |
+| Brave · On | 0/3 | 3/3 | 2.24 s |
+
+**English** · We counted ad playback when the player indicated an ad and the decoded video position advanced by at least 0.5 seconds. With protection enabled, Browser started the main video in 1/3 visits within 12 seconds and Brave in 3/3. In a separate 26-second Browser check, the main video started in 2/2 visits (12.16 / 12.60 seconds). The table reports median start times from successful starts only. On the direct-visit baseline from the previous comparison, both browsers advanced playback in 3/3 visits with no ads observed. Resource Timing provided no XHR entries for the exact player endpoint in these paired visits. The local WebDriver fixture passed for native XHR JSON, so the live comparison measures the protection as a whole. Later mid-rolls remain pending. YouTube documents that a mid-roll slot may receive no ad. [YouTube Help](https://support.google.com/youtube/answer/6175006)
+
+**日本語** · プレーヤーが広告を表示する状態で、映像の再生位置が0.5秒以上進んだ回を計上しました。保護オンでは、12秒以内に本編が Browser で 1/3 回、Brave で 3/3 回始まりました。Browser の保護オンで別途26秒間観測したところ、本編は 2/2 回で始まりました（12.16 / 12.60 秒）。表の中央値は、12秒以内に本編が始まった回から算出しています。前回の基準動画を直接開く比較では、両ブラウザとも3回すべてで本編が進み、広告は検出されませんでした。今回の比較では、プレーヤー API の XHR 通信は Resource Timing に記録されませんでした。ネイティブ XHR の JSON はローカルの WebDriver テストで確認済みです。実配信で観測した差は、ブラウザの広告保護全体の結果です。観測範囲より後の途中広告は未検証です。YouTube の説明でも途中広告の枠に広告が入るとは限りません。 [YouTube ヘルプ](https://support.google.com/youtube/answer/6175006?hl=ja)
+
+**简体中文** · 播放器进入广告状态且视频播放位置前进至少 0.5 秒时，计为播放广告。开启保护时，Browser 有 1/3 次在 12 秒内开始播放正片，Brave 有 3/3 次。另对开启保护的 Browser 观察 26 秒，正片有 2/2 次开始播放（12.16 / 12.60 秒）。表中的中位数仅统计在 12 秒内开始播放正片的测试。沿用上次的直接访问基准视频时，两款浏览器三次均能正常播放，且均未观察到广告。本次对比的 Resource Timing 中未记录播放器 API 的 XHR 请求。原生 XHR JSON 已通过本地 WebDriver 测试。实际对比反映的是各浏览器整套广告保护的效果。观察窗口之后的片中广告仍待验证。YouTube 也说明，设置片中广告位后仍可能不投放广告。 [YouTube 帮助](https://support.google.com/youtube/answer/6175006?hl=zh-Hans)
+
+### YouTube playback after pre-roll blocking · 再生前広告を遮断したあとの本編開始 · 拦截片头广告后的正片启动
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release · Brave 1.101.67 Standard · [Trial data · 測定データ · 测试数据](YouTubePlaybackStartupComparison.csv)
+
+**English** · Opening the [Vivaldi tutorial](https://www.youtube.com/watch?v=97rrm_J7Si0) from search used `/youtubei/v1/get_watch` and read its JSON through `Response.body`. In a slow run this response arrived in about 0.6 s and the player remained buffering until a later video request, roughly 10 s after the click. The stream contained ad schedules that the JSON getter hooks could miss. Filtering the stream before playback brought a test run down to about 7 s. The bundled filter now removes client-side ad information from successful JSON responses at that endpoint, preserving the media URLs and captions. The local WebDriver tests cover the stream, a neighboring endpoint, protection off and site exceptions.
+
+**日本語** · 検索結果から [Vivaldi の解説動画](https://www.youtube.com/watch?v=97rrm_J7Si0) を開くと、`/youtubei/v1/get_watch` の JSON が `Response.body` 経由で読み込まれます。遅延した回では約0.6秒で応答が届きましたが、クリックから約10秒後に動画データを再要求するまで、プレーヤーは読み込み中でした。この経路では既存の JSON 処理が広告枠を取り除けない場合があり、ストリームに含まれていた広告情報を先に除くと、予備試行の本編開始は約7秒になりました。対象 API の成功した JSON 応答だけを処理し、本編 URL と字幕を保持します。WebDriver でストリーム、別の API、保護オフ、サイト例外を検証しました。
+
+**简体中文** · 从搜索结果打开 [Vivaldi 教程](https://www.youtube.com/watch?v=97rrm_J7Si0) 时，播放器通过 `Response.body` 读取 `/youtubei/v1/get_watch` 的 JSON。较慢的一次在约 0.6 秒时收到响应，播放器持续缓冲，直到点击约 10 秒后再次请求视频数据。这个流式路径中的广告安排可能绕开已有的 JSON 读取处理。提前过滤后，试验中的正片约 7 秒开始。内置过滤器仅处理该接口成功返回的 JSON，并保留正片网址和字幕。WebDriver 已验证流式读取、相邻接口、关闭保护及网站例外。
+
+**English** · Separately, the video used POST for media requests. A local server that advertises HTTP/3 and drops UDP reproduced a 2.006 s fallback delay. The network service now allows the QUIC and TCP handshakes to race at the same host and port before sending even a POST. The complete regression test finished in 0.22 s and verified one request and body per operation. All 178 network service tests passed. [curl HTTP/3 documentation](https://curl.se/docs/http3.html)
+
+**日本語** · 動画データの取得には POST が使われていました。HTTP/3 を通知し UDP に応答しないローカルサーバーで、接続切り替えに 2.006 秒かかることを再現しました。同一ホスト・ポートでは POST でも QUIC と TCP の接続確立を競合させ、先に確立した接続だけで送信します。修正後の単独テストは全体で 0.22 秒で完了し、各要求と POST 本体が1回ずつ届くことを確認しました。通信サービスの178件もすべて合格しました。 [curl の HTTP/3 ドキュメント](https://curl.se/docs/http3.html)
+
+**简体中文** · 视频数据请求使用 POST。在声明支持 HTTP/3 但不响应 UDP 的本地服务器上，复现了 2.006 秒的回退延迟。现在同一主机和端口的 POST 也可以先竞争 QUIC 和 TCP 连接，再通过先建立的连接发送请求。单项回归测试总耗时 0.22 秒，确认每次操作只发送一次请求及请求正文。网络服务的 178 项测试全部通过。 [curl HTTP/3 文档](https://curl.se/docs/http3.html)
+
+| Mode · 設定 · 设置 | Pre-roll played · 再生前広告が再生 · 播放片头广告 | Main video started · 本編が再生 · 播放正片 | Median main start · 本編開始の中央値 · 正片开始时间中位数 |
+| --- | ---: | ---: | ---: |
+| Browser · Off | 3/3 | 0/3 | — |
+| Browser · On | 0/3 | 2/3 | 9.50 s |
+| Brave · Off | 3/3 | 0/3 | — |
+| Brave · On | 0/3 | 3/3 | 2.45 s |
+
+**English** · We repeated the same search click, fresh signed-out Japanese profiles, viewport and muted playback, with a 12-second observation window and three runs per mode. We recorded advancing video under the player’s ad indicator and measured the time from clicking to advancing main video. Both browsers played the pre-roll in 3/3 visits with protection off and in 0/3 with it on. Browser started the main video within 12 s in 2/3 visits (7.62 / 11.38 s), up from 1/3. Brave started in 3/3 with a median of 2.45 s. The medians include successful starts only. Two additional 20-second Browser visits showed no ads. The main video started in 2/2 visits (2.57 / 11.03 s). In an instrumented run there was still a 4.6 s gap between completed media transfer and the next player request despite a fast connection. The remaining startup delay is open. One supplemental navigation could not find the result and was repeated. This comparison covers pre-roll on one video.
+
+**日本語** · 前回と同じ検索結果からのクリック、日本語設定の新規未ログインプロファイル、画面サイズ、消音で、保護設定ごとに3回ずつ12秒間観測しました。広告表示中の映像の進行と、クリックから本編の再生位置が進むまでの時間を記録しました。保護オフでは両ブラウザとも3回中3回で再生前広告が流れ、オンでは0回でした。12秒以内に本編が始まった回は Browser で前回の1/3回から 2/3 回（7.62 / 11.38 秒）に増えました。Brave は 3/3 回で中央値は 2.45 秒でした。中央値は観測時間内に本編が始まった回から算出しています。Browser で別途20秒間観測した2回も広告は流れず、本編は 2/2 回で始まりました（2.57 / 11.03 秒）。別途通信を計測した回では、接続が早く確立しても、動画データ取得完了から次の要求まで4.6秒空いていました。続く本編の遅延は未解消です。補足試行で対象の検索結果が出なかった1回は、検索結果の表示を待って再試行しました。今回の比較対象は1本の動画の再生前広告です。
+
+**简体中文** · 沿用上次的搜索结果入口、全新未登录的日语配置、视口尺寸和静音设置。每种保护模式测三次，每次观察 12 秒。记录播放器显示广告状态时视频是否前进，以及从点击到正片播放位置前进的时间。关闭保护时，两款浏览器三次均播放片头广告。开启保护时均为零次。Browser 在 12 秒内开始播放正片的次数从上次的 1/3 提升到 2/3（7.62 / 11.38 秒）。Brave 为 3/3，耗时中位数为 2.45 秒。中位数只计观察窗口内成功的播放。Browser 追加两次 20 秒观察均未出现广告，正片有 2/2 次开始播放（2.57 / 11.03 秒）。另一次网络跟踪中，连接建立很快，播放器仍在一次视频数据传输完成后等待了 4.6 秒才发起下一次请求。剩余启动延迟仍待解决。一次追加试验未找到目标搜索结果，等待结果显示后重试。本次对比仅涵盖一个视频的片头广告。
 
 ## Built-in security and privacy · ブラウザー本体のセキュリティとプライバシー · 浏览器内置安全与隐私
 

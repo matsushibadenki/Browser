@@ -21,6 +21,7 @@ request = helpers["request"]
 hits = []
 release_downloads = threading.Event()
 release_stall = threading.Event()
+probe_paths = ["/ads/cbr.js", "/.bootscripts/analytics.min.js", "/prebid.min.js", "/player.js"]
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -41,7 +42,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"document.body.append('external')")
             return
-        if self.path.partition("?")[0] == "/policy/import.js":
+        if self.path.partition("?")[0] in ["/policy/import.js", *probe_paths]:
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript")
             self.send_header("Cache-Control", "no-store")
@@ -114,10 +115,85 @@ with tempfile.TemporaryDirectory() as directory:
     (profile / "config" / "Settings.json").write_text(
         json.dumps(
             {
-                "contentBlockers": {"enabled": True, "builtInLists": {"easyList": False}},
+                "backgroundNetworking": {"enabled": False},
             }
         )
     )
+    # A failed subscription update must not replace the bundled filters with an error page.
+    lists_directory = profile / "data" / "ContentBlocking" / "Lists"
+    lists_directory.mkdir(parents=True)
+    (lists_directory / "easyList.txt").write_text("<html>Unavailable</html>")
+    # Exercise the page-world filter before the first inline script and on a
+    # subsequent player response. Both the page and API responses are local.
+    player_url = "https://www.youtube.com/watch"
+    unrelated_url = "https://www.youtube.com.example.test/watch"
+    player = json.dumps(
+        {
+            "playabilityStatus": {"status": "OK"},
+            "videoDetails": {"videoId": "fixture"},
+            "streamingData": {"formats": [{"url": "main"}]},
+            "captions": {"track": "ja"},
+            "adPlacements": [{"start": 0}, {"start": 60000}],
+            "adSlots": [{"type": "midroll"}],
+            "playerAds": [{"type": "preroll"}],
+        }
+    )
+    player_page = profile / "watch.html"
+    player_page.write_text(f"""<!doctype html><link rel="icon" href="data:,">
+        <script>var ytInitialPlayerResponse = {player};
+        const inspectPlayer = p => [p.streamingData.formats[0].url, p.captions.track,
+            ...["adPlacements", "adSlots", "playerAds"].map(field => Object.hasOwn(p, field))];
+        window.initial = inspectPlayer(ytInitialPlayerResponse);</script>""")
+    api = profile / "player.json"
+    api.write_text(player)
+    watch_api = profile / "watch-response.json"
+    watch_api.write_text(
+        json.dumps(
+            [
+                {"playerResponse": {**json.loads(player), "adBreakHeartbeatParams": {"example": True}}},
+                {"response": {"kept": True}},
+            ]
+        )
+    )
+    substitutions = [
+        {"url": url, "file": str(player_page), "content_type": "text/html"} for url in (player_url, unrelated_url)
+    ]
+    substitutions.extend(
+        {
+            "url": f"https://www.youtube.com/youtubei/v1/{path}",
+            "file": str(api),
+            "content_type": "application/json",
+        }
+        for path in ("player", "player-preview")
+    )
+    substitutions.extend(
+        {
+            "url": f"https://www.youtube.com/youtubei/v1/{path}",
+            "file": str(watch_api),
+            "content_type": "application/json",
+        }
+        for path in ("get_watch", "get_watch-preview")
+    )
+    search_url = "https://www.youtube.com/results?search_query=example"
+    font_css = "https://fonts.googleapis.com/css"
+    extra_sheets = [
+        f"{font_css}?family={family}"
+        for family in ("Roboto:300italic,400italic,500italic,700italic", "Roboto+Mono:400")
+    ]
+    base_sheet = f"{font_css}2?family=Roboto:wght@300;400"
+    search_page = profile / "search.html"
+    search_page.write_text(f"""<!doctype html><link rel="icon" href="data:,">
+        <link rel="stylesheet" href="{base_sheet}">
+        <script>document.title = 'Search';</script><body>Results</body>""")
+    substitutions.append({"url": search_url, "file": str(search_page), "content_type": "text/html"})
+    # Resource maps match the path without the query. Both /css requests
+    # use the same fixture, so check their individual load events as well.
+    for index, url in enumerate([base_sheet, extra_sheets[0]]):
+        css = profile / f"sheet-{index}.css"
+        css.write_text(f"body {{ --sheet-{index}: loaded }}")
+        substitutions.append({"url": url, "file": str(css), "content_type": "text/css"})
+    resource_map = profile / "resources.json"
+    resource_map.write_text(json.dumps({"substitutions": substitutions}))
     server = helpers["LocalHTTPServer"](("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     process, port = helpers["launch_webdriver"](
@@ -125,6 +201,7 @@ with tempfile.TemporaryDirectory() as directory:
         "--headless",
         "--profile-path",
         directory,
+        f"--resource-map={resource_map}",
         env={**os.environ, "LADYBIRD_CONTENT_BLOCKER_LIST_UPDATE_TIMEOUT_MS": "5000"},
     )
     session = None
@@ -198,6 +275,61 @@ with tempfile.TemporaryDirectory() as directory:
         assert command("execute/sync", {"script": "return location.href", "args": []}) == "about:about"
         command("url", {"url": "about:settings#blocking"})
         state = settings()
+        assert {item["identifier"] for item in state["contentBlockerLists"] if item["enabled"]} == {
+            "webShield",
+            "easyList",
+            "easyPrivacy",
+        }
+
+        def check_protection(label, expected, *, hide_ads=True):
+            command("window", {"handle": page_window})
+            paths = [f"{path}?probe={label}" for path in probe_paths]
+            loaded = command(
+                "execute/async",
+                {
+                    "script": """
+                    const [paths, done] = arguments;
+                    Promise.all(paths.map(path => new Promise(resolve => {
+                        const script = document.createElement("script");
+                        script.onload = () => resolve(true);
+                        script.onerror = () => resolve(false);
+                        script.src = path;
+                        document.head.append(script);
+                    }))).then(done);
+                    """,
+                    "args": [paths],
+                },
+            )
+            assert loaded == expected, (label, loaded)
+            assert [path in hits for path in paths] == expected, (label, hits)
+            displays = command(
+                "execute/sync",
+                {
+                    "script": """
+                    return ["ad-slot", "article"].map(className => {
+                        const element = document.createElement("div");
+                        document.body.append(element);
+                        element.className = className;
+                        const display = getComputedStyle(element).display;
+                        element.remove();
+                        return display;
+                    });
+                    """,
+                    "args": [],
+                },
+            )
+            assert displays == ["none" if hide_ads else "block", "block"], (label, displays)
+            command("window", {"handle": settings_window})
+
+        # EasyList exempts 127.0.0.1 from generic element hiding ($generichide).
+        # Network rules remain active. With EasyList off, WebShield hides .ad-slot.
+        check_protection("offline", [False, False, False, True], hide_ads=False)
+        settings("setContentBlockerListEnabled", {"identifier": "easyList", "enabled": False})
+        check_protection("without-easylist", [True, False, False, True])
+        settings("setContentBlockerEnabledForSite", {"site": "127.0.0.1", "enabled": False})
+        check_protection("exception", [True, True, True, True], hide_ads=False)
+        settings("setContentBlockerEnabledForSite", {"site": "127.0.0.1", "enabled": True})
+        check_protection("restored", [True, False, False, True])
         assert command(
             "execute/sync",
             {
@@ -247,6 +379,116 @@ with tempfile.TemporaryDirectory() as directory:
         command("window", {"handle": page_window})
         command("execute/sync", {"script": "popup.close()", "args": []})
         command("window", {"handle": settings_window})
+
+        def check_player(url, *, filtered):
+            command("window", {"handle": page_window})
+            command("url", {"url": url})
+            expected = ["main", "ja", *([not filtered] * 3)]
+            initial = command("execute/sync", {"script": "return window.initial", "args": []})
+            assert initial == expected, (url, initial, expected)
+            if url == player_url:
+                api_state = command(
+                    "execute/async",
+                    {
+                        "script": """
+                        const done = arguments[0];
+                        function getUsingXHR(path, type) {
+                            return new Promise((resolve, reject) => {
+                                const xhr = new XMLHttpRequest();
+                                xhr.open('GET', path);
+                                xhr.responseType = type;
+                                xhr.onload = () => {
+                                    try {
+                                        if (type === 'json' && xhr.response !== xhr.response)
+                                            throw new Error('XHR did not preserve the response object');
+                                        const player = type === 'json' ? xhr.response : JSON.parse(xhr.responseText);
+                                        resolve(inspectPlayer(player));
+                                    } catch (error) {
+                                        reject(error);
+                                    }
+                                };
+                                xhr.onerror = reject;
+                                xhr.send();
+                            });
+                        }
+                        const endpoint = '/youtubei/v1/player';
+                        async function getWatchUsingStream(path) {
+                            const response = await fetch(path);
+                            if (response.clone().url !== response.url || new URL(response.url).pathname + new URL(response.url).search !== path)
+                                throw new Error('Unexpected watch response URL');
+                            const reader = response.body.getReader();
+                            const decoder = new TextDecoder();
+                            let text = '';
+                            for (;;) {
+                                const {value, done} = await reader.read();
+                                if (done) break;
+                                text += decoder.decode(value, {stream: true});
+                            }
+                            // A captured JSON parser or a custom stream consumer should see the filtered data.
+                            const [watch, extra] = JSON.parse(text + decoder.decode(), (_, value) => value);
+                            return [...inspectPlayer(watch.playerResponse), Object.hasOwn(watch.playerResponse, 'adBreakHeartbeatParams'), extra.response.kept];
+                        }
+                        Promise.all([
+                            fetch(endpoint).then(r => r.json()).then(inspectPlayer),
+                            getUsingXHR(endpoint + '?example=1', 'json'),
+                            getUsingXHR(endpoint, 'text'),
+                            getUsingXHR(endpoint + '-preview', 'json'),
+                            getWatchUsingStream('/youtubei/v1/get_watch?example=1'),
+                            getWatchUsingStream('/youtubei/v1/get_watch-preview?example=1'),
+                        ]).then(done, error => done(String(error)));
+                    """,
+                        "args": [],
+                    },
+                )
+                unfiltered = ["main", "ja", True, True, True]
+                assert api_state == [expected] * 3 + [
+                    unfiltered,
+                    [*expected, not filtered, True],
+                    [*unfiltered, True, True],
+                ], (url, api_state, expected)
+            command("window", {"handle": settings_window})
+
+        def check_search(enabled):
+            command("window", {"handle": page_window})
+            command("url", {"url": search_url})
+            result = command(
+                "execute/async",
+                {
+                    "script": """
+                    const [urls, done] = arguments;
+                    const hints = [...document.querySelectorAll('link[rel=preload][as=style]')].map(el => el.href);
+                    const styles = () => [0, 1].map(i => getComputedStyle(document.body).getPropertyValue('--sheet-' + i).trim());
+                    const before = styles();
+                    Promise.all(urls.map(href => new Promise(resolve => {
+                        const link = document.createElement('link');
+                        link.rel = 'stylesheet';
+                        link.href = href;
+                        link.onload = () => resolve(!!link.sheet);
+                        link.onerror = () => resolve(false);
+                        document.head.appendChild(link);
+                    }))).then(loaded => done([hints, before, styles(), loaded]));
+                    """,
+                    "args": [extra_sheets],
+                },
+            )
+            assert result == [extra_sheets if enabled else [], ["loaded", ""], ["loaded"] * 2, [True, True]], result
+            command("window", {"handle": settings_window})
+
+        check_search(True)
+        check_player(player_url, filtered=True)
+        check_player(unrelated_url, filtered=False)
+        settings("setContentBlockerEnabledForSite", {"site": "www.youtube.com", "enabled": False})
+        check_search(False)
+        check_player(player_url, filtered=False)
+        settings("setContentBlockerEnabledForSite", {"site": "www.youtube.com", "enabled": True})
+        settings("setContentBlockerListEnabled", {"identifier": "webShield", "enabled": False})
+        check_player(player_url, filtered=False)
+        settings("setContentBlockerListEnabled", {"identifier": "webShield", "enabled": True})
+        settings("setContentBlockerEnabled", False)
+        check_player(player_url, filtered=False)
+        settings("setContentBlockerEnabled", True)
+        check_player(player_url, filtered=True)
+
         settings("setCustomContentBlockerFilters", "/page$removeparam=ref_campaign\n/page?blocked$xhr")
         command("window", {"handle": page_window})
         command("url", {"url": f"http://127.0.0.1:{server.server_port}/page?ref_campaign=x&a=1#section"})

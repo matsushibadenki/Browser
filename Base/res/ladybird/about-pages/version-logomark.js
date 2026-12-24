@@ -1,23 +1,9 @@
 "use strict";
 
-// Two heads of light reveal the logomark from the center, each along half of its curve, and meet back at the center.
+// Two heads of light reveal the logomark from one crossing, following the loop in opposite directions.
 // The logomark itself is a vector image behind a vector mask, so it stays sharp at any zoom. Its glow is drawn in the
 // logomark's own colors at each point of the curve.
 {
-    // The logomark's centerline is close to a 2:3 Lissajous figure, here in fractions of the logomark's width. Each
-    // point of the figure is moved onto the middle of the strand it lies on, and takes the color of the strand there.
-    const CENTER_X = 0.4996;
-    const CENTER_Y = 0.4061;
-    const RADIUS_X = 0.468;
-    const RADIUS_Y = 0.3773;
-    // A strand's edges are looked for this far to either side of the figure, as a fraction of the logomark's width.
-    const EDGE_SEARCH_REACH = 0.045;
-    const EDGE_SEARCH_STEPS = 8;
-    const EDGE_SAMPLING = 2;
-    // Closer than this to a part of the figure further than NEIGHBORHOOD points along it, a point's edges may belong to
-    // another strand, so it takes after the points on either side instead.
-    const CROSSING_CLEARANCE = 0.09;
-    const NEIGHBORHOOD = 30;
     // The stretch of a strand that passes below another, in points to either side of the crossing.
     const UNDER_REACH = 5;
     // A glow on a light page can't be darker than the strand it lights, or it reads as a shadow.
@@ -42,7 +28,7 @@
     const PULSE_DECAY = 0.2;
 
     const REVEAL_WIDTH = 1.06;
-    const PATCH_REACH = 4;
+    const PATCH_REACH = 6;
     const MAX_CANVAS_SCALE = 8;
     const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -85,39 +71,10 @@
     }
 
     const wrapped = index => ((index % POINT_COUNT) + POINT_COUNT) % POINT_COUNT;
-    const indexDistance = (first, second) => Math.abs(wrapped(first - second + HALF) - HALF);
-    const distanceBetween = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
-    const moved = (point, distance) => ({
-        x: point.x + point.normalX * distance,
-        y: point.y + point.normalY * distance,
-    });
 
-    // Each shape of the artwork tests points given in the logomark's own coordinates. An artwork that is not rendered
-    // has no shapes.
-    function loadShapes(name) {
-        const artwork = mark.querySelector(name === "bright" ? ".for-dark-scheme" : ".for-light-scheme");
-        const fromMark = mark.querySelector(":scope > svg").getScreenCTM();
-        const elements = [...artwork.querySelectorAll(":scope > g > path")];
-        const toScreen = elements.map(element => element.getScreenCTM());
-        if (!fromMark || toScreen.includes(null)) return null;
-        return elements.map((element, index) => ({
-            element,
-            bounds: element.getBBox(),
-            toLocal: toScreen[index].inverse().multiply(fromMark),
-        }));
-    }
-
-    function contains(shape, point) {
-        const { x, y } = shape.toLocal.transformPoint(point);
-        const { bounds } = shape;
-        if (x < bounds.x || y < bounds.y || x > bounds.x + bounds.width || y > bounds.y + bounds.height) return false;
-        return shape.element.isPointInFill({ x, y });
-    }
-
-    function colorAt(piece, point) {
-        const gradient = document.querySelector(piece.element.getAttribute("fill").slice(4, -1));
+    function colorAt(gradient, point) {
         const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map(name => parseFloat(gradient.getAttribute(name)));
-        const { x, y } = piece.toLocal.transformPoint(point);
+        const { x, y } = point;
         const along = ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2);
         const stops = [...gradient.querySelectorAll("stop")].map(stop => ({
             offset: parseFloat(stop.getAttribute("offset")),
@@ -130,91 +87,61 @@
         return from.channels.map((channel, index) => channel + (to.channels[index] - channel) * amount);
     }
 
-    function figurePoint(index) {
-        const angle = (2 * Math.PI * index) / POINT_COUNT;
-        const tangentX = 2 * RADIUS_X * Math.cos(2 * angle);
-        const tangentY = 3 * RADIUS_Y * Math.cos(3 * angle);
-        const tangentLength = Math.hypot(tangentX, tangentY);
-        return {
-            x: (CENTER_X + RADIUS_X * Math.sin(2 * angle)) * markWidth,
-            y: (CENTER_Y + RADIUS_Y * Math.sin(3 * angle)) * markWidth,
-            normalX: -tangentY / tangentLength,
-            normalY: tangentX / tangentLength,
-        };
-    }
-
-    // How far the edge of a strand is from a point inside it, along the figure's normal.
-    function edgeDistance(pieces, point, direction) {
-        let inside = 0;
-        let outside = EDGE_SEARCH_REACH * markWidth * direction;
-        for (let step = 0; step < EDGE_SEARCH_STEPS; step++) {
-            const middle = (inside + outside) / 2;
-            if (pieces.some(piece => contains(piece, moved(point, middle)))) inside = middle;
-            else outside = middle;
-        }
-        return inside;
-    }
-
-    // Each missing sample is carried across in a straight line from the nearest known ones on either side.
-    function fillGaps(samples) {
-        const start = samples.findIndex(Boolean);
-        for (let index = start + 1; index < start + POINT_COUNT; index++) {
-            if (samples[wrapped(index)]) continue;
-            const previous = samples[wrapped(index - 1)];
-            let ahead = 1;
-            while (!samples[wrapped(index + ahead)]) ahead++;
-            const next = samples[wrapped(index + ahead)];
-            samples[wrapped(index)] = previous.map((value, part) => value + (next[part] - value) / (ahead + 1));
-        }
-    }
-
     function loadTrace(name) {
-        const shapes = loadShapes(name);
-        if (!shapes) return null;
-        const pieces = shapes.filter(shape => shape.element.parentElement === shapes[0].element.parentElement);
-        const figure = Array.from({ length: POINT_COUNT }, (_, index) => figurePoint(index));
+        const artwork = mark.querySelector(name === "bright" ? ".for-dark-scheme" : ".for-light-scheme");
+        const frame = mark.querySelector(":scope > svg").getScreenCTM();
+        const screen = artwork.getScreenCTM();
+        if (!frame || !screen) return null;
+        const toMark = frame.inverse().multiply(screen);
 
-        const widths = [];
-        const samples = figure.map((point, index) => {
-            if (index % EDGE_SAMPLING) return null;
-            const isNearCrossing = figure.some(
-                (other, otherIndex) =>
-                    indexDistance(index, otherIndex) > NEIGHBORHOOD &&
-                    distanceBetween(point, other) < CROSSING_CLEARANCE * markWidth
-            );
-            if (isNearCrossing) return null;
-            const before = edgeDistance(pieces, point, -1);
-            const after = edgeDistance(pieces, point, 1);
-            const middle = moved(point, (before + after) / 2);
-            const piece = pieces.findLast(piece => contains(piece, middle));
-            if (!piece) return null;
-            widths.push(after - before);
-            return [(before + after) / 2, ...colorAt(piece, middle)];
-        });
-        if (!samples.some(Boolean)) return null;
-        fillGaps(samples);
-        const points = figure.map((point, index) => moved(point, samples[index][0]));
-        const colors = samples.map(sample => sample.slice(1));
+        // The SVG stacks the strands at each crossing. Trace them in order along the ribbon.
+        const segments = [...artwork.querySelectorAll("path[data-order]")]
+            .sort((a, b) => a.getAttribute("data-order") - b.getAttribute("data-order"))
+            .map(path => ({
+                path,
+                length: path.getTotalLength(),
+                gradient: document.querySelector(path.getAttribute("stroke").slice(4, -1)),
+            }));
+        const length = segments.reduce((sum, segment) => sum + segment.length, 0);
+        if (!length) return null;
 
-        // The figure crosses itself at its points, where the strand on top is the one the topmost shape runs along.
+        const points = [];
+        const colors = [];
+        let start = 0;
+        let segment = 0;
+        for (let index = 0; index < POINT_COUNT; index++) {
+            const distance = (index / POINT_COUNT) * length;
+            while (distance > start + segments[segment].length) {
+                start += segments[segment].length;
+                segment++;
+            }
+            const { path, gradient } = segments[segment];
+            const point = path.getPointAtLength(distance - start);
+            points.push(toMark.transformPoint(point));
+            colors.push(colorAt(gradient, point));
+        }
+
+        // Each of the three equal lobes starts underneath another pass of the ribbon.
+        // Find the nearest point on the other pass, excluding the local run of the curve.
         const under = [];
-        figure.forEach((point, index) => {
-            const other = figure.findIndex(
-                (other, otherIndex) => otherIndex > index && distanceBetween(point, other) < 1e-6
-            );
-            if (other === -1) return;
-            const top = shapes.findLast(shape => contains(shape, point));
-            const runsAlong = pass =>
-                points.filter(
-                    (near, nearIndex) => indexDistance(nearIndex, pass) <= 2 * UNDER_REACH && contains(top, near)
-                ).length;
-            const [below, over] = runsAlong(index) < runsAlong(other) ? [index, other] : [other, index];
+        const lobe = POINT_COUNT / 3;
+        for (let below = 0; below < POINT_COUNT; below += lobe) {
+            let over;
+            let nearest = Infinity;
+            const { x, y } = points[below];
+            for (let offset = lobe; offset <= 2 * lobe; offset++) {
+                const index = wrapped(below + offset);
+                const distance = Math.hypot(points[index].x - x, points[index].y - y);
+                if (distance < nearest) {
+                    nearest = distance;
+                    over = index;
+                }
+            }
             under.push({ below, over });
-        });
+        }
 
-        widths.sort((first, second) => first - second);
         return {
-            strandWidth: widths[Math.floor(widths.length / 2)],
+            strandWidth: parseFloat(getComputedStyle(segments[0].path).strokeWidth) * toMark.a,
             glowStrength: name === "bright" ? 0.95 : 0.7,
             glowComposite: name === "bright" ? "lighter" : "source-over",
             x: points.map(point => point.x),
@@ -228,7 +155,7 @@
         };
     }
 
-    // The heads leave the center along the under strand, so that they meet on the top strand and finish the crossing.
+    // Start halfway along the loop and meet at its first crossing.
     const HEADS = [distance => HALF + distance, distance => HALF - distance];
 
     const distanceTo = index => Math.abs(index - HALF);
@@ -251,7 +178,7 @@
     let animationFrame = 0;
     let wasRevealing = true;
 
-    // The length of the curve up to each distance from the center, for each head.
+    // The length of the curve up to each distance from the starting point, for each head.
     function measureHeads() {
         return HEADS.map(head => {
             const lengths = new Float64Array(HALF + 1);

@@ -28,7 +28,7 @@ namespace Ladybird {
 static constexpr QSize TILE_SIZE { 28, 26 };
 // NB: The button is as tall as the tab row it sits in on the strip.
 static constexpr int TILE_VERTICAL_MARGIN = 4;
-static constexpr QSizeF LOGOMARK_SIZE { 20, 15.3 };
+static constexpr QSizeF LOGOMARK_SIZE { 20, 19 };
 static constexpr qreal PRIVATE_GLYPH_SIZE = 20;
 
 // The private glyph is a domino mask with its eye holes cut out, drawn in a 16 px box scaled to its size.

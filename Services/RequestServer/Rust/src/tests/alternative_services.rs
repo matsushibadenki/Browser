@@ -123,3 +123,84 @@ fn request_reuses_open_http2_connection_over_alternative_service() {
         assert_eq!(connections.load(Ordering::Relaxed), 1);
     });
 }
+
+// An origin can advertise HTTP/3 at its own port even on a network that drops UDP.
+// The TCP connection must not wait for the entire alternative-service timeout.
+#[test]
+fn same_authority_http3_falls_back_while_udp_is_silent() {
+    run_test_trusting(CA_CERTIFICATE, async |mut service| {
+        let port = Arc::new(AtomicUsize::new(0));
+        let received = Arc::new(AtomicUsize::new(0));
+        let post_received = Arc::new(AtomicUsize::new(0));
+        let server = TlsServer::start(
+            DEVICE_NAME_CERTIFICATE,
+            DEVICE_NAME_KEY,
+            ApplicationProtocol::Unnegotiated,
+            {
+                let port = port.clone();
+                let received = received.clone();
+                let post_received = post_received.clone();
+                move |stream| {
+                    // Keep the body in the stream for the POST assertion.
+                    let mut head = Vec::new();
+                    let mut byte = [0];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        if stream.read(&mut byte) != Some(1) || head.len() >= 16 * 1024 {
+                            return;
+                        }
+                        head.push(byte[0]);
+                    }
+                    if head.starts_with(b"POST ") {
+                        let mut body = [0; 4];
+                        let mut offset = 0;
+                        while offset < body.len() {
+                            let Some(count) = stream.read(&mut body[offset..]) else {
+                                return;
+                            };
+                            if count == 0 {
+                                return;
+                            }
+                            offset += count;
+                        }
+                        assert_eq!(&body, b"data");
+                        post_received.fetch_add(1, Ordering::Relaxed);
+                    }
+                    received.fetch_add(1, Ordering::Relaxed);
+                    let port = port.load(Ordering::Relaxed);
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nAlt-Svc: h3=\":{port}\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    stream.write_all(response.as_bytes());
+                }
+            },
+        );
+        port.store(usize::from(server.port()), Ordering::Relaxed);
+        let _silent_udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, server.port())).expect("bind the advertised port");
+        let mut client = service.connect_client(RequestServer_SiteBinding::Unrestricted).await;
+        // Try POST first so it also exercises the initial failure to reach QUIC.
+        for id in 1..=3 {
+            let started = std::time::Instant::now();
+            let mut message = start_request(id, &format!("https://device.test:{}/", server.port()));
+            if id == 2 {
+                message.method.0 = b"POST".to_vec();
+                message.request_body = b"data".to_vec();
+            }
+            client.post(request_server::messages::StartRequest {
+                cache_mode: HTTP_CacheMode(CacheMode::NoStore),
+                include_credentials: HTTP_Cookie_IncludeCredentials::No,
+                ..message
+            });
+            let finished = client.wait_for_request_finished(id).await;
+            assert_eq!(finished.network_error, None);
+            if id > 1 {
+                assert!(
+                    started.elapsed() < std::time::Duration::from_millis(1500),
+                    "fallback took {:?}",
+                    started.elapsed()
+                );
+            }
+        }
+        assert_eq!(received.load(Ordering::Relaxed), 3);
+        assert_eq!(post_received.load(Ordering::Relaxed), 1);
+    });
+}

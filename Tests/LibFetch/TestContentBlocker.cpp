@@ -5,6 +5,7 @@
  */
 
 #include <AK/Array.h>
+#include <AK/LexicalPath.h>
 #include <LibCore/File.h>
 #include <LibFetch/Loader/ContentBlocker.h>
 #include <LibTest/TestCase.h>
@@ -70,6 +71,91 @@ TEST_CASE(bundled_webshield_filters)
     EXPECT(!blocker.is_filtered(url("https://plausible.io/share/example"sv), publisher, ContentBlocker::ResourceType::Subdocument));
     EXPECT(!blocker.is_filtered(url("https://www.facebook.com/dialog/oauth"sv), publisher, ContentBlocker::ResourceType::Subdocument));
     EXPECT(!blocker.is_filtered(url("https://cdn.cookielaw.org/consent.js"sv), publisher, ContentBlocker::ResourceType::Script));
+    using Type = ContentBlocker::ResourceType;
+    EXPECT(blocker.is_filtered(tracker_script, publisher, Type::Object));
+    EXPECT(blocker.is_filtered(url("wss://cdn.doubleclick.net/event"sv), publisher, Type::WebSocket));
+    EXPECT(blocker.is_filtered(url("https://cdn.doubleclick.net./ad.js"sv), publisher, Type::Script));
+    auto youtube = url("https://www.youtube.com/watch?v=test"sv);
+    EXPECT(blocker.is_filtered(url("https://www.youtube.com/youtubei/v1/player/ad_break?key=test"sv), youtube, Type::XMLHttpRequest));
+    EXPECT(blocker.is_filtered(url("https://rr1.googlevideo.com/videoplayback?source=yt_ads&id=abc"sv), youtube, Type::Media));
+    auto ad = url("https://rr1.googlevideo.com/videoplayback?id=abc&source=yt_ads"sv);
+    EXPECT(blocker.is_filtered(ad, youtube, Type::XMLHttpRequest));
+    EXPECT(!blocker.is_filtered(ad, publisher, Type::Media));
+    EXPECT(!blocker.is_filtered(ad, youtube, Type::Document));
+    EXPECT(!blocker.is_filtered(url("https://rr1.googlevideo.com/videoplayback?source=youtube&id=abc"sv), youtube, Type::Media));
+    EXPECT(!blocker.is_filtered(url("https://rr1.googlevideo.com/videoplayback?id=abc&source=yt_ads_test"sv), youtube, Type::Media));
+    EXPECT(!blocker.is_filtered(url("https://rr1.googlevideo.com/videoplayback?other_source=yt_ads"sv), youtube, Type::Media));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/youtubei/v1/player/ad_breakdown"sv), youtube, Type::XMLHttpRequest));
+    EXPECT(blocker.is_filtered(url("https://www.youtube.com/api/stats/ads?event=play"sv), youtube, Type::Ping));
+    EXPECT(blocker.is_filtered(url("https://www.youtube.com/pagead/adview?id=1"sv), youtube, Type::Image));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/youtubei/v1/player"sv), youtube, Type::XMLHttpRequest));
+    EXPECT(!blocker.is_filtered(url("https://r1.googlevideo.com/videoplayback?id=1"sv), youtube, Type::Media));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/embed/test"sv), publisher, Type::Subdocument));
+    EXPECT(blocker.is_filtered(url("https://ad.i-mobile.co.jp/banner.js"sv), publisher, Type::Script));
+    EXPECT(blocker.is_filtered(url("https://hm.baidu.com/hm.js"sv), publisher, Type::Script));
+    EXPECT(!blocker.is_filtered(url("https://hm.baidu.com/"sv), publisher, Type::Document));
+    EXPECT(!blocker.is_filtered(url("https://hm.baidu.com/hm.js"sv), url("https://www.baidu.com/"sv), Type::Script));
+    EXPECT(!blocker.is_filtered(url("https://hm.baidu.com.example.org/hm.js"sv), youtube, Type::Script));
+    auto listing = url("https://7movies.la/discover?lang=ja"sv);
+    auto fallback = url("https://om.unburntbourses.com/alternate/154553?slot=1"sv);
+    EXPECT(blocker.is_filtered(fallback, listing, Type::Script));
+    EXPECT(blocker.is_filtered(url("https://cdn.example.net/rotation/159025"sv), listing, Type::Script));
+    EXPECT(!blocker.is_filtered(fallback, publisher, Type::Script));
+    EXPECT(!blocker.is_filtered(fallback, listing, Type::Media));
+    EXPECT(!blocker.is_filtered(url("https://image.tmdb.org/t/p/154553.jpg"sv), listing, Type::Image));
+    EXPECT(!blocker.is_filtered(url("https://7movies.la/_next/static/154553.js"sv), listing, Type::Script));
+    EXPECT(!blocker.is_filtered(url("https://cdn.example.net/rotation/1545539"sv), listing, Type::Script));
+    EXPECT(blocker.cosmetic_style_sheet_for_url(youtube).contains("ytd-ad-slot-renderer"sv));
+    EXPECT(!blocker.cosmetic_style_sheet_for_url(publisher).contains("ytd-ad-slot-renderer"sv));
+    MUST(blocker.set_rules_from_bytes({}));
+}
+
+TEST_CASE(combined_offline_filters)
+{
+    constexpr StringView webshield { WEB_SHIELD_FILTER_LIST, sizeof(WEB_SHIELD_FILTER_LIST) - 1 };
+    auto directory = LexicalPath::dirname(webshield);
+    ByteBuffer rules;
+    for (auto name : { "webShield.txt"sv, "easyList.txt"sv, "easyPrivacy.txt"sv }) {
+        auto file = MUST(Core::File::open(LexicalPath::join(directory, name).string(), Core::File::OpenMode::Read));
+        auto contents = MUST(file->read_until_eof());
+        MUST(rules.try_append(contents.bytes()));
+        MUST(rules.try_append('\n'));
+    }
+    auto& blocker = ContentBlocker::the();
+    MUST(blocker.set_rules_from_bytes(rules));
+    using Type = ContentBlocker::ResourceType;
+    auto publisher = url("https://example.org/"sv);
+    auto youtube = url("https://www.youtube.com/watch?v=test"sv);
+    Vector<Utf16FlyString> classes = { "ad-slot"_utf16_fly_string };
+    EXPECT(blocker.cosmetic_style_sheet_for_url(publisher, classes, {}).contains(".ad-slot {"sv));
+    EXPECT(blocker.is_filtered(url("https://www.youtube.com/pagead/adview?id=1"sv), youtube, Type::Image));
+    EXPECT(blocker.is_filtered(url("https://securepubads.g.doubleclick.net/gampad/ads?slot=1"sv), publisher, Type::Subdocument));
+    EXPECT(blocker.is_filtered(url("https://yads.yjtag.jp/tag.js"sv), publisher, Type::Script));
+    EXPECT(blocker.is_filtered(url("https://hm.baidu.com/hm.js"sv), publisher, Type::Script));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/youtubei/v1/player"sv), youtube, Type::XMLHttpRequest));
+    EXPECT(!blocker.is_filtered(url("https://r1.googlevideo.com/videoplayback?id=1"sv), youtube, Type::Media));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/embed/test"sv), publisher, Type::Subdocument));
+    EXPECT(!blocker.is_filtered(url("https://accounts.google.com/gsi/client"sv), publisher, Type::Script));
+    EXPECT(!blocker.is_filtered(url("https://www.facebook.com/dialog/oauth"sv), publisher, Type::Subdocument));
+    auto yahoo = url("https://www.yahoo.co.jp/"sv);
+    auto banner = url("https://s.yimg.jp/images/listing/tool/yads/richad/ytop/bannerad-responsivead.js"sv);
+    EXPECT(blocker.is_filtered(banner, yahoo, Type::Script));
+    EXPECT(blocker.is_filtered(banner, yahoo, Type::Other));
+    EXPECT(!blocker.is_filtered(banner, yahoo, Type::Document));
+    EXPECT(!blocker.is_filtered(banner, publisher, Type::Script));
+    EXPECT(blocker.is_filtered(url("https://s.yimg.jp/images/advertising/common/js/in_banner_fb.min.js"sv), yahoo, Type::Script));
+    EXPECT(blocker.is_filtered(url("https://da.flvcdn.net/spaces/da-media/objects/banner"sv), yahoo, Type::Image));
+    EXPECT(!blocker.is_filtered(url("https://s.yimg.jp/images/weather/general/next/100_day.png"sv), yahoo, Type::Image));
+    EXPECT(!blocker.is_filtered(url("https://news-pctr.c.yimg.jp/t/news-topics/images/headline.jpg"sv), yahoo, Type::Image));
+    EXPECT(blocker.cosmetic_style_sheet_for_url(yahoo).contains("ssp_ydn_"sv));
+    EXPECT(!blocker.cosmetic_style_sheet_for_url(publisher).contains("ssp_ydn_"sv));
+    auto auction = url("https://flux-cdn.com/client/impress/impress-watch.min.js"sv);
+    EXPECT(blocker.is_filtered(auction, url("https://www.watch.impress.co.jp/"sv), Type::Script));
+    EXPECT(!blocker.is_filtered(auction, publisher, Type::Script));
+    EXPECT(blocker.is_filtered(url("https://www.youtube.com/measurement/follow_on/123/"sv), youtube, Type::Image));
+    EXPECT(blocker.is_filtered(url("https://www.youtube.com/youtubei/v1/log_event?alt=json"sv), youtube, Type::XMLHttpRequest));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/api/timedtext?v=test"sv), youtube, Type::XMLHttpRequest));
+    EXPECT(!blocker.is_filtered(url("https://www.youtube.com/youtubei/v1/next"sv), youtube, Type::XMLHttpRequest));
     MUST(blocker.set_rules_from_bytes({}));
 }
 
@@ -295,6 +381,24 @@ TEST_CASE(cosmetic_style_sheet)
     EXPECT(style_sheet.contains(".styled-sponsor { visibility: hidden; }"sv));
     EXPECT(style_sheet.contains(".generic-ad { display: none !important; }"sv));
     EXPECT(style_sheet.contains("#generic-sponsor { display: none !important; }"sv));
+}
+
+TEST_CASE(dynamic_cosmetic_rules_respect_exceptions)
+{
+    auto& blocker = make_blocker({
+        "##.ad-slot"_string,
+        "##.first-ad, #second-ad"_string,
+        "example.com#@#.ad-slot"_string,
+        "@@||no-ads.example.org^$generichide"_string,
+    });
+    Vector<Utf16FlyString> classes = { "ad-slot"_utf16_fly_string };
+    Vector<Utf16FlyString> ids = { "second-ad"_utf16_fly_string };
+    Vector<Utf16FlyString> unrelated = { "article"_utf16_fly_string };
+    EXPECT(!blocker.has_generic_cosmetic_selectors_for_url(url("https://example.org/"sv), unrelated, {}));
+    EXPECT(blocker.has_generic_cosmetic_selectors_for_url(url("https://example.org/"sv), classes, {}));
+    EXPECT(!blocker.has_generic_cosmetic_selectors_for_url(url("https://example.com/"sv), classes, {}));
+    EXPECT(blocker.has_generic_cosmetic_selectors_for_url(url("https://example.com/"sv), classes, ids));
+    EXPECT(!blocker.has_generic_cosmetic_selectors_for_url(url("https://no-ads.example.org/"sv), classes, ids));
 }
 
 TEST_CASE(generic_cosmetic_selector_lists_match_later_selectors)
