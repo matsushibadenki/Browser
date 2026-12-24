@@ -11,7 +11,7 @@ function load(context = {}) {
   const page = vm.createContext({location: {origin}, ...context});
   vm.runInContext(`
     globalThis.window = globalThis;
-    globalThis.Response = class {
+    globalThis.Response ??= class {
       constructor(url, data) { this.url = url; this.data = data; }
       async json() { return this.data; }
     };
@@ -107,6 +107,65 @@ test("new videos in the same document are filtered through parsed and fetched pl
   assert.ok(!("playerAds" in result));
   const other = await new page.Response("https://example.org/youtubei/v1/player", player()).json();
   assert.ok("adSlots" in other);
+});
+
+test("get_watch delivers filtered player data before the rest of the response arrives", {timeout: 3000}, async () => {
+  const endpoint = origin + "/youtubei/v1/get_watch?test=1";
+  const StreamResponse = class extends Response {};
+  let controller;
+  const upstream = new StreamResponse(new ReadableStream({
+    start(streamController) { controller = streamController; },
+  }), {headers: {"Content-Type": "application/json; charset=UTF-8"}});
+  Object.defineProperty(upstream, "url", {value: endpoint});
+  const parsedObjects = [];
+  const page = load({
+    Response: StreamResponse,
+    location: {origin},
+    JSON: {
+      parse(text) {
+        parsedObjects.push(text.length);
+        return JSON.parse(text);
+      },
+      stringify: JSON.stringify,
+    },
+    Request, URL, TextEncoder, TextDecoder, Headers, TransformStream,
+    fetch: async () => upstream,
+  });
+
+  const source = player();
+  source.captions.name = '日本語 } "';
+  source.adBreakHeartbeatParams = {enabled: true};
+  const playerObject = JSON.stringify({playerResponse: source}).replace('"playerResponse"', '"player\u0052esponse"');
+  const first = new TextEncoder().encode(playerObject);
+  const split = first.indexOf(0xE6) + 1;
+  controller.enqueue(Uint8Array.of(0x5B));
+  controller.enqueue(first.slice(0, split));
+  controller.enqueue(first.slice(split));
+
+  const response = await page.fetch(endpoint);
+  assert.equal(response.url, endpoint);
+  const reader = response.body.getReader();
+  assert.equal(new TextDecoder().decode((await reader.read()).value), "[");
+  const {playerResponse} = JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  assert.deepEqual(playerResponse.streamingData, source.streamingData);
+  assert.deepEqual(playerResponse.captions, source.captions);
+  for (const field of ["adPlacements", "adSlots", "playerAds", "adBreakHeartbeatParams"])
+    assert.ok(!(field in playerResponse));
+
+  const tail = ', {"response":{"untouched":"' + "x".repeat(512 * 1024) + '"}}]';
+  const continuation = new TextEncoder().encode(tail);
+  controller.enqueue(continuation.slice(0, 1024));
+  controller.enqueue(continuation.slice(1024));
+  controller.close();
+  const read = new TextDecoder();
+  let trailing = "";
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    trailing += read.decode(value, {stream: true});
+  }
+  assert.equal(trailing + read.decode(), tail);
+  assert.deepEqual(parsedObjects, [playerObject.length]);
 });
 
 test("XHR filters the cached native JSON response only for the player endpoint", () => {

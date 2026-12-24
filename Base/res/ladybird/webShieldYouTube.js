@@ -111,55 +111,166 @@
         return filtered;
     }
 
-    async function filterWatchStream(response) {
+    function filterWatchStream(response) {
         const contentType = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
-        if (contentType !== "application/json")
+        if (contentType !== "application/json" || !response.body)
             return response;
 
-        let reader;
-        try {
-            reader = Reflect.apply(cloneResponse, response, []).body.getReader();
-            const decoder = new TextDecoder("utf-8", { fatal: true });
-            const maxBytes = 2 * 1024 * 1024;
-            let size = 0;
-            let text = "";
-            for (;;) {
-                const { done, value } = await reader.read();
-                if (done)
-                    break;
-                size += value.byteLength;
-                if (size > maxBytes) {
-                    // The original tee branch still belongs to the page.
-                    reader.cancel().catch(() => {});
-                    return response;
-                }
-                text += decoder.decode(value, { stream: true });
-            }
-            const payload = parse(text + decoder.decode());
-            let modified = false;
-            for (const entry of Array.isArray(payload) ? payload : [payload]) {
-                if (filterPlayer(entry?.playerResponse ?? entry, true))
-                    modified = true;
-            }
-            if (!modified)
-                return response;
+        const decoder = new TextDecoder("utf-8", { fatal: true });
+        const encoder = new TextEncoder();
+        const maxObjectBytes = 2 * 1024 * 1024;
+        let fragments = [];
+        let bufferedSize = 0;
+        let buffering = false;
+        let depth = 0;
+        let quoted = false;
+        let escaped = false;
+        let arrayRoot = false;
+        let sawRoot = false;
+        let passthrough = false;
+        let expectingMemberName = false;
+        let memberName = null;
+        let mightContainPlayer = false;
 
-            const headers = new Headers(response.headers);
-            headers.delete("Content-Length");
-            headers.delete("Content-Encoding");
-            const filtered = new Response(JSON.stringify(payload), {
-                status: response.status,
-                statusText: response.statusText,
-                headers,
-            });
-            preserveResponseMetadata(filtered, response);
-            response.body.cancel().catch(() => {});
-            return filtered;
-        } catch {
-            return response;
-        } finally {
-            reader?.releaseLock();
+        function flushOriginal(controller) {
+            for (const fragment of fragments)
+                controller.enqueue(fragment);
+            fragments = [];
+            bufferedSize = 0;
         }
+
+        function enqueuePlayerObject(controller) {
+            if (!mightContainPlayer) {
+                flushOriginal(controller);
+                return;
+            }
+
+            let bytes = fragments[0];
+            if (fragments.length > 1) {
+                bytes = new Uint8Array(bufferedSize);
+                let offset = 0;
+                for (const fragment of fragments) {
+                    bytes.set(fragment, offset);
+                    offset += fragment.byteLength;
+                }
+            }
+            fragments = [];
+            bufferedSize = 0;
+            let output = bytes;
+            try {
+                const object = parse(decoder.decode(bytes));
+                if (filterPlayer(object?.playerResponse ?? object, true))
+                    output = encoder.encode(JSON.stringify(object));
+            } catch {
+                // Let the site's parser see the original bytes on failure.
+            }
+            controller.enqueue(output);
+        }
+
+        const filter = new TransformStream({
+            transform(chunk, controller) {
+                if (passthrough) {
+                    controller.enqueue(chunk);
+                    return;
+                }
+
+                let start = 0;
+                for (let i = 0; i < chunk.length; ++i) {
+                    if (buffering && bufferedSize + i - start >= maxObjectBytes) {
+                        flushOriginal(controller);
+                        controller.enqueue(chunk.subarray(start));
+                        passthrough = true;
+                        return;
+                    }
+
+                    const byte = chunk[i];
+                    if (!sawRoot) {
+                        if (byte === 0x20 || byte === 0x09 || byte === 0x0A || byte === 0x0D)
+                            continue;
+                        sawRoot = true;
+                        arrayRoot = byte === 0x5B;
+                        if (!arrayRoot && byte !== 0x7B) {
+                            controller.enqueue(chunk);
+                            passthrough = true;
+                            return;
+                        }
+                    }
+
+                    if (quoted) {
+                        if (escaped) {
+                            escaped = false;
+                        } else if (byte === 0x5C) {
+                            escaped = true;
+                            // An escaped member name could decode to a player key.
+                            if (memberName !== null)
+                                mightContainPlayer = true;
+                            memberName = null;
+                        } else if (byte === 0x22) {
+                            quoted = false;
+                            if (memberName === "playerResponse" || memberName === "playabilityStatus")
+                                mightContainPlayer = true;
+                            memberName = null;
+                        } else if (memberName !== null) {
+                            memberName = memberName.length < "playabilityStatus".length
+                                ? memberName + String.fromCharCode(byte)
+                                : null;
+                        }
+                        continue;
+                    }
+                    if (byte === 0x22) {
+                        quoted = true;
+                        if (expectingMemberName) {
+                            if (!mightContainPlayer)
+                                memberName = "";
+                            expectingMemberName = false;
+                        }
+                    } else if (byte === 0x7B || byte === 0x5B) {
+                        if (byte === 0x7B && depth === (arrayRoot ? 1 : 0)) {
+                            if (i > start)
+                                controller.enqueue(chunk.subarray(start, i));
+                            start = i;
+                            buffering = true;
+                            expectingMemberName = true;
+                            mightContainPlayer = false;
+                        }
+                        ++depth;
+                    } else if (byte === 0x7D || byte === 0x5D) {
+                        --depth;
+                        if (buffering && depth === (arrayRoot ? 1 : 0)) {
+                            const fragment = chunk.subarray(start, i + 1);
+                            fragments.push(fragment);
+                            bufferedSize += fragment.byteLength;
+                            enqueuePlayerObject(controller);
+                            buffering = false;
+                            expectingMemberName = false;
+                            start = i + 1;
+                        }
+                    } else if (byte === 0x2C && buffering && depth === (arrayRoot ? 2 : 1)) {
+                        expectingMemberName = true;
+                    }
+                }
+                if (start < chunk.length) {
+                    const fragment = chunk.subarray(start);
+                    if (buffering) {
+                        fragments.push(fragment);
+                        bufferedSize += fragment.byteLength;
+                    } else {
+                        controller.enqueue(fragment);
+                    }
+                }
+            },
+            flush: flushOriginal,
+        });
+
+        const headers = new Headers(response.headers);
+        headers.delete("Content-Length");
+        headers.delete("Content-Encoding");
+        const filtered = new Response(response.body.pipeThrough(filter), {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+        });
+        return preserveResponseMetadata(filtered, response);
     }
 
     const fetch = window.fetch;

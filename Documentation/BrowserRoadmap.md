@@ -130,7 +130,9 @@ Before and after timing records are in `Build/speedometer-targeted-before.jsonl`
 | 🟠 [Next] | Compare longer paired runs using in-page timestamps to resolve differences below 100 ms. | ページ内の時刻を使い、100 ミリ秒未満の差を判別できる精度で測定回数を増やして比較。 | 使用页面内时间戳增加配对测试次数，分辨小于 100 毫秒的差异。 |
 | 🟢 [Done] | Reproduce a live pre-roll with protection off and compare the same search-to-video route with Brave. | 保護オフで実配信の再生前広告を再現し、検索結果から動画への同じ遷移で Brave と比較。 | 关闭保护复现实际片头广告，通过相同的搜索结果入口与 Brave 对比。 |
 | 🟢 [Done] | Filter streamed YouTube watch responses and shorten same-origin POST connection fallback. Recheck live pre-roll protection against Brave. | YouTube のストリーム経由の再生応答で広告枠除去に対応し、同一接続先の POST の切り替え待ちを短縮。Brave と再生前広告の結果を再比較。 | 过滤 YouTube 流式播放响应并缩短同一源 POST 的连接回退等待，与 Brave 复测实际片头广告。 |
-| 🟠 [Next] | Measure and reduce the remaining gap between video requests after pre-roll blocking. | 再生前広告を遮断したあと、動画データの要求間に残る待ち時間を計測し、短縮する。 | 测量并缩短拦截片头广告后视频数据请求之间的剩余等待。 |
+| 🟢 [Done] | Trace the SABR wait and stream filtered player objects as they arrive. | SABR の待機を特定し、広告枠を除いた再生情報を受け取り次第渡す。 | 定位 SABR 等待并逐段交付已过滤的播放器数据。 |
+| 🟢 [Done] | Compare the playback request sequence with Brave and skip parsing watch response objects without player data. | Brave と再生開始時の要求順序を比較し、再生情報がない応答オブジェクトの解析を省略。 | 与 Brave 比较启动请求顺序，跳过不含播放器数据的响应对象的解析。 |
+| ⭕️ [Pending] | Recheck stable startup when the site supplies media without the initial SABR wait. | 初回の SABR 待機指定なしで配信される条件が得られたら、再生開始の安定性を再検証。 | 在服务器能直接下发视频数据且无初始 SABR 等待时，复测启动稳定性。 |
 | ⭕️ [Pending] | Verify live mid-roll protection when playback can be reproduced with protection off. | 保護オフで途中広告の再生を再現できる条件で、実配信の遮断を検証。 | 待关闭保护可复现片中广告后，验证实际拦截效果。 |
 | 🔴 [Later] | Stream generated HLS files to disk and support tab recording. | HLS のディスクへのストリーミング保存とタブ録画に対応。 | 支持将 HLS 流式写入磁盘和录制标签页。 |
 | 🔴 [Later] | Port WebShield’s site-specific repair tools and filter update UI. | WebShield のサイト別の修復ツールとフィルター更新画面を移植。 | 移植 WebShield 的网站修复工具和筛选列表更新界面。 |
@@ -319,6 +321,64 @@ Before and after timing records are in `Build/speedometer-targeted-before.jsonl`
 **日本語** · 前回と同じ検索結果からのクリック、日本語設定の新規未ログインプロファイル、画面サイズ、消音で、保護設定ごとに3回ずつ12秒間観測しました。広告表示中の映像の進行と、クリックから本編の再生位置が進むまでの時間を記録しました。保護オフでは両ブラウザとも3回中3回で再生前広告が流れ、オンでは0回でした。12秒以内に本編が始まった回は Browser で前回の1/3回から 2/3 回（7.62 / 11.38 秒）に増えました。Brave は 3/3 回で中央値は 2.45 秒でした。中央値は観測時間内に本編が始まった回から算出しています。Browser で別途20秒間観測した2回も広告は流れず、本編は 2/2 回で始まりました（2.57 / 11.03 秒）。別途通信を計測した回では、接続が早く確立しても、動画データ取得完了から次の要求まで4.6秒空いていました。続く本編の遅延は未解消です。補足試行で対象の検索結果が出なかった1回は、検索結果の表示を待って再試行しました。今回の比較対象は1本の動画の再生前広告です。
 
 **简体中文** · 沿用上次的搜索结果入口、全新未登录的日语配置、视口尺寸和静音设置。每种保护模式测三次，每次观察 12 秒。记录播放器显示广告状态时视频是否前进，以及从点击到正片播放位置前进的时间。关闭保护时，两款浏览器三次均播放片头广告。开启保护时均为零次。Browser 在 12 秒内开始播放正片的次数从上次的 1/3 提升到 2/3（7.62 / 11.38 秒）。Brave 为 3/3，耗时中位数为 2.45 秒。中位数只计观察窗口内成功的播放。Browser 追加两次 20 秒观察均未出现广告，正片有 2/2 次开始播放（2.57 / 11.03 秒）。另一次网络跟踪中，连接建立很快，播放器仍在一次视频数据传输完成后等待了 4.6 秒才发起下一次请求。剩余启动延迟仍待解决。一次追加试验未找到目标搜索结果，等待结果显示后重试。本次对比仅涵盖一个视频的片头广告。
+
+### YouTube startup and server wait · YouTube の再生開始とサーバーの待機指定 · YouTube 启动与服务器等待
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release · Brave 1.101.67 Standard · [Trial data · 測定データ · 测试数据](YouTubePlaybackWaitComparison.csv)
+
+**English** · In an instrumented Browser visit, the first `videoplayback` response arrived 69 ms after the request. Its SABR response supplied a 4,000 ms `backoff_time_ms` and no media. The player sent the next media request roughly 4.2 seconds after those headers. Media Source received its first data after that request. Brave also received a backoff instruction in the instrumented visit. Its player made separate player API requests before its second media request, so the two visits do not establish why Brave obtained a new playback response earlier. [SABR field definitions](https://github.com/LuanRT/googlevideo/blob/main/protos/video_streaming/next_request_policy.proto)
+
+**日本語** · 通信を計測した Browser の試行では、最初の `videoplayback` 要求から69ミリ秒で応答が届きました。SABR 応答には動画データがなく、`backoff_time_ms` で4,000ミリ秒の待機が指定されていました。次の動画データ要求は応答ヘッダーから約4.2秒後で、Media Source に初めてデータが届いたのはその後でした。Brave の計測でも待機指定を確認し、次の動画データ要求の前に別のプレーヤー API 要求が発生しました。Brave が早く次の再生応答を得た理由は、この計測だけでは特定できません。 [SABR のフィールド定義](https://github.com/LuanRT/googlevideo/blob/main/protos/video_streaming/next_request_policy.proto)
+
+**简体中文** · 在带网络跟踪的 Browser 测试中，首个 `videoplayback` 请求在 69 毫秒后收到响应。SABR 响应没有视频数据，`backoff_time_ms` 指定等待 4,000 毫秒。播放器在收到响应头约 4.2 秒后发出下一个视频请求，随后才将数据送入 Media Source。Brave 的跟踪也记录到了等待指令，其播放器在第二次视频请求前还发出了播放器 API 请求。仅根据这两次跟踪，无法确定 Brave 更早获得新播放响应的原因。 [SABR 字段定义](https://github.com/LuanRT/googlevideo/blob/main/protos/video_streaming/next_request_policy.proto)
+
+**English** · The browser used to buffer the entire `get_watch` JSON response. WebShield now sends each complete top-level player object downstream as soon as its ad metadata is removed. The stream test holds the response tail until the filtered object is read. WebDriver verifies the same path with protection on, off and a site exception. All 32 WebShield tests passed. The server’s SABR timing still applies.
+
+**日本語** · 従来は `get_watch` の JSON 応答全体を受け取ってから処理していました。WebShield は、トップレベルの再生情報を読み終えるたびに広告枠を除去し、その部分をすぐプレーヤーに渡します。後続データが未着でも先に読み取れることをテストし、WebDriver で保護オン・オフとサイト例外も確認しました。WebShield の32件もすべて合格しました。サーバーが指定する SABR の待機時間は引き続き適用されます。
+
+**简体中文** · 此前 Browser 会先接收完整的 `get_watch` JSON 响应。现在 WebShield 每读完一个顶层播放器对象，就移除广告位并立即向播放器交付。流式测试确认后续数据尚未到达时即可读取过滤后的对象，WebDriver 也覆盖开启、关闭保护及网站例外。WebShield 的 32 项测试全部通过。服务器指定的 SABR 等待时间仍然生效。
+
+| Mode · 設定 · 设置 | Pre-roll played · 再生前広告が再生 · 播放片头广告 | Main video started · 本編が再生 · 播放正片 | Median main start · 本編開始の中央値 · 正片开始时间中位数 |
+| --- | ---: | ---: | ---: |
+| Browser · Off | 3/3 | 0/3 | — |
+| Browser · On | 0/3 | 3/3 | 10.62 s |
+| Brave · Off | 3/3 | 0/3 | — |
+| Brave · On | 0/3 | 3/3 | 2.18 s |
+
+**English** · Three visits per mode used the previous Vivaldi tutorial, opened from YouTube search with fresh signed-out Japanese profiles, muted playback and a 12-second window. Start times are measured from the search-result click. The median includes successful starts only. Browser started the main video within 12 seconds in 3/3 trials (10.46 / 10.62 / 11.16 s). Brave started in 3/3 (2.10 / 2.18 / 2.26 s). Browser completed three starts within the window, compared with two in the previous run. The timings did not establish a faster start or close the gap with Brave.
+
+**日本語** · 前回と同じ Vivaldi の解説動画を、YouTube の検索結果から開きました。日本語設定の新規未ログインプロファイルと消音再生を使い、各条件で3回ずつクリックから12秒間観測しました。中央値は12秒以内に本編が始まった回から算出しました。12秒以内に本編が始まったのは、Browser が 3/3 回（10.46 / 10.62 / 11.16 秒）、Brave が 3/3 回（2.10 / 2.18 / 2.26 秒）でした。 Browser の12秒以内の再生開始は前回の2回から3回に増えました。開始時間の短縮は確認できず、Brave との差も残りました。
+
+**简体中文** · 从 YouTube 搜索结果打开与上次相同的 Vivaldi 教程。使用全新未登录的日语配置和静音播放，每种设置测三次，点击后观察 12 秒。中位数仅纳入观察窗口内成功开始播放正片的测试。Browser 有 3/3 次在 12 秒内开始正片（10.46 / 10.62 / 11.16 秒），Brave 为 3/3 次（2.10 / 2.18 / 2.26 秒）。 Browser 在 12 秒内成功启动的次数由上次的两次增至三次。此次未确认启动时间缩短，与 Brave 仍有差距。
+
+### YouTube startup request timing · YouTube の再生開始時の要求順序 · YouTube 启动时的请求顺序
+
+2026-12-24 JST · macOS 27.3 · 1366 × 768 · Browser Release · Brave 1.101.67 Standard · [Trial data · 測定データ · 测试数据](YouTubeStartupRequestComparison.csv)
+
+**English** · A timing trace reproduced the difference seen in the previous comparison. Brave received its first media response at 0.730 s, sent a separate player API request 21 ms later, and requested media again at 1.251 s. The main video began at 2.17 s. In Browser, the first media response arrived at 0.912 s. The next media request was at 10.097 s and the main video began at 10.41 s. These are observations from one instrumented visit per browser. The trace shows where the paths diverged. The trigger for Brave’s separate player request remains unverified.
+
+**日本語** · サーバーの待機指定を確認した前回に続き、要求の時刻だけを再計測しました。Brave では最初の動画データ応答が0.730秒に届き、21ミリ秒後に別のプレーヤー API を要求し、1.251秒で再度動画データを要求しました。本編は2.17秒で始まりました。Browser では最初の動画データ応答が0.912秒に届き、次の要求は10.097秒、本編開始は10.41秒でした。通信を計測した各1回の結果です。要求の順序の違いを確認しましたが、Brave で別のプレーヤー API 要求が起きるきっかけは特定できませんでした。
+
+**简体中文** · 在上次确认服务器等待指令后，本次再次记录了请求时间。Brave 在 0.730 秒收到首个视频数据响应，21 毫秒后发出独立的播放器 API 请求，在 1.251 秒再次请求视频数据，正片在 2.17 秒开始。Browser 在 0.912 秒收到首个视频数据响应，下一次视频请求在 10.097 秒发出，正片在 10.41 秒开始。这是两款浏览器各一次带跟踪的结果，显示了请求顺序的差异。Brave 发出独立播放器 API 请求的触发条件仍未确认。
+
+**English** · WebShield now skips decoding and parsing objects in the `get_watch` stream when they contain no top-level player fields. This forwards the original bytes for unrelated objects and avoids a copy when a player object arrives in one chunk. A local test previously parsed a 512 KiB continuation and the player object. It now parses just the player object, including when its name is JSON-escaped. The 32 WebShield tests and the WebDriver suite passed. The server’s playback controls remain in effect.
+
+**日本語** · WebShield は `get_watch` のストリームで、再生情報を含まないオブジェクトのデコードと JSON 解析を省き、受信したバイト列を渡すようになりました。再生情報が1チャンクに収まる場合のコピーも省きました。ローカルテストでは従来解析していた約512 KiBの後続データが処理対象から外れ、キーがエスケープされた再生情報の広告枠は引き続き除去できました。WebShield の32件と WebDriver 統合テストが合格しました。サーバーの再生制御は引き続き適用されます。
+
+**简体中文** · WebShield 现在跳过对 `get_watch` 流中不含顶层播放器字段的对象进行解码和 JSON 解析，直接转发原始字节。播放器对象只有一个数据块时也省去复制。使用约 512 KiB 后续数据的本地测试确认了这项优化，并验证键名经过 JSON 转义时仍能过滤广告位。WebShield 的 32 项测试和 WebDriver 集成测试均已通过。服务器的播放控制继续生效。
+
+| Mode · 設定 · 设置 | Pre-roll played · 再生前広告が再生 · 播放片头广告 | Main video started · 本編が再生 · 播放正片 | Median main start · 本編開始の中央値 · 正片开始时间中位数 |
+| --- | ---: | ---: | ---: |
+| Browser · Off | 3/3 | 0/3 | — |
+| Browser · On | 0/3 | 3/3 | 5.67 s |
+| Brave · Off | 3/3 | 0/3 | — |
+| Brave · On | 0/3 | 3/3 | 2.15 s |
+
+**English** · The paired test used the same Vivaldi tutorial and search-result click, fresh signed-out Japanese profiles, muted playback, and three 12-second visits per mode. The median includes successful starts only. Browser’s median was 5.67 seconds, compared with 10.62 seconds in the previous run. Brave’s median was 2.15 seconds, compared with 2.18 seconds previously. The local optimization removes parsing work. The live runs do not establish a sustained improvement in Browser startup time. One protected Brave attempt produced no usable measurement and was repeated under the same conditions.
+
+**日本語** · 前回と同じ Vivaldi の解説動画を検索結果から開き、日本語設定の新規未ログインプロファイルで消音再生しました。保護設定ごとに各3回、クリック後12秒間観測し、中央値はその間に始まった回から算出しました。開始時間の中央値は Browser が 5.67 秒（前回 10.62 秒）、Brave が 2.15 秒（前回 2.18 秒）でした。ローカル処理は減りましたが、実サイトでの再生開始が継続して短くなることは確認できませんでした。保護オンの Brave で計測結果が取れなかった1回は、同条件で再試行しました。
+
+**简体中文** · 使用上次相同的 Vivaldi 教程和搜索结果入口，全新未登录的日语配置，静音播放。每种设置测三次，点击后观察 12 秒，中位数仅纳入在观察窗口内开始播放正片的试验。Browser 的启动中位数为 5.67 秒（上次 10.62 秒），Brave 为 2.15 秒（上次 2.18 秒）。减少了本地解析工作，但实测尚未确认启动时间得到持续改善。Brave 开启保护的一次试验未获得有效数据，已在相同条件下重试。
 
 ## Built-in security and privacy · ブラウザー本体のセキュリティとプライバシー · 浏览器内置安全与隐私
 
