@@ -380,10 +380,10 @@ unsafe extern "C" fn configure_ssl_context(
             Some(verify_server_certificate_has_subject_alt_name),
         );
 
-        // Offer only modern key exchange groups, with key shares for the two X25519 based groups. Some CDNs reject
-        // requests that have a browser User-Agent and the TLS fingerprint of a default OpenSSL client. OpenSSL older
-        // than 3.5 does not understand this syntax. It rejects the list and keeps its default groups.
-        if SSL_CTX_set1_groups_list(ssl_context, c"*X25519MLKEM768:*X25519:P-256:P-384".as_ptr()) != 1 {
+        // RFC 10024 hybrid key agreement comes first. Send both X25519-based shares so a server that only supports
+        // X25519 can still negotiate without a HelloRetryRequest. An OpenSSL 3.5+ provider without the hybrid group
+        // can ignore that entry. Older OpenSSL releases reject the syntax and keep their configured groups.
+        if SSL_CTX_set1_groups_list(ssl_context, c"?*X25519MLKEM768:*X25519:P-256:P-384".as_ptr()) != 1 {
             ERR_clear_error();
         }
     }

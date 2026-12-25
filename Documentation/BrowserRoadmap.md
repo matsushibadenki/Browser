@@ -1,5 +1,11 @@
 # Browser roadmap · ブラウザのロードマップ · 浏览器路线图
 
+Implementation proceeds on macOS and Linux in parallel. Linux hardware testing stays ⭕️ [Pending] until the corresponding macOS implementation and tests are complete.
+
+macOS と Linux の実装は並行して進める。Linux 実機テストは、対応する macOS の実装と検証が完了するまで ⭕️ [Pending] とする。
+
+macOS 和 Linux 并行实现。相应的 macOS 实现与测试完成前，Linux 真机测试标为 ⭕️ [Pending]。
+
 ## Performance · 性能 · 性能
 
 [macOS and Linux performance design · macOS と Linux の高速化設計 · macOS 与 Linux 性能设计](BrowserPerformanceDesign.md)
@@ -394,6 +400,24 @@ Before and after timing records are in `Build/speedometer-targeted-before.jsonl`
 **日本語** · Brave デスクトップ版の標準保護と Chromium のサイト分離設計を参照し、まず macOS で保護項目ごとに同じ条件で比較する。悪意あるページやダウンロード、フィッシング、サイト横断追跡に備え、レンダラーが侵害された場合も権限をそのプロセスに閉じ込める。 [Brave Shields](https://brave.com/shields/) · [Brave のプライバシーポリシー](https://brave.com/privacy/browser/) · [Chromium のサイト分離](https://www.chromium.org/developers/design-documents/site-isolation/)
 
 **简体中文** · 以 Brave 桌面版的默认保护和 Chromium 的站点隔离设计为参考，优先在 macOS 上逐项对照验证。目标涵盖恶意网页和下载、网络钓鱼、跨站跟踪，并在渲染进程被攻陷时限制其权限。 [Brave Shields](https://brave.com/shields/) · [Brave 隐私政策](https://brave.com/privacy/browser/) · [Chromium 站点隔离](https://www.chromium.org/developers/design-documents/site-isolation/)
+
+### Post-quantum TLS · 耐量子 TLS · 后量子 TLS
+
+| Status | English | 日本語 | 简体中文 |
+| --- | --- | --- | --- |
+| 🟢 [Done] | RequestServer offers `X25519MLKEM768` first with compatible OpenSSL 3.5+ providers. It also sends an `X25519` key share for servers that only support classical key exchange. A provider without the hybrid group can skip that entry. | RequestServer は対応する OpenSSL 3.5 以降のプロバイダーで `X25519MLKEM768` を優先する。従来方式のみのサーバー向けに `X25519` の鍵共有も送信し、ハイブリッド方式を提供しないプロバイダーではその項目を省く。 | RequestServer 在兼容的 OpenSSL 3.5 及更高版本的提供程序上优先提供 `X25519MLKEM768`，同时发送 `X25519` 密钥份额以连接仅支持传统密钥交换的服务器。提供程序缺少混合组时会跳过该项。 |
+| 🟢 [Done] | On macOS with OpenSSL 3.6.5, the server confirmed hybrid negotiation when it offered the hybrid group and classical negotiation when it offered X25519 alone. All 180 RequestServer tests passed. | macOS の OpenSSL 3.6.5 で、対応サーバーではハイブリッド方式、X25519 のみのサーバーでは従来方式が選ばれたことをサーバー側で確認。RequestServer 全180件に合格した。 | 在 macOS 的 OpenSSL 3.6.5 上，服务端确认支持混合组时协商到混合方式，仅支持 X25519 时协商到传统方式。RequestServer 全部 180 项测试通过。 |
+| 🟢 [Done] | The rebuilt macOS Browser loaded local HTTPS pages from two TLS 1.3 servers restricted to `X25519MLKEM768` and `X25519`, respectively. | 再ビルドした macOS 版 Browser で、鍵交換を `X25519MLKEM768` と `X25519` にそれぞれ限定したローカル TLS 1.3 サーバーの HTTPS ページを表示できた。 | 重新构建的 macOS 版 Browser 成功加载了两个本地 TLS 1.3 服务器的 HTTPS 页面，服务器分别仅允许 `X25519MLKEM768` 和 `X25519`。 |
+| 🟢 [Done] | macOS Browser loaded pages over HTTP/3 from Caddy servers restricted to `X25519MLKEM768` and `X25519` in separate cases. The same WebDriver test can run on Linux. | macOS 版 Browser が、鍵交換を `X25519MLKEM768` と `X25519` にそれぞれ限定した Caddy サーバーから、HTTP/3 でページを読み込んだ。同じ WebDriver テストを Linux でも実行できる。 | macOS 版 Browser 分别通过 HTTP/3 加载了 Caddy 页面，服务器分别仅允许 `X25519MLKEM768` 和 `X25519`。相同的 WebDriver 测试可在 Linux 上运行。 |
+| ⭕️ [Pending] | Run TLS 1.3 and HTTP/3 checks on Linux hardware. The shared RequestServer implementation is in place, and the Linux Flatpak recipe specifies OpenSSL 3.6.5 and ngtcp2. | Linux 実機で TLS 1.3 と HTTP/3 を検証する。RequestServer の共通実装は適用済みで、Linux の Flatpak ビルドは OpenSSL 3.6.5 と ngtcp2 を指定している。 | 在 Linux 真机上验证 TLS 1.3 和 HTTP/3。RequestServer 共用实现已就绪，Linux Flatpak 构建配置指定 OpenSSL 3.6.5 和 ngtcp2。 |
+
+[HTTP/3 WebDriver test · HTTP/3 の WebDriver テスト · HTTP/3 WebDriver 测试](../Tests/LibWebView/test-webdriver-post-quantum-http3.py) · [Caddy TLS curves](https://caddyserver.com/docs/caddyfile/directives/tls#curves) · [Linux Flatpak](../Meta/CMake/flatpak/org.ladybird.Ladybird.json)
+
+PQC Kit's interoperability checks informed the test design. OpenSSL implements the standardized TLS group. This entry covers session key agreement, while server identity still depends on certificate verification and the peer's certificate. [RFC 10024](https://datatracker.ietf.org/doc/html/rfc10024) · [OpenSSL groups](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_groups_list/)
+
+テスト設計は PQC Kit の相互運用検証を参考にした。標準の TLS 鍵交換グループには OpenSSL の実装を使用する。対象はセッション鍵の合意であり、サーバーの認証は従来どおり相手の証明書を検証する。 [RFC 10024](https://datatracker.ietf.org/doc/html/rfc10024) · [OpenSSL の鍵交換グループ](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_groups_list/)
+
+测试设计参考了 PQC Kit 的互操作检查。标准 TLS 密钥交换组由 OpenSSL 实现。这一项覆盖会话密钥协商，服务器身份仍依赖对方证书及其验证结果。 [RFC 10024](https://datatracker.ietf.org/doc/html/rfc10024) · [OpenSSL 密钥交换组](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_groups_list/)
 
 ### Trust boundaries · 信頼境界 · 信任边界
 

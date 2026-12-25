@@ -19,7 +19,7 @@ use std::time::Duration;
 use crate::openssl::{Certificate, certificates_from_pem};
 use crate::openssl_sys::{
     BIO, BIO_free, BIO_new_mem_buf, OPENSSL_STACK, SSL_CIPHER, SSL_CIPHER_get_name, SSL_CTX, SSL_CTX_free, SSL_CTX_new,
-    SSL_METHOD, pem_password_cb,
+    SSL_CTX_set1_groups_list, SSL_METHOD, pem_password_cb,
 };
 
 /// How long the server waits for a client to send or to take something.
@@ -29,6 +29,7 @@ const SSL_CLIENT_HELLO_SUCCESS: c_int = 1;
 const SSL_TLSEXT_ERR_OK: c_int = 0;
 const SSL_TLSEXT_ERR_NOACK: c_int = 3;
 const SSL_CTRL_SET_MIN_PROTO_VERSION: c_int = 123;
+const SSL_CTRL_GET_NEGOTIATED_GROUP: c_int = 134;
 const TLS1_2_VERSION: c_long = 0x0303;
 
 #[repr(C)]
@@ -70,6 +71,7 @@ unsafe extern "C" {
     fn SSL_free(ssl: *mut SSL);
     fn SSL_ctrl(ssl: *mut SSL, command: c_int, long_argument: c_long, argument: *mut c_void) -> c_long;
     fn SSL_get1_supported_ciphers(ssl: *mut SSL) -> *mut OPENSSL_STACK;
+    fn SSL_group_to_name(ssl: *mut SSL, group: c_int) -> *const core::ffi::c_char;
     fn SSL_set_fd(ssl: *mut SSL, fd: c_int) -> c_int;
     fn SSL_accept(ssl: *mut SSL) -> c_int;
     fn SSL_read(ssl: *mut SSL, buffer: *mut c_void, length: c_int) -> c_int;
@@ -126,6 +128,19 @@ pub struct TlsStream {
 }
 
 impl TlsStream {
+    /// The group OpenSSL selected to establish the shared secret.
+    pub fn negotiated_group(&self) -> Option<&CStr> {
+        // SAFETY: The connection is alive. The name belongs to OpenSSL and outlives this borrow.
+        unsafe {
+            let group = SSL_ctrl(self.ssl, SSL_CTRL_GET_NEGOTIATED_GROUP, 0, std::ptr::null_mut());
+            if group <= 0 {
+                return None;
+            }
+            let name = SSL_group_to_name(self.ssl, group as c_int);
+            (!name.is_null()).then(|| CStr::from_ptr(name))
+        }
+    }
+
     /// Reads some bytes. Returns nothing once the client has closed the connection, or has sent nothing for too long.
     pub fn read(&mut self, buffer: &mut [u8]) -> Option<usize> {
         // SAFETY: The connection is alive, and this reads at most as many bytes as the buffer holds.
@@ -270,31 +285,48 @@ impl TlsServer {
         application_protocol: ApplicationProtocol,
         serve: impl Fn(&mut TlsStream) + Send + 'static,
     ) -> Self {
+        Self::start_with_groups(certificate, key, application_protocol, None, serve)
+    }
+
+    pub fn start_with_groups(
+        certificate: &str,
+        key: &str,
+        application_protocol: ApplicationProtocol,
+        groups: Option<&CStr>,
+        serve: impl Fn(&mut TlsStream) + Send + 'static,
+    ) -> Self {
         let offered_cipher_suites = Arc::new(Mutex::new(Vec::new()));
 
         // SAFETY: The context is made here and freed by the thread of the server. It keeps references of its own to
         //         the certificate and the key, which are freed here. The callbacks take what they are given with.
         let context = unsafe {
-            let context = SSL_CTX_new(TLS_server_method());
-            assert!(!context.is_null());
+            let context = Context(SSL_CTX_new(TLS_server_method()));
+            assert!(!context.0.is_null());
+            if let Some(groups) = groups {
+                assert_eq!(
+                    SSL_CTX_set1_groups_list(context.0, groups.as_ptr()),
+                    1,
+                    "server groups {groups:?}"
+                );
+            }
 
             let key_bio = BIO_new_mem_buf(key.as_ptr().cast(), key.len() as c_int);
             let private_key = PEM_read_bio_PrivateKey(key_bio, std::ptr::null_mut(), None, std::ptr::null_mut());
             BIO_free(key_bio);
             assert!(!private_key.is_null(), "the document holds a private key");
-            read_certificate(certificate).as_ref().use_as_certificate_of(context);
-            assert_eq!(SSL_CTX_use_PrivateKey(context, private_key), 1);
+            read_certificate(certificate).as_ref().use_as_certificate_of(context.0);
+            assert_eq!(SSL_CTX_use_PrivateKey(context.0, private_key), 1);
             EVP_PKEY_free(private_key);
 
             SSL_CTX_set_client_hello_cb(
-                context,
+                context.0,
                 Some(did_receive_client_hello),
                 Arc::as_ptr(&offered_cipher_suites).cast_mut().cast(),
             );
             if application_protocol == ApplicationProtocol::Http2 {
-                SSL_CTX_set_alpn_select_cb(context, Some(select_http2), std::ptr::null_mut());
+                SSL_CTX_set_alpn_select_cb(context.0, Some(select_http2), std::ptr::null_mut());
             }
-            Context(context)
+            context
         };
 
         let listener = listen_on_unused_port();

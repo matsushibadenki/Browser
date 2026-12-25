@@ -31,4 +31,5 @@ mod response_body_filter;
 mod shared_connections;
 mod site_binding;
 mod supplied_credentials;
+mod tls_key_agreement;
 mod unspecified_addresses;
