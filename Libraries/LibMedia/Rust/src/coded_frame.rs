@@ -79,19 +79,33 @@ impl CodedFrame {
 
     // The copy has no alpha data.
     pub fn with_data(&self, data: Box<[u8]>, new_codec_configuration: Option<Box<[u8]>>) -> CodedFrame {
-        let mut frame = CodedFrame::new(
-            self.codec_id,
-            self.presentation_timestamp,
-            self.decode_timestamp,
-            self.duration,
-            self.flags,
+        self.copy_with_payload(FrameData::Bytes(data), new_codec_configuration, None)
+    }
+
+    /// Copies the coded payload and only replaces the configuration sent to the decoder.
+    pub fn with_codec_configuration(&self, configuration: Option<Box<[u8]>>) -> Self {
+        self.copy_with_payload(self.data.clone(), configuration, self.alpha_data.clone())
+    }
+
+    fn copy_with_payload(
+        &self,
+        data: FrameData,
+        new_codec_configuration: Option<Box<[u8]>>,
+        alpha_data: Option<Box<[u8]>>,
+    ) -> Self {
+        Self {
+            codec_id: self.codec_id,
+            flags: self.flags,
+            maximum_scene_luminance: self.maximum_scene_luminance,
+            presentation_timestamp: self.presentation_timestamp,
+            decode_timestamp: self.decode_timestamp,
+            duration: self.duration,
+            leading_discard: self.leading_discard,
+            trailing_discard: self.trailing_discard,
             data,
             new_codec_configuration,
-        );
-        frame.leading_discard = self.leading_discard;
-        frame.trailing_discard = self.trailing_discard;
-        frame.maximum_scene_luminance = self.maximum_scene_luminance;
-        frame
+            alpha_data,
+        }
     }
 
     pub fn codec_id(&self) -> CodecID {

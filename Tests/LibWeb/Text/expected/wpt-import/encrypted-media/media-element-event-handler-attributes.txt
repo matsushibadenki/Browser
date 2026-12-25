@@ -1,0 +1,9 @@
+Harness status: OK
+
+Found 4 tests
+
+4 Pass
+Pass	onencrypted handler set from parser
+Pass	onencrypted handler set via setAttribute()
+Pass	onwaitingforkey handler set from parser
+Pass	onwaitingforkey handler set via setAttribute()

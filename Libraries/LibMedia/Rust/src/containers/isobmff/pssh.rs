@@ -48,10 +48,6 @@ impl PsshBoxes {
         Ok(())
     }
 
-    pub fn groups(&self) -> &[Vec<u8>] {
-        &self.groups
-    }
-
     pub fn into_groups(self) -> Vec<Vec<u8>> {
         self.groups
     }

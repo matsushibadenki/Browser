@@ -3,14 +3,31 @@
 <script>
     promiseTest(async () => {
         // A single generated blue frame, with a Common SystemID PSSH and a synthetic AES-CTR key.
-        const asset = "../../Assets/eme-cenc-synthetic.mp4";
+        const asset = httpTestServer().getStaticURL("Assets/eme-cenc-synthetic.mp4");
         const bytes = new Uint8Array(await (await fetch(asset)).arrayBuffer());
         const boxes = new DataView(bytes.buffer);
         const ftypSize = boxes.getUint32(0);
         const initEnd = ftypSize + boxes.getUint32(ftypSize);
         const contentType = 'video/mp4; codecs="avc1.42c00a"';
         const keyId = "QkJCQkJCQkJCQkJCQkJCQg";
-        const once = (target, name) => new Promise(resolve => target.addEventListener(name, resolve, { once: true }));
+        const once = (target, name, accept = () => true) => {
+            const { promise, resolve, reject } = Promise.withResolvers();
+            const timer = setTimeout(() => {
+                target.removeEventListener(name, handle);
+                reject(new Error(`Missing ${name} event, readyState=${target.readyState}, error=${target.error?.message}`));
+            }, 4000);
+            function handle(event) {
+                if (accept(event)) {
+                    clearTimeout(timer);
+                    target.removeEventListener(name, handle);
+                    resolve(event);
+                }
+            }
+            target.addEventListener(name, handle);
+            // Some events are awaited only after another step has completed.
+            promise.catch(() => {});
+            return promise;
+        };
         const dumpEncrypted = event => `${event instanceof MediaEncryptedEvent}, ${event.isTrusted}, ${event.initDataType}, ${event.initData.byteLength}`;
 
         const custom = new MediaEncryptedEvent("encrypted");
@@ -41,10 +58,7 @@
                 const initialization = once(buffer, "updateend");
                 buffer.appendBuffer(bytes.subarray(0, initEnd));
                 await initialization;
-                const fragmentEvent = new Promise(resolve => video.addEventListener("encrypted", event => {
-                    if (event.initData.byteLength === 52)
-                        resolve(event);
-                }));
+                const fragmentEvent = once(video, "encrypted", event => event.initData.byteLength === 52);
                 const append = once(buffer, "updateend");
                 buffer.appendBuffer(bytes.subarray(initEnd));
                 await append;
@@ -64,13 +78,19 @@
             const request = JSON.parse(new TextDecoder().decode(message.message));
             println(`${label} license request: ${message.messageType}, ${request.type}, ${request.kids.length}, ${request.kids[0] === keyId}`);
 
-            const play = video.play().catch(() => {});
-            const keyWaitEvent = await waiting;
+            const play = video.play();
+            const keyWaitEvent = await Promise.race([
+                waiting,
+                play.then(() => { throw new Error("Playback started without a key"); }),
+            ]);
             println(`${label} waiting: ${keyWaitEvent.isTrusted}, ${waitingCount}, ${video.error === null}, ${video.currentTime === 0}`);
             const src = video.src;
             video.removeAttribute("src");
             video.load();
-            await play;
+            await play.catch(error => {
+                if (error.name !== "AbortError")
+                    throw error;
+            });
             await video.setMediaKeys(null);
             await session.close();
             video.remove();
@@ -79,14 +99,19 @@
         }
 
         await inspectPlayback("File", false);
-        await inspectPlayback("MSE", true);
 
         const crossOriginVideo = document.createElement("video");
+        document.body.appendChild(crossOriginVideo);
         const crossOriginEvent = once(crossOriginVideo, "encrypted");
-        crossOriginVideo.src = httpTestServer().getStaticURL("Assets/eme-cenc-synthetic.mp4");
+        const crossOriginURL = new URL(asset);
+        crossOriginURL.hostname = uniqueLocalhostHostname("eme-cors");
+        crossOriginVideo.src = crossOriginURL.href;
         const redacted = await crossOriginEvent;
         println(`Cross-origin initialization data redacted: ${redacted.isTrusted}, ${redacted.initDataType === ""}, ${redacted.initData === null}`);
         crossOriginVideo.removeAttribute("src");
         crossOriginVideo.load();
+        crossOriginVideo.remove();
+
+        await inspectPlayback("MSE", true);
     });
 </script>

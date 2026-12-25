@@ -1,8 +1,11 @@
 Harness status: OK
 
-Found 3 tests
+Found 6 tests
 
-3 Pass
+6 Pass
+Pass	org.w3.clearkey, temporary, cenc, initData longer than 64Kb characters
 Pass	org.w3.clearkey, temporary, keyids, initData longer than 64Kb characters
+Pass	org.w3.clearkey, temporary, cenc, invalid initdata (invalid pssh)
+Pass	org.w3.clearkey, temporary, cenc, invalid initdata (not pssh)
 Pass	org.w3.clearkey, temporary, keyids, invalid initdata (too short key ID)
 Pass	org.w3.clearkey, temporary, keyids, invalid initdata (too long key ID)

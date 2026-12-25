@@ -26,6 +26,7 @@ use crate::html::text_track::{TextTrack, TextTrackKind};
 use crate::html::text_track_list::{self, TextTrackList};
 use crate::media_capture::media_stream::MediaStream;
 use crate::media_source_extensions::media_source::AnyMediaSource;
+use crate::webidl::quota_exceeded_error;
 
 /// https://html.spec.whatwg.org/multipage/media.html#mediaprovider
 pub(crate) enum MediaProvider {
@@ -134,13 +135,11 @@ pub(crate) fn set_media_keys(
                 // SAFETY: The task keeps the media element alive.
                 unsafe { web_html_media_element_set_attaching_media_keys(element.as_ptr(), false) };
                 if keys.is_some_and(|keys| !keys.attach(&element)) {
-                    promise.reject_with_exception(
-                        vm,
-                        Exception::Dom(
-                            "QuotaExceededError",
-                            Utf16String::from_ascii(b"MediaKeys is already attached to another media element"),
-                        ),
+                    let error = quota_exceeded_error::create(
+                        attachment.realm,
+                        Utf16String::from_ascii(b"MediaKeys is already attached to another media element"),
                     );
+                    promise.reject(vm, Value::from_object(error));
                     return;
                 }
                 if let Some(previous) = attached_media_keys(&element) {
