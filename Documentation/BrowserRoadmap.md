@@ -488,6 +488,12 @@ macOS と Linux で共通の EME と動画再生処理を進める。Google が�
 | ⭕️ [Pending] | Obtain the provider license, SDK and CDM for the target builds. Integrate the CDM in an isolated helper. Scope sessions to the origin and profile, and honor the provider's output protection and capture rules. | 対象ビルド向けの利用許諾、SDK、CDM を取得後、分離した補助プロセスへ接続する。セッションをオリジンとプロファイルに分離し、提供元の出力保護とキャプチャ制御に従う。 | 取得目标构建所需的许可、SDK 和 CDM 后，将 CDM 接入独立辅助进程。按来源和用户配置隔离会话，并遵守供应商的输出保护及采集规则。 |
 | ⭕️ [Pending] | Verify playback, seek, license renewal and output restrictions with authorized service access, starting on macOS. Follow the macOS checks with Linux hardware testing. | 利用許可のあるサービス環境で、再生、シーク、ライセンス更新、出力制限を macOS から確認する。macOS での検証後に Linux 実機で検証する。 | 在获得授权的服务环境中，先在 macOS 验证播放、定位、许可证续期和输出限制，再进行 Linux 真机测试。 |
 
+**macOS verification.** All 10 selected files matched expectations. The Clear Key MP4 key-system selection WPT improved from 42/58 to 58/58. The general Media Capabilities WPT retained its existing color-space failure. The two added regressions cover unsupported encrypted decoding, malformed configurations, workers and insecure documents.
+
+**macOS での検証。** 対象10ファイルすべてが期待値に一致。Clear Key MP4 の鍵システム選択 WPT は 42/58 から 58/58 に改善した。一般の Media Capabilities WPT では既知の色空間テスト1件が残る。追加した2件では、未対応の暗号化動画、不正な設定、Worker、非セキュアな文書での判定を確認した。
+
+**macOS 验证。** 所选 10 个文件均符合预期。Clear Key MP4 密钥系统选择 WPT 从 42/58 提升至 58/58。通用 Media Capabilities WPT 仍有一项已知的色彩空间失败。新增的两项回归测试验证不支持的加密解码、无效配置、Worker 以及非安全文档。
+
 ## Interface languages · 表示言語 · 界面语言
 
 | Status | English | 日本語 | 简体中文 |
