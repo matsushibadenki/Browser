@@ -8,10 +8,17 @@ macOS 和 Linux 并行实现。相应的 macOS 实现与测试完成前，Linux 
 
 ## Performance · 性能 · 性能
 
+**Top performance priorities.** Evaluate responsiveness, memory efficiency and energy efficiency together. Prioritize reductions in long-lived allocations, duplicate buffers, and unnecessary background rendering and wakeups. Preserve security, web compatibility, and user data.
+
+**性能の最優先方針。** 応答性・メモリ効率・省エネを並べて評価する。長時間残る割り当て、重複バッファ、不要なバックグラウンド描画や起床を優先して削減する。セキュリティ、Web 互換性、ユーザーデータを守る。
+
+**最高性能优先级。** 同时评估响应速度、内存效率和能效。优先减少长期保留的内存分配、重复缓冲区以及不必要的后台绘制和唤醒。维护安全性、网页兼容性及用户数据。
+
 [macOS and Linux performance design · macOS と Linux の高速化設計 · macOS 与 Linux 性能设计](BrowserPerformanceDesign.md)
 
 | Status | English | 日本語 | 简体中文 |
 | --- | --- | --- | --- |
+| 🟠 [Next] | Establish memory and energy baselines for active browsing and idle tabs. Measure browser-wide memory, energy per task, and idle power. Profile buffer copies and background wakeups first. | 操作中と待機中のメモリ・エネルギー消費の基準値を取る。ブラウザ全体のメモリ使用量、処理1回あたりの消費エネルギー、待機時の消費電力を測り、バッファのコピーとバックグラウンド起床を優先して調べる。 | 建立浏览操作和标签页空闲时的内存与能耗基准。测量浏览器整体内存、每项任务耗能和空闲功耗，优先分析缓冲区复制和后台唤醒。 |
 | 🟢 [Done] | Ranked all 20 workloads in the existing M4 baseline by elapsed time difference from Chrome. The largest gap was 48.23 ms in React-Stockcharts-SVG. | 既存の M4 測定値から全20項目を Chrome との所要時間差で集計。最大は React-Stockcharts-SVG の 48.23 ms。 | 按与 Chrome 的耗时差对已有 M4 基准的 20 项测试排序。React-Stockcharts-SVG 差距最大，为 48.23 ms。 |
 | 🟠 [Next] | Trace chart rendering, panning and zooming across JS, layout, paint and presentation. Measure Canvas transfers and WebGL waits separately. | グラフの描画・移動・拡大を JS、レイアウト、描画、画面表示まで追跡。Canvas の転送と WebGL の待機を個別に計測する。 | 分阶段跟踪图表绘制、平移和缩放，从 JS、布局、绘制到显示。分别测量 Canvas 传输和 WebGL 等待。 |
 | 🟠 [Next] | Test partial Canvas updates on both systems and GPU synchronization for shared Linux WebGL surfaces. Keep the existing fallback paths. | 両 OS で Canvas の部分更新を検証し、Linux で WebGL 共有画像の GPU キュー間同期を試す。現行の代替経路は保持する。 | 在两个系统上验证 Canvas 局部更新，在 Linux 上测试 WebGL 共享图像的 GPU 同步。保留现有回退路径。 |
@@ -465,6 +472,21 @@ PQC Kit's interoperability checks informed the test design. OpenSSL implements t
 - WebShield and isolation · WebShield とサイト分離 · WebShield 与站点隔离. [Settings](../Libraries/LibWebView/Settings.cpp) · [Renderer sandbox policy](../Services/RendererSandboxPolicy.h) · [Navigation placement](../Libraries/LibWebView/CanonicalNavigable.cpp) · [Sandbox tests](../Tests/LibSandbox/TestHelperSandboxes.cpp)
 - Transport and partitioning · 通信と分離 · 传输与分区. [Fetch and HSTS](../Libraries/LibWebView/FetchController.cpp) · [Network isolation key](../Libraries/LibHTTP/NetworkIsolationKey.h) · [DOM storage key](../Libraries/LibWebCommon/StorageAPI/StorageKey.h) · [Brave HTTPS by Default](https://brave.com/privacy-updates/22-https-by-default/) · [Brave network-state partitioning](https://brave.com/privacy-updates/14-partitioning-network-state/)
 - Permissions, files and updates · 権限・ファイル・更新 · 权限、文件与更新. [Permission manager](../Libraries/LibWebView/PermissionManager.cpp) · [Downloader and quarantine](../Libraries/LibWebView/FileDownloader.cpp) · [macOS updater](../UI/Qt/SoftwareUpdaterMac.mm) · [Brave release notes](https://brave.com/latest/)
+
+## Protected video playback · DRM 動画の再生 · DRM 视频播放
+
+Continue the common EME and media pipeline implementation on macOS and Linux. Widevine is the first production integration candidate because Google documents support on both systems. Use the provider's authorized CDM under its license. Amazon lists the browsers it supports and limits Linux playback to standard definition. [Widevine requirements](https://developers.google.com/widevine/drm/overview) · [Prime Video browser requirements](https://www.primevideo.com/help?csTools=&nodeId=GUX9FYHU5D8LC9EJ)
+
+macOS と Linux で共通の EME と動画再生処理を進める。Google が両 OS での対応を案内している Widevine を本番統合の第一候補とし、利用許諾に基づく正規 CDM を使う。Prime Video は対応ブラウザを指定しており、Linux での画質は標準画質に制限される。 [Widevine の要件](https://developers.google.com/widevine/drm/overview) · [Prime Video のブラウザ要件](https://www.primevideo.com/help?csTools=&nodeId=GUX9FYHU5D8LC9EJ)
+
+在 macOS 和 Linux 上并行实现通用 EME 与媒体管线。Google 公布了两个系统上的 Widevine 支持，因此优先评估集成，并按许可使用官方 CDM。Prime Video 公布了支持的浏览器，Linux 播放仅支持标清。 [Widevine 要求](https://developers.google.com/widevine/drm/overview) · [Prime Video 浏览器要求](https://www.primevideo.com/help?csTools=&nodeId=GUX9FYHU5D8LC9EJ)
+
+| Status | English | 日本語 | 简体中文 |
+| --- | --- | --- | --- |
+| 🟢 [Done] | Validate container, codec and track type during EME configuration selection. Report encrypted playback as unavailable in Media Capabilities until a playback backend exists. | EME 設定の選択時にコンテナ、コーデック、トラック種別を検証する。再生バックエンドができるまで、Media Capabilities は暗号化動画を再生不可と返す。 | 在 EME 配置选择时校验容器、编解码器和轨道类型。在接入播放后端前，Media Capabilities 将加密播放报告为不可用。 |
+| 🟠 [Next] | Implement `MediaKeys`, temporary sessions, and the `encrypted` and `waitingforkey` events. Carry ISO BMFF initialization data and sample encryption metadata from the demuxer to the media process. Test using authorized fixtures. | `MediaKeys`、一時セッション、`encrypted`・`waitingforkey` イベントを実装する。ISO BMFF の初期化データとサンプルの暗号化情報をデマルチプレクサーからメディアプロセスへ渡し、利用許可のあるテスト素材で検証する。 | 实现 `MediaKeys`、临时会话及 `encrypted`、`waitingforkey` 事件。将 ISO BMFF 初始化数据和样本加密元数据从解复用器传给媒体进程，并使用授权样本验证。 |
+| ⭕️ [Pending] | Obtain the provider license, SDK and CDM for the target builds. Integrate the CDM in an isolated helper. Scope sessions to the origin and profile, and honor the provider's output protection and capture rules. | 対象ビルド向けの利用許諾、SDK、CDM を取得後、分離した補助プロセスへ接続する。セッションをオリジンとプロファイルに分離し、提供元の出力保護とキャプチャ制御に従う。 | 取得目标构建所需的许可、SDK 和 CDM 后，将 CDM 接入独立辅助进程。按来源和用户配置隔离会话，并遵守供应商的输出保护及采集规则。 |
+| ⭕️ [Pending] | Verify playback, seek, license renewal and output restrictions with authorized service access, starting on macOS. Follow the macOS checks with Linux hardware testing. | 利用許可のあるサービス環境で、再生、シーク、ライセンス更新、出力制限を macOS から確認する。macOS での検証後に Linux 実機で検証する。 | 在获得授权的服务环境中，先在 macOS 验证播放、定位、许可证续期和输出限制，再进行 Linux 真机测试。 |
 
 ## Interface languages · 表示言語 · 界面语言
 

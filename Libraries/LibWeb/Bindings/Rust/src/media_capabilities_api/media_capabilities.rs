@@ -27,7 +27,10 @@ use libwebcommon_rust::mime_sniff::mime_type::MimeType;
 
 #[cfg(web_idl_bindings)]
 use crate::bindings::conversions::ToJs;
-use crate::bindings::interface::{Ref, Wrappable, allocate, with_temporary_execution_context_and_callbacks};
+use crate::bindings::global_object::worker_global_scope_from_global_object;
+use crate::bindings::interface::{
+    Ref, Wrappable, allocate, realm_is_secure_context, with_temporary_execution_context_and_callbacks,
+};
 use crate::bindings::promise::{TaskSource, queue_a_global_task};
 use crate::bindings::world::BrandedCallContext;
 use crate::bindings::world::StoredPromise;
@@ -542,7 +545,18 @@ fn is_valid_media_decoding_configuration(configuration: &MediaDecodingConfigurat
     }
 
     // 2. If keySystemConfiguration exists:
-    // FIXME: Implement this.
+    if let Some(key_system) = &configuration.key_system_configuration {
+        // 1. The type must be media-source or file.
+        // 2. If the key system configuration has audio or video, the corresponding media configuration must exist.
+        if !matches!(
+            configuration.r#type,
+            MediaDecodingType::File | MediaDecodingType::MediaSource
+        ) || (key_system.audio.is_some() && configuration.parent.audio.is_none())
+            || (key_system.video.is_some() && configuration.parent.video.is_none())
+        {
+            return false;
+        }
+    }
 
     true
 }
@@ -606,7 +620,32 @@ impl MediaCapabilities {
         }
 
         // 2. If configuration.keySystemConfiguration exists, run the following substeps:
-        // FIXME: Implement this.
+        if configuration.key_system_configuration.is_some() {
+            let realm = cx.realm();
+            if worker_global_scope_from_global_object(realm.global_object()).is_some() {
+                promise.reject_with_exception(
+                    vm,
+                    Exception::Dom(
+                        "InvalidStateError",
+                        Utf16String::from_ascii(b"Encrypted media decoding information is unavailable in workers"),
+                    ),
+                );
+                return Ok(());
+            }
+            if !realm_is_secure_context(realm) {
+                promise.reject_with_exception(
+                    vm,
+                    Exception::Dom(
+                        "SecurityError",
+                        Utf16String::from_ascii(b"Encrypted media decoding information requires a secure context"),
+                    ),
+                );
+                return Ok(());
+            }
+            // Encrypted decoding support requires a CDM with a working MediaKeys and playback path.
+            queue_decoding_info(vm, promise, Rc::new(configuration), None);
+            return Ok(());
+        }
 
         // 4. Run the following steps in parallel:
         let request = self.next_request.get();
@@ -654,34 +693,37 @@ impl MediaCapabilities {
             pending_promises.remove(index)
         };
 
-        // 1. Run the Create a MediaCapabilitiesDecodingInfo algorithm with configuration.
-        // 2. Queue a Media Capabilities task to resolve p with its result.
-        // https://w3c.github.io/media-capabilities/#queue-a-media-capabilities-task
-        // When an algorithm queues a Media Capabilities task T, the user agent MUST queue a global task T on the
-        // media capabilities task source using the global object of the the current realm record.
-        let global = pending.promise.realm().global_object();
-        queue_a_global_task(
-            vm,
-            global,
-            TaskSource::MediaCapabilities,
-            ResolveDecodingInfo {
-                promise: pending.promise,
-                configuration: pending.configuration,
-                capabilities,
-            },
-            |vm, captures| {
-                let realm = captures.promise.realm();
-                with_temporary_execution_context_and_callbacks(realm, || {
-                    let info =
-                        create_a_media_capabilities_decoding_info(&captures.configuration, captures.capabilities);
-                    match with_call_context(vm, realm, |cx| info.into_js(cx)) {
-                        Ok(value) => captures.promise.resolve(vm, value),
-                        Err(throw) => captures.promise.reject(vm, throw.value()),
-                    }
-                });
-            },
-        );
+        queue_decoding_info(vm, pending.promise, pending.configuration, capabilities);
     }
+}
+
+// https://w3c.github.io/media-capabilities/#queue-a-media-capabilities-task
+fn queue_decoding_info(
+    vm: &Vm,
+    promise: StoredPromise,
+    configuration: Rc<MediaDecodingConfiguration>,
+    capabilities: Option<DecoderCapabilities>,
+) {
+    queue_a_global_task(
+        vm,
+        promise.realm().global_object(),
+        TaskSource::MediaCapabilities,
+        ResolveDecodingInfo {
+            promise,
+            configuration,
+            capabilities,
+        },
+        |vm, captures| {
+            let realm = captures.promise.realm();
+            with_temporary_execution_context_and_callbacks(realm, || {
+                let info = create_a_media_capabilities_decoding_info(&captures.configuration, captures.capabilities);
+                match with_call_context(vm, realm, |cx| info.into_js(cx)) {
+                    Ok(value) => captures.promise.resolve(vm, value),
+                    Err(throw) => captures.promise.reject(vm, throw.value()),
+                }
+            });
+        },
+    );
 }
 
 pub(crate) fn create(vm: &Vm) -> Ref<MediaCapabilities> {

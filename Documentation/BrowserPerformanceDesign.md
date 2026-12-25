@@ -32,7 +32,8 @@ Speedometer 3.1 · Apple M4 · macOS 27.3 · 3 runs × 10 iterations · ms
 
 ## 日本語
 
-**最優先は、操作してから画面が更新されるまでの時間を短くすること。** 起動、ページ表示、動画開始、書き出しも個別に測る。
+**応答性・メモリ効率・省エネを最優先にする。** 入力から画面更新までの時間に加え、起動、ページ表示、動画開始、書き出しに必要なメモリとエネルギーを評価する。
+長時間保持されるキャッシュやバッファに上限を設け、再生成できる未使用データを優先して解放する。バックグラウンドでは不要な描画と起床を減らし、再表示時の応答、再生中の音声、ダウンロード、未保存の入力を守る。
 上表は設計上の候補を含む。実際に選ばれた経路をビルドと端末ごとに記録する。WebGPU は未実装。
 
 ### 1. 最初に何を調べるか
@@ -81,15 +82,16 @@ Speedometer 3.1 · Apple M4 · macOS 27.3 · 3 runs × 10 iterations · ms
 
 ### 4. 採用条件
 
-下記の共通手順で変更前後を交互に測る。暫定目標は主指標で 5% 以上の改善、他の主要指標の悪化は 3% 以内。
-ばらつきが差を上回る場合は再測定する。描画不一致、広告保護の後退、クラッシュ、メモリ漏れがあれば既定化しない。
+下記の共通手順で変更前後を交互に測る。対象に応じて応答時間、メモリ、消費エネルギーのいずれかを主指標に選ぶ。暫定目標は主指標で 5% 以上の改善、他の主要指標の悪化は 3% 以内。
+速度が向上しても、メモリやエネルギー消費がこの範囲を超えて悪化する場合は既定化を見送る。ばらつきが差を上回る場合は再測定し、計測できない指標は未測定と記録する。描画不一致、広告保護の後退、クラッシュ、メモリ漏れがあれば既定化しない。
 オープンソースの共通処理から OS 提供の API とドライバーを分離する。新規依存は導入時にライセンスと配布条件を確認し、README と配布物の表示を更新する。
 
 <a id="en"></a>
 
 ## English
 
-**Prioritize the time from user input to a visible update.** Measure startup, page load, media startup and export separately.
+**Make responsiveness, memory efficiency and energy efficiency the top priorities.** Measure input-to-update latency and track the memory and energy used for startup, page loads, media startup and exports.
+Bound long-lived caches and buffers and reclaim unused data that can be regenerated first. Reduce unnecessary background painting and wakeups. Protect tab resume latency, active audio, downloads and unsaved input.
 The table includes proposed paths. Record the actual backend for every build and device. WebGPU is unimplemented.
 
 ### 1. First investigation
@@ -137,15 +139,16 @@ Apply backpressure at the memory limit. Protect displayed surfaces, input events
 
 ### 4. Adoption
 
-Alternate builds using the shared protocol below. Provisional targets are at least 5% improvement on the primary metric and at most 3% regression on other key metrics.
-Repeat noisy comparisons. Reject visual errors, reduced protection, crashes or leaks.
+Alternate builds using the shared protocol below. Choose response time, memory, or energy as the primary metric for the change. Provisional targets are at least 5% improvement on the primary metric and at most 3% regression on other key metrics.
+Keep faster changes off by default if memory or energy use regresses beyond the limit. Repeat noisy comparisons and record unavailable measurements. Reject visual errors, reduced protection, crashes or leaks.
 Separate common open-source code from platform APIs and drivers. Review new dependency licenses and distribution terms when integrating them, then update README and shipped notices.
 
 <a id="zh"></a>
 
 ## 简体中文
 
-**优先缩短从用户输入到画面更新的时间。** 分别测量启动、网页加载、媒体起播和导出。
+**将响应速度、内存效率和能效列为最高优先级。** 测量从用户输入到画面更新的延迟，评估启动、网页加载、媒体起播和导出所用的内存及能量。
+限制长期缓存和缓冲区的大小，优先回收可重新生成的闲置数据。减少不必要的后台绘制和唤醒，保障标签页恢复速度、正在播放的音频、下载以及未保存的输入。
 上表包含候选方案。每次测试均记录构建版本和设备实际使用的后端。WebGPU 尚未实现。
 
 ### 1. 首轮排查
@@ -193,8 +196,8 @@ Perf-Dashboard 的相对差距最大，React-Stockcharts-SVG 的耗时差最大�
 
 ### 4. 采用条件
 
-按下方流程交替测试两个版本。暂定主要指标至少改善 5%，其他关键指标退化不超过 3%。
-波动大于差异时复测。出现画面错误、防护退化、崩溃或内存泄漏时不默认启用。
+按下方流程交替测试两个版本。按改动目标选择响应时间、内存或能耗作为主要指标。暂定主要指标至少改善 5%，其他关键指标退化不超过 3%。
+即使提速，内存或能耗退化超出上限也暂不默认启用。波动大于差异时复测，无法取得的数据标为未测。出现画面错误、防护退化、崩溃或内存泄漏时不默认启用。
 将开源公共代码与系统 API 和驱动分离。引入新依赖时核实许可与分发条件，更新 README 和随附声明。
 
 ## 計測手順 · Measurement protocol · 测量流程
@@ -202,6 +205,8 @@ Perf-Dashboard 的相对差距最大，React-Stockcharts-SVG 的耗时差最大�
 | 項目 · Item · 项目 | 日本語 | English | 简体中文 |
 | --- | --- | --- | --- |
 | A/B | 同じ端末で変更前後を交互に各5回以上。OS、GPU、ドライバー、実際の描画経路、保護設定、電源、画面倍率、リフレッシュレートを固定・記録。初回と再訪を分ける。 | Alternate at least five sessions per build per device. Fix and record OS, GPU, driver, backend, protection, power, scale and refresh rate. Separate cold and warm loads. | 同机交替测试，每个版本至少 5 轮。固定并记录系统、GPU、驱动、实际后端、防护、电源、缩放和刷新率。区分冷启动和再次加载。 |
+| Memory · メモリ · 内存 | 同じタブ構成でブラウザと補助プロセスの合計を測る。操作中のピークと、タブを開いたまま待機した後の使用量を記録する。共有メモリの二重計上を避け、GPU メモリを取得できる場合は計測範囲を併記する。 | Measure the browser and its helpers with the same tab set. Report peak memory during the task and retained memory after the open tabs settle. Deduplicate shared memory and report the scope of GPU memory figures where available. | 使用相同的标签页组合，测量浏览器及辅助进程。记录操作峰值与标签页保持打开并稳定后的内存。共享内存避免重复计入，能获取 GPU 内存时注明覆盖范围。 |
+| Energy · 省エネ · 能效 | 同じ端末・画面輝度・電源モードで、同じ件数の操作に使ったエネルギー（J）と、同じ時間の待機時の平均電力（W）を測る。計測範囲を記録し、CPU 時間・GPU 時間・起床回数は原因調査に使う。 | With the same device, brightness and power mode, report energy (J) for an equal amount of completed work and mean power (W) over a fixed idle interval. Record what the reading covers. Use CPU time, GPU time and wakeup counts to diagnose changes. | 固定设备、亮度及电源模式，测量完成相同工作量的能耗（J）以及固定空闲区间的平均功率（W）。注明测量范围，并用 CPU 时间、GPU 时间和唤醒次数诊断变化。 |
 | Speedometer 3.1 | 新規プロファイルで全20項目を10反復。対象3項目は別に30反復。セッション平均の中央値と範囲を報告。 | Fresh profiles, 10 iterations across all 20 suites. Separately run the three targets for 30 iterations. Report median and range of session means. | 新配置下全部 20 项迭代 10 次，另对重点 3 项迭代 30 次。报告各轮均值的中位数和范围。 |
 | 60 / 120 Hz | 連続操作を各回1,000フレーム以上。フレーム間隔の p50・p95・p99 と期限超過率を報告。1周期は 16.67 / 8.33 ms。 | Collect ≥1,000 frames per session of continuous input. Report p50, p95, p99 intervals and missed deadlines. Periods are 16.67 / 8.33 ms. | 连续操作每轮至少 1,000 帧，报告帧间隔 p50、p95、p99 和超期率。周期为 16.67 / 8.33 ms。 |
 | Canvas / WebGL | 1080p・4K、更新率 1%・100%、読み戻し有無を分け、転送量、CPU 待機、GPU 時間、表示結果を比較。 | Cross 1080p and 4K with 1% and 100% damage, with and without readback. Compare bytes, CPU waits, GPU time and output. | 组合测试 1080p、4K、1% 和 100% 更新区域以及是否回读。比较字节量、CPU 等待、GPU 时间和画面。 |

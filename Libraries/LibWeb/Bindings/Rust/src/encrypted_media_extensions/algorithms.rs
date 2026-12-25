@@ -6,6 +6,11 @@
  */
 
 use ak::Utf16String;
+use libmedia_rust::codec_id::track_type_from_codec_id;
+use libmedia_rust::codec_parameters::parse_codec_parameters_string;
+use libmedia_rust::container_id::container_mime_type_from_mime_type;
+use libmedia_rust::demuxer_registry::{is_codec_supported_in_file_container, is_supported_file_container};
+use libmedia_rust::track_type::TrackType;
 use liburl_rust::origin::Origin;
 use libwebcommon_rust::mime_sniff::mime_type::MimeType;
 
@@ -14,11 +19,6 @@ use super::key_system::{ClearKeySystem, KeySystem};
 use super::media_key_system_access::{
     MediaKeySessionType, MediaKeySystemConfiguration, MediaKeySystemMediaCapability, MediaKeysRequirement,
 };
-
-pub(crate) fn supports_container(_container: &str) -> bool {
-    // FIXME: Check FFmpeg?
-    true
-}
 
 // https://w3c.github.io/encrypted-media/#get-supported-capabilities-for-audio-video-type
 pub(crate) fn get_supported_capabilities_for_audio_video_type(
@@ -61,43 +61,40 @@ pub(crate) fn get_supported_capabilities_for_audio_video_type(
             continue;
         };
 
-        // 7. Let container be the container type specified by mimeType.
-        let essence = mime_type.essence();
-        let container = format!("{}/{}", essence.type_, essence.subtype);
-
-        // 8. If the user agent does not support container, continue to the next iteration.
-        //    The case-sensitivity of string comparisons is determined by the appropriate RFC.
-        if !supports_container(&container) {
+        // A candidate in the audio and video lists must describe the corresponding media type.
+        let (media_type, track_type) = match r#type {
+            CapabilitiesType::Audio => ("audio", TrackType::Audio),
+            CapabilitiesType::Video => ("video", TrackType::Video),
+        };
+        if mime_type.type_() != media_type {
             continue;
         }
 
-        // 9. Let parameters be the "codecs" and "profiles" RFC 6381 [RFC6381] parameters, if any, of mimeType.
-        let mut parameters = mime_type.parameters();
-
-        // FIXME: 10. If the user agent does not recognize one or more parameters, or
-        //            if any parameters are not valid per the relevant specification, continue to the next iteration.
-
-        // 11. Let media types be the set of codecs and codec constraints specified by parameters.
-        //     The case-sensitivity of string comparisons is determined by the appropriate RFC or other specification.
-        let media_types = parameters
-            .find(|(name, _)| *name == "codecs")
-            .map_or("", |(_, value)| value);
-
-        // 12. If media types is empty:
-        if media_types.is_empty() {
-            // FIXME: If container normatively implies a specific set of codecs and codec constraints:
-            if false {
-                // Let parameters be that set.
-            }
-            // Otherwise:
-            else {
-                // Continue to the next iteration.
-                continue;
-            }
+        // 7–8. Resolve the container using the same registry as unencrypted playback.
+        let Some(container) = container_mime_type_from_mime_type(mime_type.type_(), mime_type.subtype()) else {
+            continue;
+        };
+        if !is_supported_file_container(container) {
+            continue;
         }
 
-        // 13. If mimeType is not strictly an audio/video type, continue to the next iteration.
-        if !essence.is_audio_or_video() {
+        // 9–12. The codecs parameter must identify each codec and its constraints.
+        // We have no implementation for the optional profiles parameter.
+        let mut parameters = mime_type.parameters();
+        let Some(("codecs", media_types)) = parameters.next() else {
+            continue;
+        };
+        if parameters.next().is_some() {
+            continue;
+        }
+
+        if !media_types.split(',').all(|name| {
+            parse_codec_parameters_string(name.trim_ascii()).is_some_and(|codec| {
+                codec.is_fully_specified()
+                    && track_type_from_codec_id(codec.codec_id()) == track_type
+                    && is_codec_supported_in_file_container(container, codec.codec_id())
+            })
+        }) {
             continue;
         }
 
@@ -119,7 +116,7 @@ pub(crate) fn get_supported_capabilities_for_audio_video_type(
         //     the combination of container, media types, encryption scheme, robustness and
         //     local accumulated configuration in combination with restrictions:
         if implementation.definitely_supports_playback(
-            &container,
+            &format!("{}/{}", mime_type.type_(), mime_type.subtype()),
             media_types,
             encryption_scheme,
             robustness,

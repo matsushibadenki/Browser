@@ -1,0 +1,6 @@
+file: supported=false, smooth=false, powerEfficient=false, keySystemAccess=null
+media-source: supported=false, smooth=false, powerEfficient=false, keySystemAccess=null
+Clear Key encrypted samples: supported=false, keySystemAccess=null
+WebRTC: TypeError
+Missing video track: TypeError
+Worker: InvalidStateError

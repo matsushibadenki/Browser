@@ -72,8 +72,7 @@ No leading whitespace or comments. Use a classic dedicated worker.
 ```js
 "use jillclimb";
 let sum = 0;
-for (let i = 1; i <= 100; ++i)
-    sum += i;
+for (let i = 1; i <= 100; ++i) sum += i;
 postMessage(sum);
 ```
 
@@ -118,10 +117,10 @@ python3 Meta/measure-worker-engines.py Build/release/bin/Browser.app/Contents/Ma
 Local results on an Apple M4, macOS, headless, Release preset with LibJS JIT enabled.
 Values are median times from worker creation to first reply.
 
-| Additions | LibJS | jillclimb before | jillclimb after |
-| ---: | ---: | ---: | ---: |
-| 0 | 0.8 ms | 1.4 ms | 1.4 ms |
-| 20,000 | 1.1 ms | 40.4 ms | 37.5 ms |
+| Additions |  LibJS | jillclimb before | jillclimb after |
+| --------: | -----: | ---------------: | --------------: |
+|         0 | 0.8 ms |           1.4 ms |          1.4 ms |
+|    20,000 | 1.1 ms |          40.4 ms |         37.5 ms |
 
 The before and after samples use the same machine. The change dispatches Number-only operations
 without a heap access when the operands need no conversion. The 20,000-addition case took about 7% less time.
@@ -187,11 +186,11 @@ The project participation guidelines can be found in [`CONTRIBUTING.md`](CONTRIB
 
 ## Licenses
 
-| Project | License | Copyright |
-| --- | --- | --- |
-| Ladybird | [BSD 2-Clause (BSD-2-Clause)](LICENSE) | © 2018–present, the Ladybird developers |
-| jillclimb | [Apache License 2.0 (Apache-2.0)](ThirdParty/jillclimb/LICENSE) | © 2026 OpenAI |
-| RIP-Server paper placement | [MIT License](ThirdParty/rip-server/LICENSE) | © 2026 matsushibadenki and the RIP-Server contributors |
+| Project                    | License                                                         | Copyright                                                     |
+| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- |
+| Ladybird                   | [BSD 2-Clause (BSD-2-Clause)](LICENSE)                          | © 2018–present, the Ladybird developers                       |
+| jillclimb                  | [Apache License 2.0 (Apache-2.0)](ThirdParty/jillclimb/LICENSE) | © 2026 OpenAI                                                 |
+| RIP-Server paper placement | [MIT License](ThirdParty/rip-server/LICENSE)                    | © 2026 matsushiba corporation and the RIP-Server contributors |
 
 ### TLS key agreement
 
@@ -201,17 +200,17 @@ The RequestServer uses OpenSSL for hybrid TLS key agreement. [Apache-2.0 for Ope
 
 The RIP-Server port is the sheet placement calculation in [`PrintSheetPlacement`](UI/Qt/PrintSheetPlacement.cpp). Its MIT notice is listed above.
 
-| Component | Use | License |
-| --- | --- | --- |
-| Skia | Page rasterization, including WebDriver PDF | [BSD-3-Clause](https://skia.googlesource.com/skia/+/refs/heads/main/LICENSE). The [Skia package](Meta/CMake/vcpkg/overlay-ports/skia/portfile.cmake) collects bundled component notices. |
-| HarfBuzz | Text shaping, including PDF margin boxes | [Old MIT, with component notices in COPYING](https://raw.githubusercontent.com/harfbuzz/harfbuzz/main/COPYING) |
-| zlib | Print snapshot compression and PDF image streams | [zlib License](https://zlib.net/zlib_license.html) |
-| Qt Base (Qt Core, Gui, Widgets) | Print preview, PDF via `QPdfWriter`, and SVG via `QXmlStreamWriter` | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or a Qt commercial license for the APIs used here. [Qt licensing](https://doc.qt.io/qt-6/licensing.html) · [Qt third-party notices](https://doc.qt.io/qt-6/licenses-used-in-qt.html) |
-| libpng | PNG encoding through Qt for the image embedded in exported SVG | [PNG Reference Library License v2 (libpng-2.0)](https://raw.githubusercontent.com/pnggroup/libpng/libpng16/LICENSE) |
-| FreeType | Font rasterization when enabled | [FreeType License (FTL) or GPL v2](https://freetype.org/license.html) |
-| Fontconfig | System font selection when enabled | [Fontconfig COPYING, including component notices](https://raw.githubusercontent.com/fontconfig/fontconfig/main/COPYING) |
-| ICU | Unicode processing and line breaking | [Unicode License v3 and component notices](https://github.com/unicode-org/icu/blob/main/icu4c/LICENSE) |
-| ANGLE | GPU compositing backend on applicable builds | [BSD-3-Clause](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/LICENSE) |
-| PDF.js | Built-in PDF viewer | [Apache-2.0](https://github.com/mozilla/pdf.js/blob/v6.5.438/LICENSE). The [PDF.js package](Meta/CMake/vcpkg/overlay-ports/pdfjs/portfile.cmake) includes WASM notices for OpenJPEG (BSD-2-Clause), qcms (MIT), and QuickJS (MIT). |
+| Component                       | Use                                                                 | License                                                                                                                                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Skia                            | Page rasterization, including WebDriver PDF                         | [BSD-3-Clause](https://skia.googlesource.com/skia/+/refs/heads/main/LICENSE). The [Skia package](Meta/CMake/vcpkg/overlay-ports/skia/portfile.cmake) collects bundled component notices.                                           |
+| HarfBuzz                        | Text shaping, including PDF margin boxes                            | [Old MIT, with component notices in COPYING](https://raw.githubusercontent.com/harfbuzz/harfbuzz/main/COPYING)                                                                                                                     |
+| zlib                            | Print snapshot compression and PDF image streams                    | [zlib License](https://zlib.net/zlib_license.html)                                                                                                                                                                                 |
+| Qt Base (Qt Core, Gui, Widgets) | Print preview, PDF via `QPdfWriter`, and SVG via `QXmlStreamWriter` | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or a Qt commercial license for the APIs used here. [Qt licensing](https://doc.qt.io/qt-6/licensing.html) · [Qt third-party notices](https://doc.qt.io/qt-6/licenses-used-in-qt.html)    |
+| libpng                          | PNG encoding through Qt for the image embedded in exported SVG      | [PNG Reference Library License v2 (libpng-2.0)](https://raw.githubusercontent.com/pnggroup/libpng/libpng16/LICENSE)                                                                                                                |
+| FreeType                        | Font rasterization when enabled                                     | [FreeType License (FTL) or GPL v2](https://freetype.org/license.html)                                                                                                                                                              |
+| Fontconfig                      | System font selection when enabled                                  | [Fontconfig COPYING, including component notices](https://raw.githubusercontent.com/fontconfig/fontconfig/main/COPYING)                                                                                                            |
+| ICU                             | Unicode processing and line breaking                                | [Unicode License v3 and component notices](https://github.com/unicode-org/icu/blob/main/icu4c/LICENSE)                                                                                                                             |
+| ANGLE                           | GPU compositing backend on applicable builds                        | [BSD-3-Clause](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/LICENSE)                                                                                                                                            |
+| PDF.js                          | Built-in PDF viewer                                                 | [Apache-2.0](https://github.com/mozilla/pdf.js/blob/v6.5.438/LICENSE). The [PDF.js package](Meta/CMake/vcpkg/overlay-ports/pdfjs/portfile.cmake) includes WASM notices for OpenJPEG (BSD-2-Clause), qcms (MIT), and QuickJS (MIT). |
 
 Dependencies vary by platform and build options. Additional third-party notices collected at build time appear in `LICENSES.txt` and `about:licenses`. See also the bundled jillclimb [NOTICE](ThirdParty/jillclimb/NOTICE) and [the build's notice generator](Meta/generate-licenses.py).

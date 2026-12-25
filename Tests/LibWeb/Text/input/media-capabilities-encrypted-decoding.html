@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    promiseTest(async () => {
+        const audio = { contentType: 'audio/mp4; codecs="mp4a.40.2"' };
+        const keys = { keySystem: "com.widevine.alpha" };
+        for (const type of ["file", "media-source"]) {
+            const result = await navigator.mediaCapabilities.decodingInfo({ type, audio, keySystemConfiguration: keys });
+            println(`${type}: supported=${result.supported}, smooth=${result.smooth}, powerEfficient=${result.powerEfficient}, keySystemAccess=${result.keySystemAccess}`);
+        }
+
+        // The Clear Key configuration API exists, but there is no CDM that can decode samples yet.
+        const clearKey = await navigator.mediaCapabilities.decodingInfo({
+            type: "media-source", audio, keySystemConfiguration: { keySystem: "org.w3.clearkey" },
+        });
+        println(`Clear Key encrypted samples: supported=${clearKey.supported}, keySystemAccess=${clearKey.keySystemAccess}`);
+
+        const cases = [
+            ["WebRTC", { type: "webrtc", audio, keySystemConfiguration: keys }],
+            ["Missing video track", { type: "file", audio, keySystemConfiguration: { ...keys, video: {} } }],
+        ];
+        for (const [name, configuration] of cases) {
+            try {
+                await navigator.mediaCapabilities.decodingInfo(configuration);
+                println(`${name}: resolved unexpectedly`);
+            } catch (error) {
+                println(`${name}: ${error.name}`);
+            }
+        }
+
+        const source = new Blob([`
+            onmessage = async ({ data }) => {
+                try {
+                    await navigator.mediaCapabilities.decodingInfo(data);
+                    postMessage("resolved unexpectedly");
+                } catch (error) {
+                    postMessage(error.name);
+                }
+            };
+        `], { type: "text/javascript" });
+        const url = URL.createObjectURL(source);
+        const worker = new Worker(url);
+        try {
+            const result = await new Promise((resolve, reject) => {
+                worker.onmessage = event => resolve(event.data);
+                worker.onerror = event => reject(new Error(event.message));
+                worker.postMessage({ type: "file", audio, keySystemConfiguration: keys });
+            });
+            println(`Worker: ${result}`);
+        } finally {
+            worker.terminate();
+            URL.revokeObjectURL(url);
+        }
+    });
+</script>

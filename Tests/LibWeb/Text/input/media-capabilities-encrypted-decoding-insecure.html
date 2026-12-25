@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    promiseTest(async () => {
+        println(`Secure context: ${isSecureContext}`);
+        try {
+            await navigator.mediaCapabilities.decodingInfo({
+                type: "file",
+                audio: { contentType: 'audio/mp4; codecs="mp4a.40.2"' },
+                keySystemConfiguration: { keySystem: "com.widevine.alpha" },
+            });
+            println("Encrypted decoding query resolved unexpectedly");
+        } catch (error) {
+            println(`Encrypted decoding query: ${error.name}`);
+        }
+    });
+</script>

@@ -1,0 +1,2 @@
+Secure context: false
+Encrypted decoding query: SecurityError
