@@ -473,6 +473,13 @@ impl PlaybackSession {
                 };
                 match result {
                     Ok(added_tracks) => {
+                        for init_data in added_tracks.demuxer.encryption_init_data() {
+                            session.post(messages::PlaybackSessionEncryptionInitData {
+                                session_id: session.id,
+                                source_buffer_id: None,
+                                init_data: init_data.clone(),
+                            });
+                        }
                         let scan_state = (*added_tracks.demuxer.scan_state()).clone();
                         session.media_stream_sources.borrow_mut().insert(
                             stream_id,
@@ -768,6 +775,32 @@ impl PlaybackSession {
                 if let Some(session) = session.upgrade() {
                     session.handle_first_initialization_segment(source_buffer_id, segment);
                 }
+            }
+        })));
+        processor.set_encryption_init_data_callback(Some(Box::new({
+            let session = self.weak_self.clone();
+            move |init_data| {
+                let Some(session) = session.upgrade() else {
+                    return;
+                };
+                let mut source_buffers = session.source_buffers.borrow_mut();
+                let Some(source_buffer) = source_buffers.get_mut(&source_buffer_id) else {
+                    return;
+                };
+                let connection = session.connection.clone();
+                let session_id = session.id;
+                let append_generation = source_buffer.append_generation;
+                Self::send_or_hold(
+                    source_buffer,
+                    Some(append_generation),
+                    Box::new(move || {
+                        let _ = connection.post(messages::PlaybackSessionEncryptionInitData {
+                            session_id,
+                            source_buffer_id: Some(source_buffer_id),
+                            init_data,
+                        });
+                    }),
+                );
             }
         })));
         processor.set_append_error_callback(Some(Box::new({

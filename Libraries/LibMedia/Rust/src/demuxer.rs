@@ -139,6 +139,11 @@ pub trait Demuxer: Send + Sync {
         Duration::zero()
     }
 
+    /// Initialization data read from the container header, in file order.
+    fn encryption_init_data(&self) -> &[Vec<u8>] {
+        &[]
+    }
+
     fn scan_state(&self) -> Arc<DemuxerScanState>;
     // The handler is called on the event loop given.
     fn set_scan_state_change_handler(&self, event_loop: EventLoopHandle, handler: Option<ScanStateChangeHandler>);

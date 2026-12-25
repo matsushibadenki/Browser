@@ -6,7 +6,9 @@
  */
 
 use crate::codec_id::CodecID;
+use crate::decoder_error::DecoderErrorOr;
 use crate::frame_flags::{FrameFlags, has_flag};
+use crate::sample_encryption::SampleEncryption;
 use crate::video_frame_pool::VideoFrameStorage;
 use ak::time::Duration;
 use std::sync::Arc;
@@ -15,7 +17,23 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 enum FrameData {
     Bytes(Box<[u8]>),
+    Encrypted(Arc<EncryptedSample>),
     Picture(Arc<VideoFrameStorage>),
+}
+
+pub struct EncryptedSample {
+    pub ciphertext: Box<[u8]>,
+    pub encryption: Arc<SampleEncryption>,
+}
+
+impl std::fmt::Debug for EncryptedSample {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EncryptedSample")
+            .field("byte_count", &self.ciphertext.len())
+            .field("subsample_count", &self.encryption.subsamples.len())
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -158,8 +176,30 @@ impl CodedFrame {
     pub fn data(&self) -> &[u8] {
         match &self.data {
             FrameData::Bytes(bytes) => bytes,
-            FrameData::Picture(_) => &[],
+            FrameData::Encrypted(_) | FrameData::Picture(_) => &[],
         }
+    }
+
+    /// Keeps ciphertext out of the ordinary decoder path. The media process can route this to a CDM.
+    pub fn set_encryption(&mut self, encryption: Arc<SampleEncryption>) -> DecoderErrorOr<()> {
+        encryption.validate_size(self.data().len())?;
+        let FrameData::Bytes(ciphertext) = std::mem::replace(&mut self.data, FrameData::Bytes(Box::default())) else {
+            unreachable!("container metadata can only protect a coded byte payload");
+        };
+        self.data = FrameData::Encrypted(Arc::new(EncryptedSample { ciphertext, encryption }));
+        Ok(())
+    }
+
+    pub fn encrypted_sample(&self) -> Option<&EncryptedSample> {
+        match &self.data {
+            FrameData::Encrypted(sample) => Some(sample),
+            _ => None,
+        }
+    }
+
+    pub fn encoded_byte_count(&self) -> usize {
+        self.encrypted_sample()
+            .map_or_else(|| self.data().len(), |sample| sample.ciphertext.len())
     }
 
     pub fn new_codec_configuration(&self) -> Option<&[u8]> {
@@ -173,7 +213,7 @@ impl CodedFrame {
     // A picture that is already in a frame's storage, for a decoder to hand out as it is.
     pub fn picture_storage(&self) -> Option<&Arc<VideoFrameStorage>> {
         match &self.data {
-            FrameData::Bytes(_) => None,
+            FrameData::Bytes(_) | FrameData::Encrypted(_) => None,
             FrameData::Picture(picture_storage) => Some(picture_storage),
         }
     }

@@ -52,6 +52,7 @@ pub mod processors;
 pub mod producers;
 pub mod readonly_bytes_cursor;
 pub mod same_object;
+pub mod sample_encryption;
 pub mod seek_mode;
 pub mod sinks;
 pub mod subsampling;

@@ -8,6 +8,7 @@
 
 #include <AK/AllOf.h>
 #include <AK/AnyOf.h>
+#include <AK/ByteBuffer.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/QuickSort.h>
 #include <AK/SaturatingMath.h>
@@ -417,6 +418,7 @@ void HTMLMediaElement::visit_edges(Cell::Visitor& visitor)
 {
     Base::visit_edges(visitor);
     visitor.visit(m_error);
+    visitor.visit(m_media_keys);
     visitor.visit(m_audio_tracks);
     visitor.visit(m_video_tracks);
     visitor.visit(m_text_tracks);
@@ -559,6 +561,57 @@ void HTMLMediaElement::adopted_from(DOM::Document& old_document)
     update_screen_wake_lock();
 
     update_pending_activity();
+}
+
+extern "C" void web_eme_fire_encrypted(HTMLMediaElement*, u8 const*, size_t);
+
+void HTMLMediaElement::queue_encrypted_event(ReadonlyBytes bytes)
+{
+    auto data = ByteBuffer::copy(bytes);
+    if (data.is_error())
+        return;
+    queue_a_media_element_task(GC::create_function(GC::Heap::the(), GC::captures(m_eme_resource_generation, data.release_value()), [](auto generation, auto& init_data, HTMLMediaElement& self) {
+        if (self.m_eme_resource_generation != generation)
+            return;
+        if (self.media_data_is_cors_cross_origin()) {
+            web_eme_fire_encrypted(&self, nullptr, 0);
+            return;
+        }
+        web_eme_fire_encrypted(&self, init_data.data(), init_data.size());
+    }));
+}
+
+void HTMLMediaElement::encrypted_sample_waiting_for_key()
+{
+    m_encrypted_sample_waiting_for_key = true;
+    update_key_waiting_event();
+}
+
+void HTMLMediaElement::update_key_waiting_event()
+{
+    if (!m_encrypted_sample_waiting_for_key)
+        return;
+    if (ready_state() >= ReadyState::HaveFutureData) {
+        if (m_waiting_for_key_reported) {
+            m_encrypted_sample_waiting_for_key = false;
+            m_waiting_for_key_reported = false;
+        }
+        return;
+    }
+    if (ready_state() == ReadyState::HaveNothing || error() || ended())
+        return;
+    set_delaying_the_load_event(false);
+    if (m_waiting_for_key_reported || (paused() && !seeking()))
+        return;
+
+    m_waiting_for_key_reported = true;
+    queue_a_media_element_task(GC::create_function(GC::Heap::the(), GC::captures(m_eme_resource_generation), [](auto generation, HTMLMediaElement& self) {
+        if (self.m_eme_resource_generation != generation || !self.m_waiting_for_key_reported)
+            return;
+        auto event = DOM::Event::create(HTML::relevant_settings_object(self), HTML::EventNames::waitingforkey);
+        event->set_is_trusted(true);
+        self.dispatch_event(event);
+    }));
 }
 
 void HTMLMediaElement::cancel_the_fetching_process()
@@ -2777,6 +2830,9 @@ void HTMLMediaElement::forget_media_resource_specific_tracks()
     // this; the error and emptied events, fired by the algorithms that invoke this one, can be used instead.
     DOM::RustFFI::rust_html_media_stop_following_playback_state(&m_media_core);
     release_active_video_sink();
+    ++m_eme_resource_generation;
+    m_encrypted_sample_waiting_for_key = false;
+    m_waiting_for_key_reported = false;
     set_media_flag(DOM::RustFFI::MEDIA_DATA_IS_CORS_CROSS_ORIGIN, false);
     m_audio_tracks->remove_all_tracks();
     m_video_tracks->remove_all_tracks();
@@ -3261,6 +3317,48 @@ void web_html_media_element_play(HTMLMediaElement*, WebIDL::Promise*);
 MediaProviderKind web_html_media_element_src_object(HTMLMediaElement*, void** provider);
 bool web_html_media_element_set_src_object(DOM::RustFFI::HookException*, HTMLMediaElement*, MediaProviderKind, void* provider);
 void* web_html_media_element_text_tracks(HTMLMediaElement*);
+GC::Cell* web_html_media_element_media_keys(HTMLMediaElement*);
+void web_html_media_element_set_media_keys(HTMLMediaElement*, GC::Cell*);
+bool web_html_media_element_is_attaching_media_keys(HTMLMediaElement*);
+void web_html_media_element_set_attaching_media_keys(HTMLMediaElement*, bool);
+void web_html_media_element_encryption_init_data(DOM::Node const*, u8 const*, size_t);
+void web_html_media_element_waiting_for_key(DOM::Node const*);
+void web_html_media_element_update_key_wait(DOM::Node const*);
+}
+
+GC::Cell* web_html_media_element_media_keys(HTMLMediaElement* element)
+{
+    return element->media_keys_cell().ptr();
+}
+
+void web_html_media_element_set_media_keys(HTMLMediaElement* element, GC::Cell* keys)
+{
+    element->set_media_keys_cell(keys);
+}
+
+bool web_html_media_element_is_attaching_media_keys(HTMLMediaElement* element)
+{
+    return element->is_attaching_media_keys();
+}
+
+void web_html_media_element_set_attaching_media_keys(HTMLMediaElement* element, bool attaching)
+{
+    element->set_attaching_media_keys(attaching);
+}
+
+void web_html_media_element_encryption_init_data(DOM::Node const* element, u8 const* data, size_t size)
+{
+    as<HTMLMediaElement>(*const_cast<DOM::Node*>(element)).queue_encrypted_event({ data, size });
+}
+
+void web_html_media_element_waiting_for_key(DOM::Node const* element)
+{
+    as<HTMLMediaElement>(*const_cast<DOM::Node*>(element)).encrypted_sample_waiting_for_key();
+}
+
+void web_html_media_element_update_key_wait(DOM::Node const* element)
+{
+    as<HTMLMediaElement>(*const_cast<DOM::Node*>(element)).update_key_waiting_event();
 }
 
 double web_html_media_element_current_time(HTMLMediaElement* element)

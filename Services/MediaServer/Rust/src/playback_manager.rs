@@ -1873,7 +1873,9 @@ impl PlaybackManagerCore {
         if self.is_in_error_state {
             return;
         }
-        self.is_in_error_state = true;
+        if error.category() != DecoderErrorCategory::WaitingForKey {
+            self.is_in_error_state = true;
+        }
         if let Some(on_error) = &mut self.on_error {
             on_error(error);
         }

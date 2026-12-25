@@ -7,7 +7,13 @@
 //! Encrypted Media Extensions, https://w3c.github.io/encrypted-media/
 
 pub(crate) mod algorithms;
+mod clear_key_session;
 #[allow(clippy::module_inception, reason = "the module mirrors EncryptedMediaExtensions.h")]
 pub(crate) mod encrypted_media_extensions;
 pub(crate) mod key_system;
+pub(crate) mod media_encrypted_event;
+pub(crate) mod media_key_message_event;
+pub(crate) mod media_key_session;
+pub(crate) mod media_key_status_map;
 pub(crate) mod media_key_system_access;
+pub(crate) mod media_keys;

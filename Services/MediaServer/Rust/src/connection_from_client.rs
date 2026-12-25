@@ -433,6 +433,9 @@ fn demux_video_frames_to_shared_buffer(media: &SharedMemoryMapping) -> DecoderEr
         ));
     };
     let codec_id = first_frame.codec_id();
+    if frames.iter().any(|frame| frame.encrypted_sample().is_some()) {
+        return Err(DecoderError::not_implemented());
+    }
 
     let byte_count = frames
         .iter()

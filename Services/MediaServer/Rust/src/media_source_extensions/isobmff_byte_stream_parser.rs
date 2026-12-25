@@ -16,6 +16,7 @@ use libmedia_rust::containers::isobmff::boxes::{
     track_from_track_entry,
 };
 use libmedia_rust::containers::isobmff::fragment_sample_iterator::FragmentSampleIterator;
+use libmedia_rust::containers::isobmff::pssh::PsshBoxes;
 use libmedia_rust::containers::isobmff::reader::Reader;
 use libmedia_rust::containers::isobmff::streamer::Streamer;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr, try_copy_bytes};
@@ -56,6 +57,7 @@ fn read_top_level_box_header(streamer: &mut Streamer<'_>) -> DecoderErrorOr<BoxH
 // parsed once and its samples are read across as many appends as it takes for their data to arrive.
 struct MediaSegment {
     samples: FragmentSampleIterator,
+    init_data: Vec<Vec<u8>>,
     // Media Data boxes are discovered as the samples they hold are reached.
     next_media_data_header_position: usize,
     media_data_start: usize,
@@ -174,21 +176,25 @@ fn read_sample(
     }
     *active_description = current_sample_description;
 
+    let mut coded_frame = CodedFrame::new(
+        sample_entry.codec_id,
+        sample.presentation_timestamp,
+        sample.decode_timestamp,
+        sample.duration,
+        if sample.is_sync_sample {
+            FrameFlags::Keyframe
+        } else {
+            FrameFlags::None
+        },
+        data,
+        new_codec_configuration,
+    );
+    if let Some(encryption) = sample.encryption {
+        coded_frame.set_encryption(encryption)?;
+    }
     result.coded_frames.push(DemuxedCodedFrame {
         track_number: u64::from(sample.track_id),
-        coded_frame: CodedFrame::new(
-            sample_entry.codec_id,
-            sample.presentation_timestamp,
-            sample.decode_timestamp,
-            sample.duration,
-            if sample.is_sync_sample {
-                FrameFlags::Keyframe
-            } else {
-                FrameFlags::None
-            },
-            data,
-            new_codec_configuration,
-        ),
+        coded_frame,
     });
     Ok(())
 }
@@ -204,6 +210,7 @@ pub struct ISOBMFFByteStreamParser {
     active_sample_descriptions: HashMap<u32, ActiveSampleDescription>,
 
     video_tracks: Vec<Track>,
+    init_data: Vec<Vec<u8>>,
     audio_tracks: Vec<Track>,
     text_tracks: Vec<Track>,
 }
@@ -231,7 +238,11 @@ impl ISOBMFFByteStreamParser {
 
         // AD-HOC: Mirror the top-level box skip allowed before the Movie Box (moov) in an initialization segment here.
         //         Media in the wild does not follow spec by immediately following styp with moof.
+        let mut top_level_pssh = PsshBoxes::default();
         while header.r#type != MOVIE_FRAGMENT_BOX {
+            if header.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                top_level_pssh.collect(streamer, &header)?;
+            }
             if !is_ignorable_top_level_box(header.r#type) {
                 return Err(DecoderError::format(
                     DecoderErrorCategory::Corrupted,
@@ -247,7 +258,12 @@ impl ISOBMFFByteStreamParser {
 
         // ...followed by a single Movie Fragment Box (moof)...
 
-        let mut movie_fragment = Reader::parse_movie_fragment_box(streamer, &header, &self.track_fragment_contexts)?;
+        let mut movie_fragment = Reader::parse_movie_fragment_box(
+            streamer,
+            &header,
+            &self.track_fragment_contexts,
+            Some(&self.track_entries),
+        )?;
         let movie_fragment_end = header.end_position().unwrap();
 
         //   - The Movie Fragment Box does not contain at least one Track Fragment Box (traf).
@@ -311,7 +327,10 @@ impl ISOBMFFByteStreamParser {
             previous_run_end = Some(run.data_end());
         }
 
+        let mut init_data = top_level_pssh.into_groups();
+        init_data.extend(std::mem::take(&mut movie_fragment.pssh).into_groups());
         Ok(MediaSegment {
+            init_data,
             samples: FragmentSampleIterator::new(movie_fragment),
             next_media_data_header_position: movie_fragment_end,
             media_data_start: movie_fragment_end,
@@ -330,7 +349,8 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
             return Ok(());
         }
 
-        let skip_box = |streamer: &mut Streamer<'_>| -> DecoderErrorOr<ControlFlow<()>> {
+        let mut pssh = PsshBoxes::default();
+        let mut skip_box = |streamer: &mut Streamer<'_>| -> DecoderErrorOr<ControlFlow<()>> {
             let header = read_top_level_box_header(streamer)?;
             if box_begins_a_segment(header.r#type) {
                 return Ok(ControlFlow::Break(()));
@@ -340,6 +360,10 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
                     DecoderErrorCategory::Corrupted,
                     format_args!("Found a {} box that is not valid at the top level", header.r#type),
                 ));
+            }
+
+            if header.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                pssh.collect(streamer, &header)?;
             }
 
             // These boxes MUST be accepted and ignored by the user agent and are not considered part of the
@@ -356,6 +380,7 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
             //     input buffer before it can be skipped.
             if skip_result.is_err() || skip_result == Ok(ControlFlow::Break(())) {
                 cursor.seek_to_position(position_before)?;
+                self.init_data.extend(pssh.into_groups());
                 return skip_result.map(|_| ());
             }
         }
@@ -403,7 +428,7 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
     // https://w3c.github.io/mse-byte-stream-format-isobmff/#iso-init-segments
     fn parse_initialization_segment(&mut self, cursor: &mut dyn MediaStreamCursor) -> DecoderErrorOr<()> {
         let prior_position = cursor.position();
-        let movie_or_error = (|| -> DecoderErrorOr<Movie> {
+        let movie_or_error = (|| -> DecoderErrorOr<(Movie, PsshBoxes)> {
             let mut streamer = Streamer::new(&mut *cursor);
 
             // An ISO BMFF initialization segment is defined in this specification as a single File Type Box (ftyp)...
@@ -423,7 +448,11 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
             // MUST be accepted and ignored by the user agent and are not considered part of the initialization segment
             // in this specification.
             let mut next_header = read_top_level_box_header(&mut streamer)?;
+            let mut top_level_pssh = PsshBoxes::default();
             while next_header.r#type != MOVIE_BOX {
+                if next_header.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                    top_level_pssh.collect(&mut streamer, &next_header)?;
+                }
                 if !is_ignorable_top_level_box(next_header.r#type) {
                     return Err(DecoderError::format(
                         DecoderErrorCategory::Corrupted,
@@ -459,9 +488,9 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
                 }
             }
 
-            Ok(movie)
+            Ok((movie, top_level_pssh))
         })();
-        let movie = match movie_or_error {
+        let (mut movie, top_level_pssh) = match movie_or_error {
             Ok(movie) => movie,
             Err(error) => {
                 cursor.seek_to_position(prior_position).unwrap();
@@ -469,6 +498,8 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
             }
         };
 
+        self.init_data.extend(top_level_pssh.into_groups());
+        self.init_data.extend(std::mem::take(&mut movie.pssh).into_groups());
         self.duration = movie.duration_as_time();
         self.track_entries = movie.tracks;
 
@@ -515,7 +546,10 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
             let segment_position = streamer.position();
             let segment_or_error = self.parse_movie_fragment(&mut streamer);
             match segment_or_error {
-                Ok(segment) => self.current_media_segment = Some(segment),
+                Ok(mut segment) => {
+                    self.init_data.append(&mut segment.init_data);
+                    self.current_media_segment = Some(segment);
+                }
                 Err(error) => {
                     if error.category() != DecoderErrorCategory::EndOfStream {
                         return Err(error);
@@ -622,6 +656,11 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
 
     fn reset_parser_state(&mut self) {
         self.current_media_segment = None;
+        self.init_data.clear();
+    }
+
+    fn take_encryption_init_data(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.init_data)
     }
 
     fn container_id(&self) -> ContainerID {

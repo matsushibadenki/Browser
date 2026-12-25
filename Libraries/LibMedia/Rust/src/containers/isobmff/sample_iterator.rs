@@ -6,7 +6,7 @@
 
 use crate::containers::isobmff::box_types::MOVIE_FRAGMENT_BOX;
 use crate::containers::isobmff::boxes::{
-    CompositionOffsetEntry, Movie, SampleTables, SampleToChunkEntry, TimeToSampleEntry, TrackEntry,
+    CompositionOffsetEntry, Movie, SampleTables, SampleToChunkEntry, TimeToSampleEntry, TrackEntries, TrackEntry,
     TrackFragmentContext, TrackFragmentContexts,
 };
 use crate::containers::isobmff::fragment_sample_iterator::{FragmentSampleIterator, Sample};
@@ -208,6 +208,7 @@ impl SampleTableIterator {
                 || self.next_sync_sample == self.sample_index.wrapping_add(1),
             data_position: self.data_position,
             data_size: size as usize,
+            encryption: None,
         };
         let end = self.data_position.checked_add(size as usize);
         let Some(end) = end.filter(|end| *end <= i64::MAX as usize) else {
@@ -235,6 +236,7 @@ pub struct SampleIterator {
     track: Arc<TrackEntry>,
     table: SampleTableIterator,
     contexts: TrackFragmentContexts,
+    protected_tracks: Option<Arc<TrackEntries>>,
     fragment: Option<FragmentSampleIterator>,
     next_box: usize,
     finished_table: bool,
@@ -246,6 +248,7 @@ impl SampleIterator {
         track: Arc<TrackEntry>,
         table: SampleTableIterator,
         contexts: TrackFragmentContexts,
+        protected_tracks: Option<Arc<TrackEntries>>,
         movie_end: usize,
         has_fragments: bool,
     ) -> Self {
@@ -253,6 +256,7 @@ impl SampleIterator {
             track,
             table,
             contexts,
+            protected_tracks,
             fragment: None,
             next_box: movie_end,
             finished_table: false,
@@ -282,6 +286,11 @@ impl SampleIterator {
             track.clone(),
             table,
             contexts,
+            movie
+                .tracks
+                .iter()
+                .any(|(_, entry)| entry.sample_entries.iter().any(|entry| entry.encryption.is_some()))
+                .then(|| Arc::new(movie.tracks.clone())),
             movie_end,
             movie.has_movie_extends_box,
         ))
@@ -337,7 +346,12 @@ impl SampleIterator {
                 break;
             };
             if header.r#type == MOVIE_FRAGMENT_BOX {
-                let fragment = Reader::parse_movie_fragment_box(&mut stream, &header, &self.contexts)?;
+                let fragment = Reader::parse_movie_fragment_box(
+                    &mut stream,
+                    &header,
+                    &self.contexts,
+                    self.protected_tracks.as_deref(),
+                )?;
                 for run in &fragment.track_runs {
                     self.contexts.get_mut(&run.track_id).unwrap().next_decode_time = run.end_decode_time();
                 }

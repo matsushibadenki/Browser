@@ -19,6 +19,12 @@ typedef (MediaStream or MediaSource or Blob) MediaProvider;
 [Exposed=Window]
 interface HTMLMediaElement : HTMLElement {
 
+    // https://www.w3.org/TR/encrypted-media-2/#htmlmediaelement-extensions
+    [SecureContext, ImplementedIn=Rust] readonly attribute MediaKeys? mediaKeys;
+    [SecureContext, CreatesPromise, ImplementedIn=Rust] Promise<undefined> setMediaKeys(MediaKeys? mediaKeys);
+    attribute EventHandler onencrypted;
+    attribute EventHandler onwaitingforkey;
+
     // error state
     [ImplementedIn=Rust, CppGetter] readonly attribute MediaError? error;
 

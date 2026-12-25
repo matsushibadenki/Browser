@@ -32,6 +32,8 @@ pub enum DecoderErrorCategory {
     UnrecognizedFormat,
     // The decoder lost its state, so coded data must be submitted to it again starting from a keyframe.
     NeedsResubmission,
+    // Playback is stalled at a protected sample without a usable decryption path.
+    WaitingForKey,
 }
 
 pub const fn is_stream_control_flow(category: DecoderErrorCategory) -> bool {
@@ -115,6 +117,7 @@ pub const fn decoder_error_category_to_string(category: DecoderErrorCategory) ->
         DecoderErrorCategory::NotImplemented => "NotImplemented",
         DecoderErrorCategory::UnrecognizedFormat => "UnrecognizedFormat",
         DecoderErrorCategory::NeedsResubmission => "NeedsResubmission",
+        DecoderErrorCategory::WaitingForKey => "WaitingForKey",
     }
 }
 
@@ -297,13 +300,10 @@ mod tests {
             arrived_categories.push(error.category());
         }
         assert_eq!(arrived_categories.first(), Some(&DecoderErrorCategory::Aborted));
-        assert_eq!(
-            arrived_categories.last(),
-            Some(&DecoderErrorCategory::NeedsResubmission)
-        );
+        assert_eq!(arrived_categories.last(), Some(&DecoderErrorCategory::WaitingForKey));
         assert_eq!(
             arrived_categories.len(),
-            usize::from(DecoderErrorCategory::NeedsResubmission as u8) + 1
+            usize::from(DecoderErrorCategory::WaitingForKey as u8) + 1
         );
     }
 

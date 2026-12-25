@@ -1,0 +1,10 @@
+New session: true, expiration: true
+Server certificate used: false
+Request: true, license-request, temporary, true
+Session ID assigned: true
+Malformed license: TypeError, key count: 0
+License: 1, true, usable, usable
+Missing key: undefined
+Keys after remove: 0
+Closed: closed-by-application, keys: 0
+Closed session reuse: InvalidStateError

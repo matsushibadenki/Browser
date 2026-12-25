@@ -9,11 +9,13 @@
 
 use ak::Utf16String;
 use libjs_rust::api::{Trace, Vm};
+use std::rc::Rc;
 
 use super::key_system::KeySystem;
+use super::media_keys::MediaKeys;
 use crate::bindings::WebIdlResult;
 use crate::bindings::interface::{Ref, Wrappable, allocate};
-use crate::bindings::world::BrandedCallContext;
+use crate::bindings::world::{BrandedCallContext, StoredPromise};
 
 // https://w3c.github.io/encrypted-media/#dom-mediakeysrequirement
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,11 +86,7 @@ pub(crate) struct MediaKeySystemAccess {
     #[gc(untraced)]
     configuration: MediaKeySystemConfiguration,
     #[gc(untraced)]
-    #[cfg_attr(
-        web_idl_bindings,
-        expect(dead_code, reason = "createMediaKeys() is not implemented yet")
-    )]
-    cdm_implementation: Box<dyn KeySystem>,
+    cdm_implementation: Rc<dyn KeySystem>,
 }
 
 impl Wrappable for MediaKeySystemAccess {}
@@ -103,7 +101,7 @@ impl MediaKeySystemAccess {
         allocate(vm, |_| Self {
             key_system,
             configuration,
-            cdm_implementation,
+            cdm_implementation: Rc::from(cdm_implementation),
         })
     }
 
@@ -113,5 +111,21 @@ impl MediaKeySystemAccess {
 
     pub(crate) fn get_configuration(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<MediaKeySystemConfiguration> {
         Ok(self.configuration.clone())
+    }
+
+    pub(crate) fn create_media_keys(&self, cx: &BrandedCallContext<'_>, promise: StoredPromise) -> WebIdlResult<()> {
+        let allows_temporary_sessions = self
+            .configuration
+            .session_types
+            .as_ref()
+            .is_some_and(|types| types.iter().any(|kind| *kind == "temporary"));
+        let keys = MediaKeys::create(
+            cx.vm(),
+            promise.realm(),
+            self.cdm_implementation.clone(),
+            allows_temporary_sessions,
+        );
+        promise.resolve(cx.vm(), keys);
+        Ok(())
     }
 }

@@ -44,6 +44,12 @@ use crate::stage::MainThread;
 
 crate::stage::main_thread_ffi_entries!(without_host);
 
+unsafe extern "C" {
+    fn web_html_media_element_encryption_init_data(element: &NodeCell, data: *const u8, length: usize);
+    fn web_html_media_element_waiting_for_key(element: &NodeCell);
+    fn web_html_media_element_update_key_wait(element: &NodeCell);
+}
+
 /// The state of a media element that libweb_rust keeps, which C++ embeds in HTMLMediaElement.
 #[repr(C)]
 pub struct MediaCore {
@@ -690,6 +696,9 @@ pub(crate) fn set_ready_state(main_thread: &mut MainThread<'_>, element: NodeRef
         was_potentially_playing,
     );
 
+    // SAFETY: The element is live, on the main thread.
+    unsafe { web_html_media_element_update_key_wait(element.cell()) };
+
     upon_has_ended_playback_possibly_changed(main_thread, element);
     step(main_thread, element, MediaStep::UpdateScreenWakeLock);
     step(main_thread, element, MediaStep::UpdateRepresentation);
@@ -922,6 +931,9 @@ fn play_element(main_thread: &mut MainThread<'_>, element: NodeRef) {
 
     // 5. Set the media element's can autoplay flag to false.
     set_can_autoplay(main_thread, element, false);
+
+    // SAFETY: The element is live, on the main thread.
+    unsafe { web_html_media_element_update_key_wait(element.cell()) };
 }
 
 /// https://html.spec.whatwg.org/multipage/media.html#internal-pause-steps
@@ -2017,6 +2029,21 @@ fn listen_to_playback_manager(main_thread: &mut MainThread<'_>, element: NodeRef
         });
     })));
 
+    let weak = weak_element(element);
+    playback_manager.set_on_encryption_init_data(Some(Rc::new(move |init_data| {
+        with_live_element(&weak, |_, element| {
+            // SAFETY: The callback runs on the main thread. C++ copies the span before returning.
+            unsafe { web_html_media_element_encryption_init_data(element.cell(), init_data.as_ptr(), init_data.len()) };
+        });
+    })));
+    let weak = weak_element(element);
+    playback_manager.set_on_waiting_for_key(Some(Rc::new(move || {
+        with_live_element(&weak, |_, element| {
+            // SAFETY: The element is live, on the main thread.
+            unsafe { web_html_media_element_waiting_for_key(element.cell()) };
+        });
+    })));
+
     let buffered_ranges_changed = match source {
         PlaybackManagerSource::Remote => MediaTask::RemoteBufferedRangesChanged,
         PlaybackManagerSource::MediaSource => MediaTask::MediaSourceBufferedRangesChanged,
@@ -2142,6 +2169,8 @@ pub extern "C" fn rust_html_media_stop_following_playback_state(core: &MediaCore
         playback_manager.set_on_playback_state_change(None);
         playback_manager.set_on_seek_decided(None);
         playback_manager.set_on_playback_state_settled_change(None);
+        playback_manager.set_on_encryption_init_data(None);
+        playback_manager.set_on_waiting_for_key(None);
     }
 }
 
@@ -2155,6 +2184,8 @@ pub extern "C" fn rust_html_media_stop_listening_to_playback_manager(core: &Medi
         playback_manager.set_on_playback_state_settled_change(None);
         playback_manager.set_on_buffered_ranges_change(None);
         playback_manager.set_on_seekable_ranges_change(None);
+        playback_manager.set_on_encryption_init_data(None);
+        playback_manager.set_on_waiting_for_key(None);
     }
 }
 

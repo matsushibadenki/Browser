@@ -53,6 +53,10 @@ pub trait ByteStreamParser: Send {
     fn parse_media_segment(&mut self, cursor: &mut dyn MediaStreamCursor) -> DecoderErrorOr<ParseMediaSegmentResult>;
     fn reset_parser_state(&mut self);
 
+    fn take_encryption_init_data(&mut self) -> Vec<Vec<u8>> {
+        Vec::new()
+    }
+
     fn container_id(&self) -> ContainerID;
 
     fn duration(&self) -> Option<Duration>;

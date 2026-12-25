@@ -920,6 +920,16 @@ impl media_client::Handler for MessagesFromServer {
         Ok(())
     }
 
+    fn playback_session_encryption_init_data(
+        &mut self,
+        message: media_client::messages::PlaybackSessionEncryptionInitData,
+    ) -> Result<(), Misbehavior> {
+        if let Some(playback_manager) = self.client.find_playback_manager(message.session_id) {
+            playback_manager.encryption_init_data_received(message.source_buffer_id, message.init_data);
+        }
+        Ok(())
+    }
+
     fn playback_session_error(
         &mut self,
         message: media_client::messages::PlaybackSessionError,

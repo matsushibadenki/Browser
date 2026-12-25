@@ -8,6 +8,7 @@ pub mod box_types;
 pub mod boxes;
 pub mod fragment_sample_iterator;
 pub mod isobmff_demuxer;
+pub mod pssh;
 pub mod reader;
 pub mod sample_iterator;
 pub mod streamer;

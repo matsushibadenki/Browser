@@ -67,6 +67,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(end)                         \
     __ENUMERATE_HTML_EVENT(endEvent)                    \
     __ENUMERATE_HTML_EVENT(ended)                       \
+    __ENUMERATE_HTML_EVENT(encrypted)                   \
     __ENUMERATE_HTML_EVENT(enter)                       \
     __ENUMERATE_HTML_EVENT(enterpictureinpicture)       \
     __ENUMERATE_HTML_EVENT(error)                       \
@@ -173,6 +174,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(voiceschanged)               \
     __ENUMERATE_HTML_EVENT(volumechange)                \
     __ENUMERATE_HTML_EVENT(waiting)                     \
+    __ENUMERATE_HTML_EVENT(waitingforkey)               \
     __ENUMERATE_HTML_EVENT(webkitAnimationEnd)          \
     __ENUMERATE_HTML_EVENT(webkitAnimationIteration)    \
     __ENUMERATE_HTML_EVENT(webkitAnimationStart)        \

@@ -552,6 +552,12 @@ impl ThreadData {
     }
 
     fn receive_coded_frame(&self, decode_thread: &mut DecodeThreadState, frame: &CodedFrame) -> DecoderErrorOr<()> {
+        if frame.encrypted_sample().is_some() {
+            return Err(DecoderError::with_description(
+                DecoderErrorCategory::WaitingForKey,
+                "Encrypted audio is waiting for a usable key",
+            ));
+        }
         assert!(decode_thread.frame_awaiting_decoder_replacement.is_none());
         if frame.new_codec_configuration().is_some() {
             decode_thread.codec = parsed_codec_for_coded_frame(frame, self.track.parsed_codec());
@@ -716,7 +722,18 @@ impl ThreadData {
                 .is_none_or(|error| !is_stream_control_flow(error.category()))
         );
 
-        assert!(status == PipelineStatus::EndOfStream || status == PipelineStatus::Error);
+        let status = if error
+            .as_ref()
+            .is_some_and(|error| error.category() == DecoderErrorCategory::WaitingForKey)
+        {
+            PipelineStatus::Blocked
+        } else {
+            status
+        };
+        assert!(matches!(
+            status,
+            PipelineStatus::EndOfStream | PipelineStatus::Error | PipelineStatus::Blocked
+        ));
         state.current_halting_status = status;
         if status == PipelineStatus::Error {
             decode_thread.replacement_decoder = None;

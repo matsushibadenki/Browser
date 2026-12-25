@@ -19,6 +19,7 @@ use crate::containers::isobmff::streamer::Streamer;
 use crate::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr};
 use crate::decoder_try_alloc;
 use crate::limits::MAX_CODEC_CONFIGURATION_SIZE;
+use crate::sample_encryption::{InitializationVector, SampleEncryption, Subsample};
 use ak::dbgln;
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -50,6 +51,18 @@ const DATA_REFERENCE_IS_SELF_CONTAINED: u32 = 0x1;
 const COMPOSITION_OFFSET_BOX: FourCC = FourCC::from_characters(b"ctts");
 const COMPACT_SAMPLE_SIZE_BOX: FourCC = FourCC::from_characters(b"stz2");
 const SYNC_SAMPLE_BOX: FourCC = FourCC::from_characters(b"stss");
+const ENCRYPTED_AUDIO_SAMPLE_ENTRY: FourCC = FourCC::from_characters(b"enca");
+const ENCRYPTED_VIDEO_SAMPLE_ENTRY: FourCC = FourCC::from_characters(b"encv");
+const PROTECTION_SCHEME_INFORMATION_BOX: FourCC = FourCC::from_characters(b"sinf");
+const ORIGINAL_FORMAT_BOX: FourCC = FourCC::from_characters(b"frma");
+const SCHEME_TYPE_BOX: FourCC = FourCC::from_characters(b"schm");
+const SCHEME_INFORMATION_BOX: FourCC = FourCC::from_characters(b"schi");
+const TRACK_ENCRYPTION_BOX: FourCC = FourCC::from_characters(b"tenc");
+const SAMPLE_ENCRYPTION_BOX: FourCC = FourCC::from_characters(b"senc");
+const SAMPLE_GROUP_DESCRIPTION_BOX: FourCC = FourCC::from_characters(b"sgpd");
+const SAMPLE_TO_GROUP_BOX: FourCC = FourCC::from_characters(b"sbgp");
+const CENC_SCHEME: FourCC = FourCC::from_characters(b"cenc");
+const SAMPLE_ENCRYPTION_INFORMATION_GROUP: FourCC = FourCC::from_characters(b"seig");
 
 // A box may only extend to the end of the file if it is in a top-level container (ISO/IEC 14496-12 § 4.2), which
 // only the caller that read its header knows.
@@ -416,7 +429,9 @@ impl Reader {
         let mut fragment_duration: Option<u64> = None;
 
         Self::parse_child_boxes(streamer, header, IsTopLevel::Yes, |streamer, child| {
-            if child.r#type == MOVIE_HEADER_BOX {
+            if child.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                movie.pssh.collect(streamer, child)?;
+            } else if child.r#type == MOVIE_HEADER_BOX {
                 let full_box = Self::read_full_box_header(streamer)?;
                 if full_box.version == 0 {
                     // creation_time and modification_time
@@ -996,6 +1011,32 @@ impl Reader {
             }
         }
 
+        if matches!(
+            entry.format,
+            ENCRYPTED_AUDIO_SAMPLE_ENTRY | ENCRYPTED_VIDEO_SAMPLE_ENTRY
+        ) {
+            let box_start = streamer.position();
+            let mut protection = None;
+            Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
+                if child.r#type == PROTECTION_SCHEME_INFORMATION_BOX {
+                    if protection.is_some() {
+                        return Err(DecoderError::corrupted("Duplicate sample entry protection information"));
+                    }
+                    protection = Some(Self::parse_sample_entry_protection(streamer, child)?);
+                }
+                Ok(ControlFlow::Continue(()))
+            })?;
+            let Some((format, encryption)) = protection else {
+                return Err(DecoderError::corrupted(
+                    "Encrypted sample entry without protection information",
+                ));
+            };
+            entry.format = format;
+            entry.codec_id = codec_id_from_sample_entry_format(format);
+            entry.encryption = Some(encryption);
+            streamer.seek_to_position(box_start)?;
+        }
+
         let mut color_from_colour_information_box: Option<CodingIndependentCodePoints> = None;
         Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
             let content_size = child.content_size.unwrap();
@@ -1200,12 +1241,138 @@ impl Reader {
         streamer.read_bytes(size)
     }
 
+    fn parse_sample_entry_protection(
+        streamer: &mut Streamer<'_>,
+        header: &BoxHeader,
+    ) -> DecoderErrorOr<(FourCC, TrackEncryption)> {
+        let mut format = None;
+        let mut scheme = None;
+        let mut encryption = None;
+        Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
+            if child.r#type == ORIGINAL_FORMAT_BOX {
+                if format.is_some() || child.content_size != Some(4) {
+                    return Err(DecoderError::corrupted("Invalid CENC original format box"));
+                }
+                format = Some(streamer.read_four_cc()?);
+            } else if child.r#type == SCHEME_TYPE_BOX {
+                if scheme.is_some() || child.content_size.unwrap_or(0) < 12 {
+                    return Err(DecoderError::corrupted("Invalid protection scheme type box"));
+                }
+                if Self::read_full_box_header(streamer)?.version != 0 {
+                    return Err(DecoderError::not_implemented());
+                }
+                scheme = Some(streamer.read_four_cc()?);
+            } else if child.r#type == SCHEME_INFORMATION_BOX {
+                Self::parse_child_boxes(streamer, child, IsTopLevel::No, |streamer, child| {
+                    if child.r#type == TRACK_ENCRYPTION_BOX {
+                        if encryption.is_some() || child.content_size.unwrap_or(0) < 24 {
+                            return Err(DecoderError::corrupted("Invalid track encryption box"));
+                        }
+                        let full_box = Self::read_full_box_header(streamer)?;
+                        let reserved = streamer.read_u16()?;
+                        let is_protected = streamer.read_u8()?;
+                        let iv_size = streamer.read_u8()?;
+                        if full_box.version != 0
+                            || full_box.flags != 0
+                            || reserved != 0
+                            || is_protected != 1
+                            || !matches!(iv_size, 8 | 16)
+                        {
+                            return Err(DecoderError::not_implemented());
+                        }
+                        encryption = Some(TrackEncryption {
+                            key_id: streamer.read_array()?,
+                            iv_size,
+                        });
+                    }
+                    Ok(ControlFlow::Continue(()))
+                })?;
+            }
+            Ok(ControlFlow::Continue(()))
+        })?;
+        let (Some(format), Some(scheme), Some(encryption)) = (format, scheme, encryption) else {
+            return Err(DecoderError::corrupted(
+                "Incomplete sample entry protection information",
+            ));
+        };
+        if scheme != CENC_SCHEME {
+            return Err(DecoderError::not_implemented());
+        }
+        Ok((format, encryption))
+    }
+
+    fn read_fragment_sample_encryption(
+        streamer: &mut Streamer<'_>,
+        header: &BoxHeader,
+        encryption: TrackEncryption,
+        runs: &mut [TrackRun],
+    ) -> DecoderErrorOr<()> {
+        const MAX_SAMPLES: usize = 65_536;
+        const MAX_METADATA_SIZE: usize = 16 * 1024 * 1024;
+        if !matches!(header.content_size, Some(8..=MAX_METADATA_SIZE)) {
+            return Err(DecoderError::corrupted("Invalid sample encryption box size"));
+        }
+        let full_box = Self::read_full_box_header(streamer)?;
+        if full_box.version != 0 || full_box.flags & !2 != 0 {
+            return Err(DecoderError::not_implemented());
+        }
+        let count = streamer.read_u32()? as usize;
+        let end = header.end_position().expect("sample encryption has a bounded size");
+        let remaining = |streamer: &Streamer<'_>| end.saturating_sub(streamer.position());
+        let minimum = usize::from(encryption.iv_size) + if full_box.flags & 2 != 0 { 2 } else { 0 };
+        let sample_count = runs.iter().map(|run| u64::from(run.sample_count)).sum::<u64>();
+        if count > MAX_SAMPLES || count as u64 != sample_count || count > remaining(streamer) / minimum {
+            return Err(DecoderError::corrupted("Invalid CENC sample count"));
+        }
+        for run in runs {
+            decoder_try_alloc!(run.sample_encryption.try_reserve_exact(run.sample_count as usize));
+            for index in 0..run.sample_count {
+                if remaining(streamer) < minimum {
+                    return Err(DecoderError::corrupted("Truncated CENC sample encryption metadata"));
+                }
+                let initialization_vector = match encryption.iv_size {
+                    8 => InitializationVector::EightBytes(streamer.read_array()?),
+                    16 => InitializationVector::SixteenBytes(streamer.read_array()?),
+                    _ => unreachable!("track encryption validates the IV size"),
+                };
+                let mut subsamples = Vec::new();
+                if full_box.flags & 2 != 0 {
+                    let subsample_count = usize::from(streamer.read_u16()?);
+                    if subsample_count > remaining(streamer) / 6 {
+                        return Err(DecoderError::corrupted("Truncated CENC subsample table"));
+                    }
+                    decoder_try_alloc!(subsamples.try_reserve_exact(subsample_count));
+                    for _ in 0..subsample_count {
+                        subsamples.push(Subsample {
+                            clear_bytes: streamer.read_u16()?,
+                            encrypted_bytes: streamer.read_u32()?,
+                        });
+                    }
+                }
+                let sample = SampleEncryption {
+                    key_id: encryption.key_id,
+                    initialization_vector,
+                    subsamples: subsamples.into_boxed_slice(),
+                };
+                sample.validate_size(run.size_of_sample(index) as usize)?;
+                run.sample_encryption.push(Arc::new(sample));
+            }
+        }
+        if streamer.position() != end {
+            return Err(DecoderError::corrupted(
+                "Unexpected bytes in CENC sample encryption box",
+            ));
+        }
+        Ok(())
+    }
+
     // Resolves every sample described by the fragment's Track Run Boxes into a position within the stream and a
     // timestamp, using the contexts sourced from the Movie Box that the fragment belongs to.
     pub fn parse_movie_fragment_box(
         streamer: &mut Streamer<'_>,
         header: &BoxHeader,
         contexts: &TrackFragmentContexts,
+        protected_tracks: Option<&TrackEntries>,
     ) -> DecoderErrorOr<MovieFragment> {
         let mut fragment = MovieFragment::default();
         let mut addressing = MovieFragmentAddressing {
@@ -1215,7 +1382,9 @@ impl Reader {
         let mut found_movie_fragment_header = false;
 
         Self::parse_child_boxes(streamer, header, IsTopLevel::Yes, |streamer, child| {
-            if child.r#type == MOVIE_FRAGMENT_HEADER_BOX {
+            if child.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                fragment.pssh.collect(streamer, child)?;
+            } else if child.r#type == MOVIE_FRAGMENT_HEADER_BOX {
                 if found_movie_fragment_header {
                     return Err(DecoderError::corrupted(
                         "Movie Fragment box contains multiple Movie Fragment Header boxes",
@@ -1236,7 +1405,14 @@ impl Reader {
                         "Track Fragment box appeared before the Movie Fragment Header box",
                     ));
                 }
-                Self::parse_track_fragment_box(streamer, child, &mut addressing, contexts, &mut fragment)?;
+                Self::parse_track_fragment_box(
+                    streamer,
+                    child,
+                    &mut addressing,
+                    contexts,
+                    protected_tracks,
+                    &mut fragment,
+                )?;
             }
             Ok(ControlFlow::Continue(()))
         })?;
@@ -1275,6 +1451,7 @@ impl Reader {
         header: &BoxHeader,
         addressing: &mut MovieFragmentAddressing,
         contexts: &TrackFragmentContexts,
+        protected_tracks: Option<&TrackEntries>,
         fragment: &mut MovieFragment,
     ) -> DecoderErrorOr<()> {
         let is_first_track_fragment = addressing.track_fragment_count == 0;
@@ -1289,6 +1466,9 @@ impl Reader {
         let mut found_track_fragment_header = false;
         let mut found_decode_time = false;
         let mut is_first_track_run = true;
+        let first_run_index = fragment.track_runs.len();
+        let mut sample_encryption_header = None;
+        let mut uses_encryption_sample_groups = false;
 
         Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
             if child.r#type == TRACK_FRAGMENT_HEADER_BOX {
@@ -1541,6 +1721,15 @@ impl Reader {
                     next_sample_decode_time.saturating_add(ak::math::clamp_to::<i64, _>(total_duration));
                 decoder_try_alloc!(fragment.track_runs.try_reserve(1));
                 fragment.track_runs.push(run);
+            } else if child.r#type == SAMPLE_ENCRYPTION_BOX {
+                if sample_encryption_header.replace(*child).is_some() {
+                    return Err(DecoderError::corrupted("Duplicate Sample Encryption box"));
+                }
+            } else if matches!(child.r#type, SAMPLE_GROUP_DESCRIPTION_BOX | SAMPLE_TO_GROUP_BOX)
+                && child.content_size.unwrap_or(0) >= 8
+            {
+                Self::read_full_box_header(streamer)?;
+                uses_encryption_sample_groups |= streamer.read_four_cc()? == SAMPLE_ENCRYPTION_INFORMATION_GROUP;
             }
             Ok(ControlFlow::Continue(()))
         })?;
@@ -1551,6 +1740,31 @@ impl Reader {
             ));
         }
 
+        let encryption = protected_tracks
+            .and_then(|tracks| tracks.get(track_id))
+            .and_then(|track| track.sample_entry_for_description_index(defaults.sample_description_index))
+            .and_then(|entry| entry.encryption);
+        let runs = &mut fragment.track_runs[first_run_index..];
+        if uses_encryption_sample_groups {
+            return Err(DecoderError::not_implemented());
+        }
+        match (encryption, sample_encryption_header) {
+            (Some(encryption), Some(header)) => {
+                let position = streamer.position();
+                streamer.seek_to_position(header.content_position)?;
+                Self::read_fragment_sample_encryption(streamer, &header, encryption, runs)?;
+                streamer.seek_to_position(position)?;
+            }
+            (Some(_), None) if runs.iter().any(|run| run.sample_count != 0) => {
+                return Err(DecoderError::not_implemented());
+            }
+            (None, Some(_)) => {
+                return Err(DecoderError::corrupted(
+                    "Sample encryption without a protected track description",
+                ));
+            }
+            _ => {}
+        }
         addressing.previous_track_fragment_data_end = next_track_run_position;
         fragment.all_track_fragments_have_decode_times &= found_decode_time;
         Ok(())

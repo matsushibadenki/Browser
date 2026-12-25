@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<script src="include.js"></script>
+<script>
+    promiseTest(async () => {
+        const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{
+            initDataTypes: ["keyids"],
+            videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.4d401e"' }],
+        }]);
+        const keys = await access.createMediaKeys();
+        const session = keys.createSession();
+        const statuses = session.keyStatuses;
+        const id = "AAAAAAAAAAAAAAAAAAAAAA";
+        const encode = value => new TextEncoder().encode(JSON.stringify(value));
+        println(`New session: ${session.sessionId === ""}, expiration: ${Number.isNaN(session.expiration)}`);
+        println(`Server certificate used: ${await keys.setServerCertificate(new Uint8Array([1]))}`);
+
+        const message = new Promise(resolve => session.onmessage = resolve);
+        await session.generateRequest("keyids", encode({ kids: [id] }));
+        const event = await message;
+        const request = JSON.parse(new TextDecoder().decode(event.message));
+        println(`Request: ${event instanceof MediaKeyMessageEvent}, ${event.messageType}, ${request.type}, ${request.kids[0] === id}`);
+        println(`Session ID assigned: ${session.sessionId.length > 0}`);
+        try {
+            await session.update(encode({ keys: [{ kty: "oct", kid: id, k: "bad" }] }));
+        } catch (error) {
+            println(`Malformed license: ${error.name}, key count: ${statuses.size}`);
+        }
+
+        const change = new Promise(resolve => session.onkeystatuseschange = resolve);
+        await session.update(encode({ keys: [{ kty: "oct", kid: id, k: id }], type: "temporary" }));
+        await change;
+        const idBytes = new Uint8Array(16);
+        const [[iteratedId, status]] = [...statuses];
+        new Uint8Array(iteratedId)[0] = 1;
+        println(`License: ${statuses.size}, ${statuses.has(idBytes)}, ${statuses.get(idBytes)}, ${status}`);
+        println(`Missing key: ${statuses.get(new Uint8Array([1]))}`);
+
+        await session.remove();
+        println(`Keys after remove: ${statuses.size}`);
+        await session.close();
+        println(`Closed: ${await session.closed}, keys: ${statuses.size}`);
+        try {
+            await session.generateRequest("keyids", encode({ kids: [id] }));
+        } catch (error) {
+            println(`Closed session reuse: ${error.name}`);
+        }
+    });
+</script>

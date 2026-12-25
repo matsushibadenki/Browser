@@ -110,6 +110,8 @@ constexpr StringView decoder_error_category_to_string(DecoderErrorCategory categ
         return "UnrecognizedFormat"sv;
     case DecoderErrorCategory::NeedsResubmission:
         return "NeedsResubmission"sv;
+    case DecoderErrorCategory::WaitingForKey:
+        return "WaitingForKey"sv;
     }
     return "Invalid"sv;
 }

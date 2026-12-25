@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+use super::pssh::PsshBoxes;
 use crate::codec_id::CodecID;
 use crate::codec_parameters::ParsedCodec;
 use crate::color::coding_independent_code_points::CodingIndependentCodePoints;
@@ -82,6 +83,7 @@ pub struct SampleEntry {
     pub parsed_codec: Option<ParsedCodec>,
     pub video: Option<VideoSampleData>,
     pub audio: Option<AudioSampleData>,
+    pub encryption: Option<TrackEncryption>,
 }
 
 impl Default for SampleEntry {
@@ -93,8 +95,15 @@ impl Default for SampleEntry {
             parsed_codec: None,
             video: None,
             audio: None,
+            encryption: None,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TrackEncryption {
+    pub key_id: [u8; 16],
+    pub iv_size: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,6 +225,7 @@ pub type TrackEntries = InsertionOrderedMap<u32, Arc<TrackEntry>>;
 
 #[derive(Clone, Debug)]
 pub struct Movie {
+    pub pssh: PsshBoxes,
     pub timescale: u32,
     pub duration: Option<u64>,
     pub has_movie_extends_box: bool,
@@ -225,6 +235,7 @@ pub struct Movie {
 impl Default for Movie {
     fn default() -> Self {
         Self {
+            pssh: PsshBoxes::default(),
             timescale: 1,
             duration: None,
             has_movie_extends_box: false,
@@ -287,6 +298,7 @@ pub struct TrackRun {
     pub sample_sizes: Vec<u32>,
     pub sample_flags: Vec<u32>,
     pub sample_composition_time_offsets: Vec<i64>,
+    pub sample_encryption: Vec<Arc<crate::sample_encryption::SampleEncryption>>,
 }
 
 impl Default for TrackRun {
@@ -305,6 +317,7 @@ impl Default for TrackRun {
             sample_sizes: Vec::new(),
             sample_flags: Vec::new(),
             sample_composition_time_offsets: Vec::new(),
+            sample_encryption: Vec::new(),
         }
     }
 }
@@ -366,6 +379,7 @@ impl TrackRun {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MovieFragment {
+    pub pssh: PsshBoxes,
     pub sequence_number: u32,
     pub track_fragment_count: usize,
     pub uses_movie_fragment_relative_addressing: bool,
@@ -376,6 +390,7 @@ pub struct MovieFragment {
 impl Default for MovieFragment {
     fn default() -> Self {
         Self {
+            pssh: PsshBoxes::default(),
             sequence_number: 0,
             track_fragment_count: 0,
             uses_movie_fragment_relative_addressing: false,

@@ -105,6 +105,7 @@ pub enum Command {
     SetReachedEndOfStream(commands::SetReachedEndOfStream),
 }
 
+pub type EncryptionInitDataCallback = Box<dyn FnMut(Vec<u8>)>;
 pub type DurationChangeCallback = Box<dyn FnMut(f64)>;
 pub type InitializationSegmentCallback = Box<dyn FnMut(InitializationSegmentData)>;
 pub type AppendErrorCallback = Box<dyn FnMut()>;
@@ -139,6 +140,7 @@ pub struct SourceBufferProcessor {
     demuxer: Option<Arc<SourceBufferDemuxer>>,
 
     duration_change_callback: Option<DurationChangeCallback>,
+    encryption_init_data_callback: Option<EncryptionInitDataCallback>,
     first_initialization_segment_callback: Option<InitializationSegmentCallback>,
     append_error_callback: Option<AppendErrorCallback>,
     coded_frame_processing_done_callback: Option<CodedFrameProcessingDoneCallback>,
@@ -204,6 +206,7 @@ impl SourceBufferProcessor {
             track_buffers: BTreeMap::new(),
             demuxer: None,
             duration_change_callback: None,
+            encryption_init_data_callback: None,
             first_initialization_segment_callback: None,
             append_error_callback: None,
             coded_frame_processing_done_callback: None,
@@ -372,6 +375,21 @@ impl SourceBufferProcessor {
         total
     }
 
+    pub fn set_encryption_init_data_callback(&mut self, callback: Option<EncryptionInitDataCallback>) {
+        self.encryption_init_data_callback = callback;
+    }
+
+    fn report_encryption_init_data(&mut self) {
+        let Some(parser) = self.parser.as_mut() else {
+            return;
+        };
+        for init_data in parser.take_encryption_init_data() {
+            if let Some(callback) = self.encryption_init_data_callback.as_mut() {
+                callback(init_data);
+            }
+        }
+    }
+
     pub fn set_duration_change_callback(&mut self, callback: Option<DurationChangeCallback>) {
         self.duration_change_callback = callback;
     }
@@ -435,6 +453,7 @@ impl SourceBufferProcessor {
             //    the [[input buffer]].
             {
                 let skip_result = self.run_parser_on_input_buffer(|parser, cursor| parser.skip_ignored_bytes(cursor));
+                self.report_encryption_init_data();
                 if let Err(error) = skip_result {
                     if error.category() == DecoderErrorCategory::EndOfStream {
                         break;
@@ -497,6 +516,8 @@ impl SourceBufferProcessor {
                     return SegmentParserLoopOutcome::AppendError;
                 }
 
+                self.report_encryption_init_data();
+
                 // 3. Remove the initialization segment bytes from the beginning of the [[input buffer]].
                 // AD-HOC: Removal costs a copy every time, so it is deferred until the loop exits.
 
@@ -532,6 +553,7 @@ impl SourceBufferProcessor {
                     if change_batch.is_none() {
                         change_batch = Some(ChangeBatch::new(self.demuxer.clone()));
                     }
+                    self.report_encryption_init_data();
                     self.run_coded_frame_processing(&mut parse_result.coded_frames);
 
                     // 3. If this SourceBuffer is full and cannot accept more media data, then set the [[buffer full

@@ -14,7 +14,8 @@ use crate::remote_media_stream::RemoteMediaStream;
 use crate::remote_source_buffer::RemoteSourceBuffer;
 use ak::time::{Duration, UnixDateTime};
 use libaudio_rust::playback_group_id::PlaybackGroupId;
-use libmedia_rust::decoder_error::DecoderError;
+use libmedia_rust::containers::isobmff::pssh::MAXIMUM_INIT_DATA_BYTES;
+use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory};
 use libmedia_rust::demuxer_scan_state::{CombinedScanState, DemuxerScanState};
 use libmedia_rust::gfx::Size;
 use libmedia_rust::media_source_extensions::MAXIMUM_SOURCE_BUFFERS_PER_PLAYBACK_SESSION;
@@ -48,6 +49,7 @@ pub type AddMediaSourcePromise = Promise<AddedTracks, DecoderError>;
 pub type PlaybackManagerCallback = Rc<dyn Fn()>;
 pub type DurationChangeCallback = Rc<dyn Fn(Duration)>;
 pub type SeekDecidedCallback = Rc<dyn Fn(SeekDecision)>;
+pub type EncryptionInitDataCallback = Rc<dyn Fn(Vec<u8>)>;
 pub type ErrorCallback = Rc<dyn Fn(DecoderError)>;
 pub type VideoResizeHandler = Rc<dyn Fn(Size<u32>)>;
 
@@ -130,6 +132,8 @@ pub struct RemotePlaybackManager {
     // range.
     on_seekable_ranges_change: CallbackSlot<PlaybackManagerCallback>,
     on_error: CallbackSlot<ErrorCallback>,
+    on_encryption_init_data: CallbackSlot<EncryptionInitDataCallback>,
+    on_waiting_for_key: CallbackSlot<PlaybackManagerCallback>,
 }
 
 fn call(callback: &CallbackSlot<PlaybackManagerCallback>) {
@@ -213,6 +217,8 @@ impl RemotePlaybackManager {
             on_seek_decided: CallbackSlot::new(),
             on_seekable_ranges_change: CallbackSlot::new(),
             on_error: CallbackSlot::new(),
+            on_encryption_init_data: CallbackSlot::new(),
+            on_waiting_for_key: CallbackSlot::new(),
         }
     }
 
@@ -289,6 +295,14 @@ impl RemotePlaybackManager {
 
     pub fn set_on_seekable_ranges_change(&self, callback: Option<PlaybackManagerCallback>) {
         self.on_seekable_ranges_change.set(callback);
+    }
+
+    pub fn set_on_encryption_init_data(&self, callback: Option<EncryptionInitDataCallback>) {
+        self.on_encryption_init_data.set(callback);
+    }
+
+    pub fn set_on_waiting_for_key(&self, callback: Option<PlaybackManagerCallback>) {
+        self.on_waiting_for_key.set(callback);
     }
 
     pub fn set_on_error(&self, callback: Option<ErrorCallback>) {
@@ -1142,7 +1156,30 @@ impl RemotePlaybackManager {
         self.dispatch_buffered_ranges_change();
     }
 
+    pub(crate) fn encryption_init_data_received(&self, source_buffer_id: Option<u64>, init_data: Vec<u8>) {
+        if init_data.is_empty() || init_data.len() > MAXIMUM_INIT_DATA_BYTES {
+            return;
+        }
+        if source_buffer_id.is_some_and(|id| {
+            self.source_buffers
+                .borrow()
+                .get(&id)
+                .is_none_or(|buffer| buffer.is_removed)
+        }) {
+            return;
+        }
+        if let Some(callback) = self.on_encryption_init_data.get() {
+            callback(init_data);
+        }
+    }
+
     pub(crate) fn error(&self, error: DecoderError) {
+        if error.category() == DecoderErrorCategory::WaitingForKey {
+            if let Some(callback) = self.on_waiting_for_key.get() {
+                callback();
+            }
+            return;
+        }
         self.dispatch_error(error);
     }
 

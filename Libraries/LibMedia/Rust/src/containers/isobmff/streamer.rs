@@ -23,7 +23,7 @@ impl<'a> Streamer<'a> {
         Self { stream_cursor }
     }
 
-    fn read_array<const N: usize>(&mut self) -> DecoderErrorOr<[u8; N]> {
+    pub(crate) fn read_array<const N: usize>(&mut self) -> DecoderErrorOr<[u8; N]> {
         let mut value = [0u8; N];
         let start = self.stream_cursor.position();
         let count = self.stream_cursor.read_into(&mut value)?;

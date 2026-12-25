@@ -25,6 +25,7 @@ use crate::incrementally_populated_stream::IncrementallyPopulatedStream;
 use crate::limits::{MAX_CODEC_CONFIGURATION_SIZE, MAX_METADATA_STRING_SIZE};
 use crate::media_stream::{Availability, MediaStream, MediaStreamCursor, ReadBlocked};
 use crate::readonly_bytes_cursor::ReadonlyBytesCursor;
+use crate::sample_encryption::{InitializationVector, Subsample};
 use crate::seek_mode::SeekMode;
 use crate::test_support::{hexadecimal, read_test_file};
 use crate::track::Track;
@@ -1476,7 +1477,107 @@ fn parse_fragment(bytes: &[u8]) -> DecoderErrorOr<crate::containers::isobmff::bo
     let mut cursor = ReadonlyBytesCursor::new(bytes);
     let mut streamer = Streamer::new(&mut cursor);
     let header = Reader::read_box_header(&mut streamer).unwrap();
-    Reader::parse_movie_fragment_box(&mut streamer, &header, &fragment_contexts())
+    Reader::parse_movie_fragment_box(&mut streamer, &header, &fragment_contexts(), None)
+}
+
+fn cenc_test_movie(encrypted_bytes: u32) -> (Vec<u8>, usize) {
+    let mut bytes = Vec::new();
+    append_video_movie(
+        &mut bytes,
+        b"encv",
+        &|bytes| {
+            append_av1_configuration_box(bytes);
+            let protection = begin_box(bytes, b"sinf");
+            let format = begin_box(bytes, b"frma");
+            append_four_cc(bytes, b"av01");
+            finish_box(bytes, format);
+            let scheme = begin_box(bytes, b"schm");
+            append_full_box_header(bytes, 0, 0);
+            append_four_cc(bytes, b"cenc");
+            append_u32(bytes, 0x0001_0000);
+            finish_box(bytes, scheme);
+            let information = begin_box(bytes, b"schi");
+            let encryption = begin_box(bytes, b"tenc");
+            append_full_box_header(bytes, 0, 0);
+            append_u16(bytes, 0);
+            bytes.extend_from_slice(&[1, 8]); // protected, 8-byte per-sample IV
+            bytes.extend_from_slice(&[0x42; 16]);
+            finish_box(bytes, encryption);
+            finish_box(bytes, information);
+            finish_box(bytes, protection);
+        },
+        ColourBoxOrder::None,
+        None,
+        true,
+    );
+    let fragment_start = bytes.len();
+    let fragment = begin_box(&mut bytes, b"moof");
+    append_movie_fragment_header(&mut bytes);
+    let track = begin_box(&mut bytes, b"traf");
+    let header = begin_box(&mut bytes, b"tfhd");
+    append_full_box_header(&mut bytes, 0, 0x020000);
+    append_u32(&mut bytes, 1);
+    finish_box(&mut bytes, header);
+    let run = begin_box(&mut bytes, b"trun");
+    append_full_box_header(&mut bytes, 0, 0x000201);
+    append_u32(&mut bytes, 1);
+    let offset_position = bytes.len();
+    append_u32(&mut bytes, 0);
+    append_u32(&mut bytes, 4);
+    finish_box(&mut bytes, run);
+    let encryption = begin_box(&mut bytes, b"senc");
+    append_full_box_header(&mut bytes, 0, 2);
+    append_u32(&mut bytes, 1);
+    bytes.extend_from_slice(&[0x15; 8]);
+    append_u16(&mut bytes, 1);
+    append_u16(&mut bytes, 1);
+    append_u32(&mut bytes, encrypted_bytes);
+    finish_box(&mut bytes, encryption);
+    finish_box(&mut bytes, track);
+    finish_box(&mut bytes, fragment);
+    let data = begin_box(&mut bytes, b"mdat");
+    let offset = (bytes.len() - fragment_start) as u32;
+    patch_u32(&mut bytes, offset_position, offset);
+    bytes.extend_from_slice(&[1, 2, 3, 4]);
+    finish_box(&mut bytes, data);
+    (bytes, fragment_start)
+}
+
+#[test]
+fn cenc_fragment_yields_a_protected_sample() {
+    let (bytes, _) = cenc_test_movie(3);
+    let demuxer = create_demuxer(IncrementallyPopulatedStream::create_from_data(&bytes));
+    let (_, mut reader) = video_track_reader(&demuxer);
+    let frame = reader.get_next_sample_for_track().unwrap();
+    assert_eq!(frame.codec_id(), CodecID::AV1);
+    assert!(frame.data().is_empty());
+    assert_eq!(frame.encoded_byte_count(), 4);
+    let sample = frame.encrypted_sample().unwrap();
+    assert_eq!(sample.ciphertext.as_ref(), &[1, 2, 3, 4]);
+    assert_eq!(sample.encryption.key_id, [0x42; 16]);
+    assert_eq!(
+        sample.encryption.initialization_vector,
+        InitializationVector::EightBytes([0x15; 8])
+    );
+    assert_eq!(
+        sample.encryption.subsamples.as_ref(),
+        &[Subsample {
+            clear_bytes: 1,
+            encrypted_bytes: 3
+        }]
+    );
+}
+
+#[test]
+fn cenc_fragment_refuses_inconsistent_subsample_lengths() {
+    let (bytes, fragment_start) = cenc_test_movie(4);
+    let movie = parse_movie(&bytes).unwrap();
+    let mut cursor = ReadonlyBytesCursor::new(&bytes[fragment_start..]);
+    let mut streamer = Streamer::new(&mut cursor);
+    let header = Reader::read_box_header(&mut streamer).unwrap();
+    let error = Reader::parse_movie_fragment_box(&mut streamer, &header, &fragment_contexts(), Some(&movie.tracks))
+        .unwrap_err();
+    assert_eq!(error.category(), DecoderErrorCategory::Corrupted);
 }
 
 #[test]

@@ -443,7 +443,18 @@ impl ThreadData {
                 .is_none_or(|error| !is_stream_control_flow(error.category()))
         );
 
-        assert!(status == PipelineStatus::EndOfStream || status == PipelineStatus::Error);
+        let status = if error
+            .as_ref()
+            .is_some_and(|error| error.category() == DecoderErrorCategory::WaitingForKey)
+        {
+            PipelineStatus::Blocked
+        } else {
+            status
+        };
+        assert!(matches!(
+            status,
+            PipelineStatus::EndOfStream | PipelineStatus::Error | PipelineStatus::Blocked
+        ));
         state.current_halting_status = status;
         if status == PipelineStatus::Error {
             decode_thread.replacement_decoder = None;
@@ -780,6 +791,12 @@ impl ThreadData {
         frame: &CodedFrame,
         intent: DecodeIntent,
     ) -> DecoderErrorOr<()> {
+        if frame.encrypted_sample().is_some() {
+            return Err(DecoderError::with_description(
+                DecoderErrorCategory::WaitingForKey,
+                "Encrypted video is waiting for a usable key",
+            ));
+        }
         assert!(decode_thread.frame_awaiting_decoder_replacement.is_none());
         // The frames after one that was skipped for lacking an SPS start the decode sequence in its place.
         let frame_with_configuration;

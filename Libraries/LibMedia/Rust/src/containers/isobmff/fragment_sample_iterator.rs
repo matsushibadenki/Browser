@@ -5,10 +5,11 @@
  */
 
 use crate::containers::isobmff::boxes::{MovieFragment, SAMPLE_IS_NON_SYNC_SAMPLE};
+use crate::sample_encryption::SampleEncryption;
 use ak::time::Duration;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sample {
     pub track_id: u32,
     pub sample_description_index: u32,
@@ -18,6 +19,7 @@ pub struct Sample {
     pub is_sync_sample: bool,
     pub data_position: usize,
     pub data_size: usize,
+    pub encryption: Option<Arc<SampleEncryption>>,
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +68,7 @@ impl FragmentSampleIterator {
             is_sync_sample: (run.flags_of_sample(self.sample_index) & SAMPLE_IS_NON_SYNC_SAMPLE) == 0,
             data_position: self.data_position,
             data_size: run.size_of_sample(self.sample_index) as usize,
+            encryption: run.sample_encryption.get(self.sample_index as usize).cloned(),
         }
     }
 

@@ -7,10 +7,13 @@
 
 use ak::Utf16String;
 
+use super::clear_key_session::ClearKeySession;
 use super::encrypted_media_extensions::MediaKeyRestrictions;
-use super::media_key_system_access::MediaKeySystemConfiguration;
+use super::media_key_session::TemporaryLicenseSession;
+use super::media_key_system_access::{MediaKeySystemConfiguration, MediaKeysRequirement};
 
 pub(crate) trait KeySystem {
+    fn create_temporary_session(&self) -> Box<dyn TemporaryLicenseSession>;
     fn supports_init_data_type(&self, init_data_type: &Utf16String) -> bool;
     fn supports_encryption_scheme(&self, encryption_scheme: &Utf16String) -> bool;
     fn supports_robustness(&self, robustness: &Utf16String) -> bool;
@@ -28,12 +31,16 @@ pub(crate) trait KeySystem {
 pub(crate) struct ClearKeySystem;
 
 impl KeySystem for ClearKeySystem {
+    fn create_temporary_session(&self) -> Box<dyn TemporaryLicenseSession> {
+        Box::new(ClearKeySession::default())
+    }
+
     // https://w3c.github.io/encrypted-media/#clear-key-behavior
     fn supports_init_data_type(&self, init_data_type: &Utf16String) -> bool {
         // Implementations SHOULD support the "keyids" type
-        // TODO: Implementations MAY support any combination of registered Initialization Data Types
+        // Clear Key also understands the Common SystemID in CENC initialization data.
         // https://www.w3.org/TR/eme-initdata-registry/
-        const REGISTERED_INIT_DATA_TYPES: [&str; 1] = ["keyids"];
+        const REGISTERED_INIT_DATA_TYPES: [&str; 2] = ["keyids", "cenc"];
 
         REGISTERED_INIT_DATA_TYPES
             .iter()
@@ -58,10 +65,11 @@ impl KeySystem for ClearKeySystem {
         _media_types: &str,
         _encryption_scheme: Option<&Utf16String>,
         _robustness: &Utf16String,
-        _accumulated_configuration: &MediaKeySystemConfiguration,
+        accumulated_configuration: &MediaKeySystemConfiguration,
         _restrictions: &MediaKeyRestrictions,
     ) -> bool {
-        // FIXME: Do some checks here
-        true
+        // This implementation has no storage for persistent sessions and exposes no distinctive identifier.
+        accumulated_configuration.persistent_state != MediaKeysRequirement::Required
+            && accumulated_configuration.distinctive_identifier != MediaKeysRequirement::Required
     }
 }

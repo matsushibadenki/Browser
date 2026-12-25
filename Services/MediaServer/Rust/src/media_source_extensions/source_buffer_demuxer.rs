@@ -212,19 +212,22 @@ pub struct SourceBufferDemuxer {
 
 fn buffered_byte_count(frame: &CodedFrame) -> usize {
     let mut byte_count = SourceBufferDemuxer::BUFFERED_BYTES_PER_FRAME
-        .wrapping_add(frame.data().len())
+        .wrapping_add(frame.encoded_byte_count())
         .wrapping_add(frame.alpha_data().map_or(0, <[u8]>::len));
+    if let Some(sample) = frame.encrypted_sample() {
+        byte_count += mem::size_of::<libmedia_rust::coded_frame::EncryptedSample>()
+            + mem::size_of_val(&*sample.encryption)
+            + mem::size_of_val(sample.encryption.subsamples.as_ref());
+    }
     if let Some(configuration) = frame.new_codec_configuration() {
         byte_count = byte_count.wrapping_add(configuration.len());
     }
     byte_count
 }
 
-const _: () = assert!(mem::size_of::<CodedFrame>() <= SourceBufferDemuxer::BUFFERED_BYTES_PER_FRAME);
-
 impl SourceBufferDemuxer {
     // Every buffered frame is charged its own storage in addition to its data.
-    pub const BUFFERED_BYTES_PER_FRAME: usize = 136;
+    pub const BUFFERED_BYTES_PER_FRAME: usize = mem::size_of::<CodedFrame>();
 
     pub const fn buffered_ranges_policy() -> BufferedRangesPolicy {
         BufferedRangesPolicy::AllTracks

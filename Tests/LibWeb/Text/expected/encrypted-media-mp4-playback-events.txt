@@ -1,0 +1,11 @@
+Constructor defaults: true, true
+File initialization PSSH: true, true, cenc, 84
+File keys attached: true, paused notifications: 0
+File license request: license-request, temporary, 1, true
+File waiting: true, 1, true, true
+MSE fragment PSSH: true, true, cenc, 52
+MSE initialization PSSH: true, true, cenc, 84
+MSE keys attached: true, paused notifications: 0
+MSE license request: license-request, temporary, 1, true
+MSE waiting: true, 1, true, true
+Cross-origin initialization data redacted: true, true, true

@@ -1,0 +1,12 @@
+Harness status: OK
+
+Found 7 tests
+
+7 Pass
+Pass	org.w3.clearkey test MediaKeySession generateRequest() exceptions.
+Pass	org.w3.clearkey test MediaKeySession load() exceptions.
+Pass	org.w3.clearkey test if MediaKeySession generateRequest() resolves for various sessions
+Pass	org.w3.clearkey test MediaKeySession update() exceptions.
+Pass	org.w3.clearkey test MediaKeySession close() exceptions.
+Pass	org.w3.clearkey test MediaKeySession remove() exceptions.
+Pass	org.w3.clearkey test MediaKeySession attribute syntax.

@@ -1,0 +1,23 @@
+// https://www.w3.org/TR/encrypted-media/#mediakeysession-interface
+[Exposed=Window, SecureContext, ImplementedIn=Rust]
+interface MediaKeySession : EventTarget {
+    readonly attribute DOMString sessionId;
+    readonly attribute unrestricted double expiration;
+    readonly attribute Promise<MediaKeySessionClosedReason> closed;
+    readonly attribute MediaKeyStatusMap keyStatuses;
+    attribute EventHandler onkeystatuseschange;
+    attribute EventHandler onmessage;
+    [CreatesPromise] Promise<undefined> generateRequest(DOMString initDataType, BufferSource initData);
+    [CreatesPromise] Promise<boolean> load(DOMString sessionId);
+    [CreatesPromise] Promise<undefined> update(BufferSource response);
+    [CreatesPromise] Promise<undefined> close();
+    [CreatesPromise] Promise<undefined> remove();
+};
+
+enum MediaKeySessionClosedReason {
+    "internal-error",
+    "closed-by-application",
+    "release-acknowledged",
+    "hardware-context-reset",
+    "resource-evicted"
+};

@@ -8994,6 +8994,7 @@ name = "libweb_bindings_rust"
 version = "0.1.0"
 dependencies = [
  "ak",
+ "base64",
  "encoding_rs",
  "indexmap",
  "ladybird_allocator",
@@ -9021,8 +9022,10 @@ dependencies = [
  "libweb_rust",
  "libwebcommon_rust",
  "rustc-demangle",
+ "serde",
  "serde_json",
  "smallvec",
+ "zeroize",
 ]
 
 [[package]]

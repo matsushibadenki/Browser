@@ -9,16 +9,18 @@
 use core::ffi::c_void;
 
 use ak::Utf16String;
-use libjs_rust::api::{Date, Object, Value};
+use libjs_rust::api::{Date, Gc, Object, Realm, Trace, Value};
 use libweb_rust::dom::bindings::{
     self as dom_bindings, HookException, MediaException, MediaFlag, MediaNumber, MediaSteps,
 };
 
 use crate::bindings::conversions::UsvString;
 use crate::bindings::dom_node::{DomNode, hook_exception};
-use crate::bindings::interface::{Ref, cell_from_abi, cell_into_abi};
+use crate::bindings::interface::{Ref, cell_from_abi, cell_into_abi, with_temporary_execution_context_and_callbacks};
+use crate::bindings::promise::{TaskSource, queue_a_global_task};
 use crate::bindings::world::{self, BrandedCallContext, StoredPromise, ToWorldValue};
 use crate::bindings::{Exception, WebIdlResult};
+use crate::encrypted_media_extensions::media_keys::MediaKeys;
 use crate::file_api::blob::AnyBlob;
 use crate::html::text_track::{TextTrack, TextTrackKind};
 use crate::html::text_track_list::{self, TextTrackList};
@@ -51,6 +53,10 @@ enum MediaProviderKind {
 }
 
 unsafe extern "C" {
+    fn web_html_media_element_media_keys(element: *mut c_void) -> *mut c_void;
+    fn web_html_media_element_set_media_keys(element: *mut c_void, keys: *mut c_void);
+    fn web_html_media_element_is_attaching_media_keys(element: *mut c_void) -> bool;
+    fn web_html_media_element_set_attaching_media_keys(element: *mut c_void, attaching: bool);
     fn web_html_media_element_current_time(element: *mut c_void) -> f64;
     fn web_html_media_element_can_play_type(element: *mut c_void, r#type: usize) -> u8;
     fn web_html_media_element_timeline_offset(element: *mut c_void) -> f64;
@@ -63,6 +69,91 @@ unsafe extern "C" {
         provider: *mut c_void,
     ) -> bool;
     fn web_html_media_element_text_tracks(element: *mut c_void) -> *mut c_void;
+}
+
+fn attached_media_keys(this: &DomNode) -> Option<Ref<MediaKeys>> {
+    // SAFETY: The receiver is a live media element and owns the returned MediaKeys cell, if any.
+    let cell = unsafe { web_html_media_element_media_keys(this.as_ptr()) };
+    (!cell.is_null()).then(|| unsafe { cell_from_abi(cell) })
+}
+
+pub(crate) fn media_keys(this: &DomNode, _: &BrandedCallContext<'_>) -> WebIdlResult<Option<Ref<MediaKeys>>> {
+    Ok(attached_media_keys(this))
+}
+
+#[derive(Clone, Trace)]
+struct MediaKeysAttachment {
+    element: DomNode,
+    keys: Option<Ref<MediaKeys>>,
+    realm: Gc<Realm>,
+    promise: StoredPromise,
+}
+
+/// https://www.w3.org/TR/encrypted-media-2/#dom-htmlmediaelement-setmediakeys
+pub(crate) fn set_media_keys(
+    this: &DomNode,
+    cx: &BrandedCallContext<'_>,
+    promise: StoredPromise,
+    keys: Option<Ref<MediaKeys>>,
+) -> WebIdlResult<()> {
+    let vm = cx.vm();
+    // SAFETY: The receiver is a live media element.
+    if unsafe { web_html_media_element_is_attaching_media_keys(this.as_ptr()) } {
+        promise.reject_with_exception(
+            vm,
+            Exception::Dom(
+                "InvalidStateError",
+                Utf16String::from_ascii(b"A MediaKeys attachment is already pending"),
+            ),
+        );
+        return Ok(());
+    }
+    if attached_media_keys(this).map(cell_into_abi) == keys.map(cell_into_abi) {
+        promise.resolve(vm, ());
+        return Ok(());
+    }
+
+    // SAFETY: The receiver is a live media element.
+    unsafe { web_html_media_element_set_attaching_media_keys(this.as_ptr(), true) };
+    let realm = cx.realm();
+    queue_a_global_task(
+        vm,
+        realm.global_object(),
+        TaskSource::DOMManipulation,
+        MediaKeysAttachment {
+            element: *this,
+            keys,
+            realm,
+            promise,
+        },
+        |vm, attachment| {
+            with_temporary_execution_context_and_callbacks(attachment.realm, || {
+                let MediaKeysAttachment {
+                    element, keys, promise, ..
+                } = attachment;
+                // SAFETY: The task keeps the media element alive.
+                unsafe { web_html_media_element_set_attaching_media_keys(element.as_ptr(), false) };
+                if keys.is_some_and(|keys| !keys.attach(&element)) {
+                    promise.reject_with_exception(
+                        vm,
+                        Exception::Dom(
+                            "QuotaExceededError",
+                            Utf16String::from_ascii(b"MediaKeys is already attached to another media element"),
+                        ),
+                    );
+                    return;
+                }
+                if let Some(previous) = attached_media_keys(&element) {
+                    previous.detach();
+                }
+                let cell = keys.map_or(core::ptr::null_mut(), cell_into_abi);
+                // SAFETY: The element and the optional MediaKeys cell are both live.
+                unsafe { web_html_media_element_set_media_keys(element.as_ptr(), cell) };
+                promise.resolve(vm, ());
+            });
+        },
+    );
+    Ok(())
 }
 
 fn flag(this: &DomNode, flag: MediaFlag) -> bool {

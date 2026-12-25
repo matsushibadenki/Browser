@@ -716,6 +716,8 @@ fn event_name_of_event_handler_content_attribute(
         fly_string_raw!("ondurationchange") => fly_string_raw!("durationchange"),
         fly_string_raw!("onemptied") => fly_string_raw!("emptied"),
         fly_string_raw!("onended") => fly_string_raw!("ended"),
+        fly_string_raw!("onencrypted") => fly_string_raw!("encrypted"),
+        fly_string_raw!("onwaitingforkey") => fly_string_raw!("waitingforkey"),
         fly_string_raw!("onerror") => fly_string_raw!("error"),
         fly_string_raw!("onfocus") => fly_string_raw!("focus"),
         fly_string_raw!("onfocusin") => fly_string_raw!("focusin"),
@@ -832,6 +834,14 @@ pub(crate) fn element_event_handler_attribute_changed(
     let Some(name) = event_name_of_event_handler_content_attribute(local_name, attributes) else {
         return;
     };
+
+    if matches!(
+        local_name,
+        fly_string_raw!("onencrypted") | fly_string_raw!("onwaitingforkey")
+    ) && !element.class_id().is_a(NodeClassId::HTMLMediaElement)
+    {
+        return;
+    }
 
     // 2. Let eventTarget be the result of determining the target of an event handler given element and localName.
     // 3. If eventTarget is null, then return.

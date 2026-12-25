@@ -1,0 +1,6 @@
+Harness status: OK
+
+Found 1 tests
+
+1 Pass
+Pass	update() with invalid response (longer than 64Kb characters) should fail.

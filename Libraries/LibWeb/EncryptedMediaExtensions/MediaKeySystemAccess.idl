@@ -3,7 +3,7 @@
 interface MediaKeySystemAccess {
     readonly attribute DOMString keySystem;
     MediaKeySystemConfiguration getConfiguration();
-    [FIXME] Promise<MediaKeys> createMediaKeys();
+    [CreatesPromise] Promise<MediaKeys> createMediaKeys();
 };
 
 // https://w3c.github.io/encrypted-media/#dom-mediakeysrequirement

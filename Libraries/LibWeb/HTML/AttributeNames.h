@@ -186,6 +186,7 @@ namespace AttributeNames {
     __ENUMERATE_HTML_ATTRIBUTE(ondurationchange, "ondurationchange")                               \
     __ENUMERATE_HTML_ATTRIBUTE(onemptied, "onemptied")                                             \
     __ENUMERATE_HTML_ATTRIBUTE(onended, "onended")                                                 \
+    __ENUMERATE_HTML_ATTRIBUTE(onencrypted, "onencrypted")                                         \
     __ENUMERATE_HTML_ATTRIBUTE(onerror, "onerror")                                                 \
     __ENUMERATE_HTML_ATTRIBUTE(onfocus, "onfocus")                                                 \
     __ENUMERATE_HTML_ATTRIBUTE(onfocusin, "onfocusin")                                             \
@@ -264,6 +265,7 @@ namespace AttributeNames {
     __ENUMERATE_HTML_ATTRIBUTE(onunload, "onunload")                                               \
     __ENUMERATE_HTML_ATTRIBUTE(onvolumechange, "onvolumechange")                                   \
     __ENUMERATE_HTML_ATTRIBUTE(onwaiting, "onwaiting")                                             \
+    __ENUMERATE_HTML_ATTRIBUTE(onwaitingforkey, "onwaitingforkey")                                 \
     __ENUMERATE_HTML_ATTRIBUTE(onwebkitanimationend, "onwebkitanimationend")                       \
     __ENUMERATE_HTML_ATTRIBUTE(onwebkitanimationiteration, "onwebkitanimationiteration")           \
     __ENUMERATE_HTML_ATTRIBUTE(onwebkitanimationstart, "onwebkitanimationstart")                   \

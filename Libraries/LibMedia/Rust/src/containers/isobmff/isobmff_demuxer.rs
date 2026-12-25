@@ -10,6 +10,7 @@ use crate::container_id::{ContainerID, ContainerMediaType, ContainerMimeType};
 use crate::containers::isobmff::box_types::*;
 use crate::containers::isobmff::boxes::{HandlerType, Movie, track_from_track_entry, track_type_from_handler_type};
 use crate::containers::isobmff::fragment_sample_iterator::Sample;
+use crate::containers::isobmff::pssh::PsshBoxes;
 use crate::containers::isobmff::reader::Reader;
 use crate::containers::isobmff::sample_iterator::SampleIterator;
 use crate::containers::isobmff::streamer::Streamer;
@@ -49,6 +50,7 @@ pub struct ISOBMFFDemuxer {
     stream: Arc<dyn MediaStream>,
     movie: Movie,
     movie_end: usize,
+    encryption_init_data: Vec<Vec<u8>>,
     earliest_possible_position: Duration,
     durations: Arc<Mutex<Durations>>,
     scan: Option<Arc<DemuxerScanThread>>,
@@ -66,7 +68,13 @@ impl ISOBMFFDemuxer {
             Ok(first)
                 if matches!(
                     first.r#type,
-                    FILE_TYPE_BOX | MOVIE_BOX | FREE_SPACE_BOX | MEDIA_DATA_BOX | SKIP_BOX | WIDE_ATOM
+                    FILE_TYPE_BOX
+                        | MOVIE_BOX
+                        | FREE_SPACE_BOX
+                        | MEDIA_DATA_BOX
+                        | SKIP_BOX
+                        | WIDE_ATOM
+                        | PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX
                 ) =>
             {
                 first
@@ -78,11 +86,18 @@ impl ISOBMFFDemuxer {
                 ));
             }
         };
+        let mut top_level_pssh = PsshBoxes::default();
         loop {
+            if header.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                top_level_pssh.collect(&mut stream, &header)?;
+            }
             if header.r#type == MOVIE_BOX {
                 let movie = Reader::parse_movie_box(&mut stream, &header)?;
                 let movie_end = header.end_position().unwrap_or(stream.position());
                 let mut demuxer = ISOBMFFDemuxer::new(source.clone(), movie, movie_end);
+                let mut init_data = top_level_pssh.into_groups();
+                init_data.append(&mut demuxer.encryption_init_data);
+                demuxer.encryption_init_data = init_data;
                 demuxer.earliest_possible_position = demuxer.find_earliest_possible_position();
                 demuxer.start_scan()?;
                 return Ok(Arc::new(demuxer));
@@ -103,7 +118,8 @@ impl ISOBMFFDemuxer {
         container == ContainerID::ISOBMFF && Reader::supports_codec(codec)
     }
 
-    fn new(stream: Arc<dyn MediaStream>, movie: Movie, movie_end: usize) -> Self {
+    fn new(stream: Arc<dyn MediaStream>, mut movie: Movie, movie_end: usize) -> Self {
+        let encryption_init_data = std::mem::take(&mut movie.pssh).into_groups();
         let mut durations = Durations {
             total: movie.duration_as_time().unwrap_or_default(),
             ..Durations::default()
@@ -121,6 +137,7 @@ impl ISOBMFFDemuxer {
             stream,
             movie,
             movie_end,
+            encryption_init_data,
             earliest_possible_position: Duration::zero(),
             durations: Arc::new(Mutex::new(durations)),
             scan: None,
@@ -298,7 +315,7 @@ fn find_seek_point(
             {
                 before = Some(SeekPoint {
                     iterator: iterator.clone(),
-                    sample,
+                    sample: sample.clone(),
                 });
             }
             if pts > target
@@ -308,7 +325,7 @@ fn find_seek_point(
             {
                 after = Some(SeekPoint {
                     iterator: iterator.clone(),
-                    sample,
+                    sample: sample.clone(),
                 });
             }
         }
@@ -345,7 +362,7 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
         if self.pending_sample.is_none() {
             self.pending_sample = self.iterator.next(&mut *self.cursor)?;
         }
-        let Some(sample) = self.pending_sample else {
+        let Some(sample) = self.pending_sample.as_ref() else {
             return Err(DecoderError::with_description(
                 DecoderErrorCategory::EndOfStream,
                 "No more ISO BMFF samples",
@@ -372,7 +389,7 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
         if sample.is_sync_sample || self.last_keyframe_decode_timestamp.is_none() {
             self.last_keyframe_decode_timestamp = Some(sample.decode_timestamp);
         }
-        let frame = CodedFrame::new(
+        let mut frame = CodedFrame::new(
             entry.codec_id,
             sample.presentation_timestamp,
             sample.decode_timestamp,
@@ -385,6 +402,12 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
             data,
             configuration,
         );
+        if let Some(encryption) = &sample.encryption {
+            frame.set_encryption(encryption.clone())?;
+        } else if entry.encryption.is_some() {
+            // Non-fragmented sample-table encryption is not parsed yet.
+            return Err(DecoderError::not_implemented());
+        }
         self.pending_sample = None;
         Ok(frame)
     }
@@ -417,8 +440,8 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
             return Ok(DemuxerSeekResult::KeptCurrentPosition);
         }
         self.iterator = point.iterator;
-        self.pending_sample = Some(point.sample);
         self.last_keyframe_decode_timestamp = Some(point.sample.decode_timestamp);
+        self.pending_sample = Some(point.sample);
         Ok(DemuxerSeekResult::MovedPosition)
     }
 
@@ -428,6 +451,10 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
 }
 
 impl Demuxer for ISOBMFFDemuxer {
+    fn encryption_init_data(&self) -> &[Vec<u8>] {
+        &self.encryption_init_data
+    }
+
     fn create_context_for_track(&self, track: &Track) -> DecoderErrorOr<Box<dyn DemuxerTrackReader>> {
         let cursor = self.stream.create_cursor();
         let iterator = SampleIterator::create(&self.movie, track.identifier() as u32, self.movie_end)?;

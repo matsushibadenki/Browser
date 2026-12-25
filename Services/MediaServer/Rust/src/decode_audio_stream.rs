@@ -190,6 +190,9 @@ pub fn decode_entire_audio_stream(
                 decoder.signal_end_of_stream();
             }
             Ok(sample) => {
+                if sample.encrypted_sample().is_some() {
+                    return Err(DecoderError::not_implemented());
+                }
                 if decoder.is_none() {
                     let Some(codec_initialization_data) = sample.new_codec_configuration() else {
                         return Err(DecoderError::with_description(

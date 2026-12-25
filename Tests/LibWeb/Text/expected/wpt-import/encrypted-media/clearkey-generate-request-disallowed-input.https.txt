@@ -1,0 +1,8 @@
+Harness status: OK
+
+Found 3 tests
+
+3 Pass
+Pass	org.w3.clearkey, temporary, keyids, initData longer than 64Kb characters
+Pass	org.w3.clearkey, temporary, keyids, invalid initdata (too short key ID)
+Pass	org.w3.clearkey, temporary, keyids, invalid initdata (too long key ID)

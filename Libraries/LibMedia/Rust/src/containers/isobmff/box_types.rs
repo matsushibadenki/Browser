@@ -44,6 +44,7 @@ pub const MOVIE_FRAGMENT_RANDOM_ACCESS_BOX: FourCC = FourCC::from_characters(b"m
 pub const EVENT_MESSAGE_BOX: FourCC = FourCC::from_characters(b"emsg");
 pub const BASE_LOCATION_BOX: FourCC = FourCC::from_characters(b"bloc");
 
+pub const PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX: FourCC = FourCC::from_characters(b"pssh");
 pub const MOVIE_BOX: FourCC = FourCC::from_characters(b"moov");
 pub const MOVIE_HEADER_BOX: FourCC = FourCC::from_characters(b"mvhd");
 pub const TRACK_BOX: FourCC = FourCC::from_characters(b"trak");
@@ -91,6 +92,7 @@ pub const fn is_top_level_box(r#type: FourCC) -> bool {
             | META_BOX
             | ADDITIONAL_METADATA_CONTAINER_BOX
             | MOVIE_FRAGMENT_RANDOM_ACCESS_BOX
+            | PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX
             | EVENT_MESSAGE_BOX
             | BASE_LOCATION_BOX
             | MOVIE_BOX

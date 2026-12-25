@@ -103,6 +103,14 @@ public:
     static constexpr size_t error_offset() { return offsetof(HTMLMediaElement, m_error); }
     void set_decoder_error(Utf16String error_message);
 
+    GC::Ptr<GC::Cell> media_keys_cell() const { return m_media_keys; }
+    void set_media_keys_cell(GC::Ptr<GC::Cell> keys) { m_media_keys = keys; }
+    bool is_attaching_media_keys() const { return m_attaching_media_keys; }
+    void set_attaching_media_keys(bool attaching) { m_attaching_media_keys = attaching; }
+    void queue_encrypted_event(ReadonlyBytes);
+    void encrypted_sample_waiting_for_key();
+    void update_key_waiting_event();
+
     Utf16String const& current_src() const { return m_media_core.current_src; }
 
     MediaProvider src_object() const;
@@ -428,6 +436,11 @@ private:
     // NB: Unlike the assigned media provider object, this is also set when a MediaSource is attached through a blob
     //     URL — so that the media element load algorithm can detach it.
     GC::Ptr<MediaSourceExtensions::MediaSource> m_attached_media_source;
+    GC::Ptr<GC::Cell> m_media_keys;
+    u64 m_eme_resource_generation { 0 };
+    bool m_attaching_media_keys { false };
+    bool m_encrypted_sample_waiting_for_key { false };
+    bool m_waiting_for_key_reported { false };
 
     // The current playback position as of the last possible-change check; empty until the first check
     // for each media resource.

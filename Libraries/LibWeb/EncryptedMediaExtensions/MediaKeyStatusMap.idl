@@ -1,0 +1,19 @@
+// https://www.w3.org/TR/encrypted-media/#mediakeystatusmap-interface
+[Exposed=Window, SecureContext, ImplementedIn=Rust]
+interface MediaKeyStatusMap {
+    iterable<BufferSource, MediaKeyStatus>;
+    readonly attribute unsigned long size;
+    boolean has(BufferSource keyId);
+    [ReturnsJSValue] (MediaKeyStatus or undefined) get(BufferSource keyId);
+};
+
+enum MediaKeyStatus {
+    "usable",
+    "expired",
+    "released",
+    "output-restricted",
+    "output-downscaled",
+    "usable-in-future",
+    "status-pending",
+    "internal-error"
+};
