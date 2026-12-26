@@ -148,11 +148,25 @@ pub(crate) fn set_media_keys(
                 let cell = keys.map_or(core::ptr::null_mut(), cell_into_abi);
                 // SAFETY: The element and the optional MediaKeys cell are both live.
                 unsafe { web_html_media_element_set_media_keys(element.as_ptr(), cell) };
+                MediaKeys::publish_for_element(&element, keys.as_ref().map(|keys| -> &MediaKeys { keys }));
                 promise.resolve(vm, ());
             });
         },
     );
     Ok(())
+}
+
+/// Install the currently attached MediaKeys on a newly created media playback session.
+///
+/// # Safety
+/// `element` is a live HTMLMediaElement on the main thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_eme_publish_media_keys(element: *mut c_void) {
+    // SAFETY: A live HTMLMediaElement is a node and its base is at the same address.
+    let element = unsafe { DomNode::from_ptr(element).unwrap() };
+    if let Some(keys) = attached_media_keys(&element) {
+        MediaKeys::publish_for_element(&element, Some(&keys));
+    }
 }
 
 fn flag(this: &DomNode, flag: MediaFlag) -> bool {

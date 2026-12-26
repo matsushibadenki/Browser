@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clear Key resumes MP4 playback after a seig key rotation</title>
+<link rel="help" href="https://www.w3.org/TR/encrypted-media-2/#wait-for-key">
+<link rel="help" href="https://www.w3.org/TR/eme-stream-mp4/">
+<script src="../resources/testharness.js"></script>
+<script src="../resources/testharnessreport.js"></script>
+<body>
+<script>
+    // Generated H.264 test patterns rotate keys after the first 16 samples (2 seconds).
+    const assets = "../../../../Assets/";
+    const type = 'video/mp4; codecs="avc1.42c00a"';
+    const keyIds = ["QkJCQkJCQkJCQkJCQkJCQg", "Q0NDQ0NDQ0NDQ0NDQ0NDQw"];
+    const keys = ["AAAAAAAAAAAAAAAAAAAAAA", "ExMTExMTExMTExMTExMTEw"];
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const once = (target, event) => new Promise(resolve =>
+        target.addEventListener(event, resolve, { once: true }));
+
+    async function addKey(t, mediaKeys, index, type, data, requestedKeyIds) {
+        const session = mediaKeys.createSession("temporary");
+        t.add_cleanup(() => session.close());
+        const request = once(session, "message");
+        await session.generateRequest(type, data);
+        const message = await request;
+        assert_equals(message.messageType, "license-request");
+        assert_array_equals(JSON.parse(decoder.decode(message.message)).kids, requestedKeyIds);
+        await session.update(encoder.encode(JSON.stringify({
+            keys: [{ kty: "oct", kid: keyIds[index], k: keys[index] }],
+            type: "temporary",
+        })));
+        assert_equals(session.keyStatuses.size, 1);
+    }
+
+    async function attachMediaSource(t, video, url) {
+        const response = await fetch(url);
+        assert_true(response.ok);
+        const bytes = await response.arrayBuffer();
+        const source = new MediaSource();
+        const opened = once(source, "sourceopen");
+        const objectURL = URL.createObjectURL(source);
+        t.add_cleanup(() => URL.revokeObjectURL(objectURL));
+        video.src = objectURL;
+        await opened;
+        const buffer = source.addSourceBuffer(type);
+        const appended = Promise.race([
+            once(buffer, "updateend"),
+            once(buffer, "error").then(() => { throw new Error("SourceBuffer failed to append the fixture"); }),
+        ]);
+        buffer.appendBuffer(bytes);
+        await appended;
+        assert_greater_than(buffer.buffered.end(0), 4);
+        source.endOfStream();
+    }
+
+    for (const scheme of ["cenc", "cbcs"]) {
+        for (const mse of [false, true]) {
+            promise_test(async t => {
+                const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{
+                    initDataTypes: ["cenc", "keyids"],
+                    videoCapabilities: [{ contentType: type, encryptionScheme: scheme }],
+                    sessionTypes: ["temporary"],
+                }]);
+                const mediaKeys = await access.createMediaKeys();
+                const video = document.createElement("video");
+                video.muted = true;
+                video.addEventListener("error", t.step_func(() => assert_unreached(video.error.message)), { once: true });
+                document.body.append(video);
+                t.add_cleanup(() => {
+                    video.removeAttribute("src");
+                    video.load();
+                    video.remove();
+                });
+                const frameAtOrAfter = time => new Promise(resolve => {
+                    const onFrame = (_, metadata) => {
+                        if (metadata.mediaTime >= time)
+                            resolve(metadata);
+                        else
+                            video.requestVideoFrameCallback(onFrame);
+                    };
+                    video.requestVideoFrameCallback(onFrame);
+                });
+                const firstFrame = frameAtOrAfter(0.5);
+                await video.setMediaKeys(mediaKeys);
+                const encrypted = once(video, "encrypted");
+                const fixture = assets + "eme-" + scheme + "-seig-" + (mse ? "fragment" : "progressive") + ".mp4";
+                if (mse)
+                    await attachMediaSource(t, video, fixture);
+                else
+                    video.src = fixture;
+                const init = await encrypted;
+                assert_equals(init.initDataType, "cenc");
+                const initialWait = once(video, "waitingforkey");
+                const playing = video.play();
+                await Promise.race([
+                    initialWait,
+                    playing.then(() => { throw new Error("Playback started without the first key"); }),
+                ]);
+                assert_equals(video.currentTime, 0);
+                const waits = [];
+                const waiting = new Promise(resolve => video.addEventListener("waitingforkey", event => {
+                    waits.push(video.currentTime);
+                    resolve(event);
+                }));
+                await addKey(t, mediaKeys, 0, init.initDataType, init.initData, keyIds);
+                await playing;
+                assert_equals((await firstFrame).width, 64);
+                assert_true((await waiting).isTrusted);
+                assert_greater_than(waits[0], 1.5, "The first key must play up to the rotation");
+                await new Promise(resolve => t.step_timeout(resolve, 150));
+                assert_less_than(video.currentTime, 2.25, "Playback must stop when the second key is missing");
+
+                const resumedFrame = frameAtOrAfter(2.5);
+                const secondKeyIds = [keyIds[1]];
+                await addKey(t, mediaKeys, 1, "keyids", encoder.encode(JSON.stringify({ kids: secondKeyIds })), secondKeyIds);
+                assert_equals((await resumedFrame).width, 64);
+                assert_equals(waits.length, 1);
+                assert_equals(video.error, null);
+                video.pause();
+            }, (mse ? "MSE " : "Direct ") + scheme + " waits at seig rotation and resumes with the next key");
+        }
+    }
+</script>

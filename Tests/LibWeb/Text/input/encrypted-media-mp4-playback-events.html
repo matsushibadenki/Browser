@@ -42,6 +42,8 @@
             const video = document.createElement("video");
             video.muted = true;
             document.body.appendChild(video);
+            // Explicitly request decoded output so this test does not race viewport-based video suspension.
+            const frame = new Promise(resolve => video.requestVideoFrameCallback(resolve));
             await video.setMediaKeys(keys);
             let waitingCount = 0;
             video.onwaitingforkey = () => waitingCount++;
@@ -81,18 +83,24 @@
             const play = video.play();
             const keyWaitEvent = await Promise.race([
                 waiting,
-                play.then(() => { throw new Error("Playback started without a key"); }),
+                play.then(() => {
+                    throw new Error(`${label} play resolved without a key at ${video.currentTime}s, readyState=${video.readyState}, ended=${video.ended}, seeking=${video.seeking}, duration=${video.duration}, error=${video.error?.message}`);
+                }),
             ]);
             println(`${label} waiting: ${keyWaitEvent.isTrusted}, ${waitingCount}, ${video.error === null}, ${video.currentTime === 0}`);
+            const ended = once(video, "ended");
+            await session.update(new TextEncoder().encode(JSON.stringify({
+                keys: [{ kty: "oct", kid: keyId, k: "AAAAAAAAAAAAAAAAAAAAAA" }],
+            })));
+            await play;
+            await frame;
+            await ended;
+            println(`${label} resumed: ${video.currentTime > 0}, ${video.error === null}, ${waitingCount}`);
             const src = video.src;
+            await session.close();
+            await video.setMediaKeys(null);
             video.removeAttribute("src");
             video.load();
-            await play.catch(error => {
-                if (error.name !== "AbortError")
-                    throw error;
-            });
-            await video.setMediaKeys(null);
-            await session.close();
             video.remove();
             if (source)
                 URL.revokeObjectURL(src);

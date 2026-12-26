@@ -213,7 +213,7 @@ impl Navigator {
             } = captures;
             with_temporary_execution_context_and_callbacks(realm, || {
                 // 1. If keySystem is not one of the Key Systems supported by the user agent, reject promise with a NotSupportedError. String comparison is case-sensitive.
-                if !is_supported_key_system(&key_system) {
+                if !is_supported_key_system(&key_system, &origin) {
                     promise.reject_with_exception(
                         vm,
                         Exception::Dom("NotSupportedError", Utf16String::from_ascii(b"Unsupported key system")),

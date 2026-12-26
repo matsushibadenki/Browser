@@ -105,6 +105,7 @@ void web_html_media_element_queue_time_update_event_if_due(HTMLMediaElement&);
 void web_html_media_element_text_track_mode_changed(HTMLMediaElement&);
 void web_html_media_element_queue_text_track_event_task(HTMLMediaElement&, TextTrackEventTask, GC::Cell* target, void* other);
 void web_html_media_element_queue_task(HTMLMediaElement&, GC::Cell*, void (*steps)(void*));
+void web_eme_publish_media_keys(HTMLMediaElement*);
 }
 
 class HTMLMediaElement::ActiveVideoSink {
@@ -2645,6 +2646,7 @@ void HTMLMediaElement::set_up_playback_manager_for_remote()
         }));
 
     DOM::RustFFI::rust_html_media_listen_to_playback_manager(this, DOM::RustFFI::PlaybackManagerSource::Remote);
+    web_eme_publish_media_keys(this);
 }
 
 // https://html.spec.whatwg.org/multipage/media.html#media-data-processing-steps-list
@@ -2752,6 +2754,7 @@ void HTMLMediaElement::set_up_playback_manager_for_local(GC::Ref<GC::Function<vo
     listen_for_playback_manager_errors();
 
     DOM::RustFFI::rust_html_media_listen_to_playback_manager(this, DOM::RustFFI::PlaybackManagerSource::MediaSource);
+    web_eme_publish_media_keys(this);
 }
 
 void HTMLMediaElement::queue_interrupted_fetch_steps()

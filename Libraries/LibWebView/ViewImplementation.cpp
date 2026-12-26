@@ -32,6 +32,9 @@
 #include <LibWebCommon/WebDriver/Screenshot.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/Application.h>
+#if defined(AK_OS_MACOS)
+#    include <LibWebView/CdmOutputRouteMonitorMac.h>
+#endif
 #include <LibWebView/CanonicalSessionHistoryEntry.h>
 #include <LibWebView/CrashReportOutbox.h>
 #include <LibWebView/CrashReportReview.h>
@@ -1482,6 +1485,13 @@ void ViewImplementation::reset_zoom()
 
 void ViewImplementation::set_display_metadata(Optional<u64> display_id, double maximum_frames_per_second, Optional<float> high_dynamic_range_headroom)
 {
+#if defined(AK_OS_MACOS)
+    if (m_display_id != display_id) {
+        traversable().for_each_hosting_page([](WebContentPage& page) {
+            cdm_window_display_changed(page.client().child_id());
+        });
+    }
+#endif
     m_display_id = display_id;
     m_maximum_frames_per_second = maximum_frames_per_second;
     m_high_dynamic_range_headroom = high_dynamic_range_headroom;

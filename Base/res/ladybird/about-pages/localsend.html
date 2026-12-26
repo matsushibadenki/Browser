@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalSend Settings</title>
+<link rel="stylesheet" href="resource://ladybird/about-pages/webui.css">
+</head>
+<body>
+<main>
+<h1>LocalSend</h1>
+<button id="preferences" type="button">LocalSend Settings</button>
+</main>
+<script>
+document.addEventListener("WebUILoaded", () => {
+    document.querySelector("#preferences").addEventListener("click", () => ladybird.sendMessage("openLocalSendSettings", null));
+});
+</script>
+</body>
+</html>

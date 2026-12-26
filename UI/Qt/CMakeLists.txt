@@ -50,6 +50,8 @@ add_library(ladybird_impl STATIC
     InputMethodUtils.cpp
     JavaScriptDialog.cpp
     LadybirdButton.cpp
+    LocalSendService.cpp
+    LocalSendDialog.cpp
     LocationEdit.cpp
     Menu.cpp
     NativeTextEditingLineEdit.cpp
@@ -103,7 +105,13 @@ if (NOT APPLE AND NOT ANDROID)
 endif()
 
 target_link_libraries(ladybird_impl PUBLIC Qt::Core Qt::Gui Qt::Widgets)
-target_link_libraries(ladybird_impl PRIVATE LibDatabase LibFileSystem LibUnicode ZLIB::ZLIB)
+target_link_libraries(ladybird_impl PRIVATE LibDatabase LibFileSystem LibUnicode ZLIB::ZLIB Qt::Network OpenSSL::SSL CURL::libcurl)
+if (BUILD_TESTING)
+    add_executable(test-local-send LocalSendService.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWeb/Fixtures/LocalSendQt.cpp")
+    target_link_libraries(test-local-send PRIVATE Qt::Network OpenSSL::SSL CURL::libcurl)
+    add_test(NAME test-local-send COMMAND test-local-send)
+    set_tests_properties(test-local-send PROPERTIES TIMEOUT 25)
+endif()
 if (TARGET Qt6::PrintSupport)
     target_link_libraries(ladybird_impl PRIVATE Qt::PrintSupport)
 endif()
@@ -324,7 +332,16 @@ else()
 endif()
 
 qt_add_executable(ladybird main.cpp ladybird.qrc)
+if (APPLE AND LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+    target_sources(ladybird_impl PRIVATE CdmFixtureWindow.mm)
+    set_source_files_properties(CdmFixtureWindow.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    set_property(SOURCE Application.cpp CdmFixtureWindow.mm APPEND PROPERTY COMPILE_DEFINITIONS LADYBIRD_ENABLE_CDM_SESSION_TESTS=1)
+endif()
 target_link_libraries(ladybird PRIVATE ladybird_impl)
+if (TARGET cdmprobeclient)
+    target_link_libraries(ladybird PRIVATE cdmprobeclient)
+    target_compile_definitions(ladybird PRIVATE LADYBIRD_HAS_CDM_PROBE=1)
+endif()
 
 if (LINUX AND TARGET TestUIQt)
     # TestUIQt also launches the browser offscreen. Static Qt needs the plugin in both executables.

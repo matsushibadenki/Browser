@@ -206,6 +206,14 @@ impl Layer {
         layer
     }
 
+    /// Hosts an opaque context supplied by the output process without mapping its buffers.
+    pub fn new_context_host(context: std::num::NonZeroU32) -> Self {
+        static CLASS: OnceLock<SystemClass> = OnceLock::new();
+        let host = Self::of_class(class_of_system(&CLASS, c"CALayerHost"));
+        set!(host, "setContextId:", context.get());
+        host
+    }
+
     /// A new `CABackdropLayer`, where the system has one.
     pub fn new_backdrop() -> Option<Self> {
         backdrop_layer_class().map(Self::of_class)

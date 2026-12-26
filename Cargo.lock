@@ -9188,11 +9188,13 @@ dependencies = [
  "ladybird_build_support",
  "libaudio_rust",
  "libcore_rust",
+ "libcrypto_rust",
  "libipc_rust",
  "libmedia_rust",
  "libmediadecoders_rust",
  "rustc-demangle",
  "videodecoderserver_service",
+ "zeroize",
 ]
 
 [[package]]

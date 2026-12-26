@@ -26,7 +26,7 @@ use crate::raster_host::{LiveContent, PaintingResources, RasterHost, SurfaceBlen
 use crate::remote_layers::LayerOfContext;
 use crate::surfaces::painting_surface::{PaintingSurface, PixelRange};
 use crate::surfaces::presentable_surface::PresentableSurface;
-use crate::window_server::{FrameSublayer, PlannedSublayer, WindowServer, sublayers_for_frame};
+use crate::window_server::{Frame, FrameSublayer, NativeFrame, PlannedSublayer, WindowServer, sublayers_for_frame};
 use ak::time::{Duration, MonotonicTime};
 use damage::{FrameDamage, PaintedFrame, StoreDamage};
 use layer_overlay::LayerOverlaySwitch;
@@ -38,6 +38,7 @@ use libcompositing_rust::display_list::replay::{
     CompositedContexts, CompositedInto, CompositingInsideEffects, NoCompositedContexts, ReplayCanvas, ReplayFrame,
     ReplaySelection, ResolvedCompositedContext, composite_inside_effects, replay_display_list,
 };
+use libcompositing_rust::display_list::window_server_placement::WindowServerPlacement;
 use libcompositing_rust::host::{FfiRaster, FfiRasterPainter};
 use libcompositing_rust::ipc_types::Compositing_CompositorLayersDescription as CompositorLayersDescription;
 use libcompositing_rust::scrolling::DisplayList;
@@ -70,6 +71,15 @@ const TIME_HIDDEN_BEFORE_RETIRING_LAST_STORE: Duration = Duration::from_millisec
 const TIME_HIDDEN_BEFORE_DROPPING_TILES: Duration = TIME_HIDDEN_BEFORE_RETIRING_STORES;
 
 pub trait NestedContexts: CompositedContexts {
+    fn native_frame(
+        &self,
+        _child_context_id: CompositorContextId,
+        _placement: &WindowServerPlacement,
+        _parent_layer: &LayerOfContext,
+    ) -> Option<NativeFrame> {
+        None
+    }
+
     fn frame_generation_of(&self, child_context_id: CompositorContextId) -> Option<u64>;
 }
 
@@ -373,6 +383,9 @@ pub struct ContextPresenting {
     window_resize_in_progress: bool,
 
     pending_present_frame: Option<PendingFrame>,
+    // Owned by the child context. Keeping the native frame separate also keeps it out of
+    // raster replay, readback, screenshot, and printing.
+    pub(crate) embedded_layer: Option<LayerOfContext>,
     pending_stack: PendingStackPreparation,
     pending_present_frame_scheduled: bool,
     /// Whether the next frame painted repaints its store in full, and is presented even where it shows nothing new, as
@@ -433,6 +446,7 @@ impl ContextPresenting {
             device_pixel_ratio: 1.0,
             window_resize_in_progress: false,
             pending_present_frame: None,
+            embedded_layer: None,
             pending_stack: PendingStackPreparation::default(),
             pending_present_frame_scheduled: false,
             presents_next_frame_in_full: false,
@@ -1164,6 +1178,10 @@ impl ContextPresenting {
         display_list.is_some() && self.backing_stores.is_valid()
     }
 
+    pub(crate) fn native_viewport(&self) -> (IntSize, f64) {
+        (self.viewport_size, self.device_pixel_ratio)
+    }
+
     fn raster_size(&self) -> IntSize {
         if self.viewport_size.is_empty() {
             return IntSize::default();
@@ -1500,6 +1518,88 @@ impl ContextPresenting {
         self.pending_present_frame = None;
         self.pending_present_frame_scheduled = false;
         self.presents_next_frame_in_full = false;
+    }
+
+    /// Paints the embeddable version of an iframe frame, retaining independently placed layers.
+    pub(crate) fn paint_native_child_frame(
+        &mut self,
+        env: &PresentingEnvironment<'_>,
+        display_list: &Rc<DisplayList>,
+        frame_inputs: FrameInputs,
+        size: IntSize,
+        device_pixel_ratio: f64,
+    ) -> Option<Frame> {
+        let mut state = LayeredPaintState::of_screenshot(size, IntPoint::default());
+        state.belongs_to_remote_layer = true;
+        let frame = FrameToPaint {
+            display_list,
+            frame_inputs: &frame_inputs,
+            updates_layer_overlay: false,
+        };
+        let mut result = None;
+        self.with_layered_paint_state(state, |this| {
+            let Some(scratch) = env.raster.create_surface(size, None, false, PixelRange::Standard) else {
+                return;
+            };
+            let live_content = this.live_content(env, &frame);
+            let pending_frame = PendingFrame::within(rect_of_size(size));
+            let mut damage = this
+                .frame_damage_for(
+                    env,
+                    &pending_frame,
+                    &frame,
+                    &live_content,
+                    &mut TileKeyingAttempt::Synchronous,
+                )
+                .expect("nested context frames are painted synchronously");
+            let (planned, straight) =
+                this.raster_and_present_layers(env, &scratch, &frame, &mut damage, &live_content, false, false);
+            // Any unsupported overlap or effect leaves a sanitized raster fallback to the parent.
+            let sublayers = sublayers_for_frame(&planned, &live_content);
+            if !sublayers.iter().any(|layer| {
+                matches!(
+                    layer.content,
+                    crate::window_server::SublayerContent::Placed {
+                        content: crate::window_server::PlacedContent::ProtectedContext(_)
+                            | crate::window_server::PlacedContent::EmbeddedFrame(_),
+                        ..
+                    }
+                )
+            }) {
+                return;
+            }
+            let shows_no_store = damage.layers.window_server_shows_every_layer();
+            let store = if shows_no_store {
+                None
+            } else {
+                let Some(surface) = env
+                    .raster
+                    .create_presentable_surface(size, &scratch, PixelRange::Standard)
+                else {
+                    return;
+                };
+                this.composite_frame_from_layers(
+                    env,
+                    surface.painting_surface(),
+                    &frame,
+                    rect_of_size(size),
+                    &damage.layers,
+                    &straight,
+                    true,
+                );
+                env.raster.flush_surface_for_presentation(surface.painting_surface());
+                Some(surface.lease())
+            };
+            result = Some(Frame {
+                store,
+                shows_no_store,
+                painted_size: size,
+                device_pixel_ratio,
+                fit_within: None,
+                sublayers,
+            });
+        });
+        result
     }
 
     /// Paints a screenshot into the target, without the overlays of the browser and at the raster's own scale: as the

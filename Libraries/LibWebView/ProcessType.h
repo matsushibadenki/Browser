@@ -25,6 +25,7 @@ enum class ProcessType : u8 {
     ScreenCaptureServer,
     VideoDecoderServer,
     WebRTCClient,
+    ContentDecryptionModule,
 };
 
 }

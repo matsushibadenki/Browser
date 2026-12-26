@@ -1,0 +1,20 @@
+#pragma once
+
+#include <AK/StringView.h>
+#include <array>
+
+#define LADYBIRD_WIDEVINE_MODULE_PATH R"widevine(@widevine_module@)widevine"
+#define LADYBIRD_WIDEVINE_MODULE_SHA256 "@widevine_digest@"
+#define LADYBIRD_WIDEVINE_INTERFACE_VERSION @LADYBIRD_WIDEVINE_INTERFACE_VERSION@
+
+namespace ContentDecryptionModule {
+
+struct ApprovedHostFile {
+    StringView path;
+    StringView signature;
+};
+
+inline constexpr std::array<ApprovedHostFile, @widevine_host_count@> approved_host_files {{
+@widevine_host_entries@}};
+
+}

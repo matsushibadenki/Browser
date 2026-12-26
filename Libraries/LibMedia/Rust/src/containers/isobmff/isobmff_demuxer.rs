@@ -13,6 +13,7 @@ use crate::containers::isobmff::fragment_sample_iterator::Sample;
 use crate::containers::isobmff::pssh::PsshBoxes;
 use crate::containers::isobmff::reader::Reader;
 use crate::containers::isobmff::sample_iterator::SampleIterator;
+use crate::containers::isobmff::sample_table_encryption::TableEncryptionRecord;
 use crate::containers::isobmff::streamer::Streamer;
 use crate::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr, try_copy_bytes};
 use crate::decoder_try_alloc;
@@ -224,11 +225,17 @@ impl ISOBMFFDemuxer {
                             let end = sample.presentation_timestamp + sample.duration;
                             duration = max(duration, end);
                             state.duration = max(state.duration, end);
-                            let available = ranges.iter().any(|range| {
-                                sample.data_position >= range.start
-                                    && sample.data_position <= range.end
-                                    && sample.data_size <= range.end.wrapping_sub(sample.data_position)
-                            });
+                            let contains_range = |position: usize, size: usize| {
+                                ranges.iter().any(|range| {
+                                    position >= range.start
+                                        && position <= range.end
+                                        && size <= range.end.wrapping_sub(position)
+                                })
+                            };
+                            let available = contains_range(sample.data_position, sample.data_size)
+                                && sample
+                                    .auxiliary_encryption()
+                                    .is_none_or(|record| contains_range(record.position, usize::from(record.size)));
                             last_sample_available = available;
                             if !available {
                                 end_decodable_run(&mut buffered, &mut decodable_run);
@@ -368,18 +375,51 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
                 "No more ISO BMFF samples",
             ));
         };
-        let mut stream = Streamer::new(&mut *self.cursor);
-        stream.seek_to_position(sample.data_position)?;
-        let data = stream.read_bytes(sample.data_size)?;
-        let Some(entry) = self
-            .movie
-            .tracks
-            .get(self.track.identifier() as u32)
-            .unwrap()
-            .sample_entry_for_description_index(sample.sample_description_index)
-        else {
+        let track = self.movie.tracks.get(self.track.identifier() as u32).unwrap();
+        let Some(entry) = track.sample_entry_for_description_index(sample.sample_description_index) else {
             return Err(DecoderError::corrupted("Invalid sample description index"));
         };
+
+        let mut stream = Streamer::new(&mut *self.cursor);
+        let encryption =
+            match sample.table_encryption {
+                Some(TableEncryptionRecord::Inline { start, end }) => {
+                    let table = track
+                        .sample_tables
+                        .encryption
+                        .as_ref()
+                        .expect("the sample belongs to this table");
+                    let context = sample
+                        .protection
+                        .expect("only protected descriptions produce CENC records");
+                    Some(table.record(start, end, context, sample.data_size)?)
+                }
+                Some(TableEncryptionRecord::Auxiliary(record)) => {
+                    let context = sample
+                        .protection
+                        .expect("only protected descriptions produce CENC records");
+                    let end = record.position + usize::from(record.size);
+                    if stream.cursor().size().is_some_and(|length| end as u64 > length) {
+                        return Err(DecoderError::corrupted("CENC auxiliary data extends past the file"));
+                    }
+                    Some(record.read(&mut stream, context, sample.data_size).map_err(|error| {
+                        if error.category() == DecoderErrorCategory::EndOfStream {
+                            DecoderError::corrupted("Truncated CENC auxiliary data")
+                        } else {
+                            error
+                        }
+                    })?)
+                }
+                None => match (&sample.encryption, sample.protection) {
+                    (Some(encryption), _) => Some(encryption.clone()),
+                    (None, Some(encryption)) => Some(Arc::new(encryption.implicit_sample().ok_or_else(|| {
+                        DecoderError::corrupted("Protected sample has no CENC encryption information")
+                    })?)),
+                    (None, None) => None,
+                },
+            };
+        stream.seek_to_position(sample.data_position)?;
+        let data = stream.read_bytes(sample.data_size)?;
         let mut configuration: Option<Box<[u8]>> = None;
         if self.description_index != Some(sample.sample_description_index) {
             configuration = Some(try_copy_bytes(&entry.codec_initialization_data)?);
@@ -402,11 +442,8 @@ impl DemuxerTrackReader for ISOBMFFTrackReader {
             data,
             configuration,
         );
-        if let Some(encryption) = &sample.encryption {
-            frame.set_encryption(encryption.clone())?;
-        } else if entry.encryption.is_some() {
-            // Non-fragmented sample-table encryption is not parsed yet.
-            return Err(DecoderError::not_implemented());
+        if let Some(encryption) = encryption {
+            frame.set_encryption(encryption)?;
         }
         self.pending_sample = None;
         Ok(frame)

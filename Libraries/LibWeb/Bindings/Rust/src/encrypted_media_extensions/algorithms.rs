@@ -15,7 +15,8 @@ use liburl_rust::origin::Origin;
 use libwebcommon_rust::mime_sniff::mime_type::MimeType;
 
 use super::encrypted_media_extensions::{CapabilitiesType, ConsentConfiguration, ConsentStatus, MediaKeyRestrictions};
-use super::key_system::{ClearKeySystem, KeySystem};
+use super::key_system::{CDM_TEST_KEY_SYSTEM, CdmTestKeySystem, ClearKeySystem, KeySystem};
+use super::media_key_session::test_key_system_available;
 use super::media_key_system_access::{
     MediaKeySessionType, MediaKeySystemConfiguration, MediaKeySystemMediaCapability, MediaKeysRequirement,
 };
@@ -470,15 +471,9 @@ pub(crate) fn get_supported_configuration(
 }
 
 // https://w3c.github.io/encrypted-media/#dfn-common-key-systems
-pub(crate) fn is_supported_key_system(key_system: &Utf16String) -> bool {
-    const SUPPORTED_KEY_SYSTEMS: [&str; 1] = [
-        // https://w3c.github.io/encrypted-media/#clear-key
-        "org.w3.clearkey",
-    ];
-
-    SUPPORTED_KEY_SYSTEMS
-        .iter()
-        .any(|supported_key_system| *key_system == *supported_key_system)
+pub(crate) fn is_supported_key_system(key_system: &Utf16String, origin: &Origin) -> bool {
+    *key_system == "org.w3.clearkey"
+        || (*key_system == CDM_TEST_KEY_SYSTEM && !origin.is_opaque() && test_key_system_available())
 }
 
 pub(crate) fn key_system_from_string(key_system: &Utf16String) -> Box<dyn KeySystem> {
@@ -486,5 +481,8 @@ pub(crate) fn key_system_from_string(key_system: &Utf16String) -> Box<dyn KeySys
         return Box::new(ClearKeySystem);
     }
 
+    if *key_system == CDM_TEST_KEY_SYSTEM {
+        return Box::new(CdmTestKeySystem);
+    }
     unreachable!("the key system is supported")
 }

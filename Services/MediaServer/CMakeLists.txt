@@ -1,6 +1,6 @@
 import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME mediaserver_service FEATURES allocator)
 # The crate calls into the C++ decoders, event loop and transports through their C interfaces.
-target_link_libraries(mediaserver_service INTERFACE LibCore LibIPC LibMediaCodecs)
+target_link_libraries(mediaserver_service INTERFACE LibCore LibIPC LibMediaCodecs OpenSSL::Crypto)
 if (APPLE)
     # The AudioToolbox decoder calls the framework directly.
     target_link_libraries(mediaserver_service INTERFACE "-framework AudioToolbox")

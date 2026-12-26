@@ -57,6 +57,10 @@ enum class SystemService : u16 {
     ScreenCapture = 1 << 9,
 #if defined(AK_OS_MACOS)
     IOSurface = SharedSurfaces,
+    // Core Media routing for AVSampleBufferAudioRenderer in a CDM session.
+    MediaRouting = 1 << 10,
+    // Submit audio without the microphone access of the bidirectional Audio service.
+    AudioRendering = 1 << 11,
 #endif
 };
 AK_ENUM_BITWISE_OPERATORS(SystemService);

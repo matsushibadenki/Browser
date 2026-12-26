@@ -14,9 +14,9 @@ use crate::layer_plan::StackPreparationTask;
 use crate::presenting::pacing::PacedTickRequest;
 use crate::presenting::{ContextPresenting, LayerPlanRequest, NestedContexts, PresentingEnvironment};
 use crate::raster_host::{FrameHandOff, RasterHost};
-use crate::remote_layers::{RemoteLayer, ResizeNotice};
+use crate::remote_layers::{LayerOfContext, RemoteLayer, ResizeNotice};
 use crate::surfaces::painting_surface::PaintingSurface;
-use crate::window_server::{Frame, FrameSublayer};
+use crate::window_server::{Frame, FrameSublayer, MediaToShow, NativeFrame};
 use ak::time::MonotonicTime;
 use libcompositing_rust::display_list::commands::CompositorContextId;
 use libcompositing_rust::display_list::raster_caches::RasterCaches;
@@ -24,14 +24,16 @@ use libcompositing_rust::display_list::replay::{
     CompositedContexts, NoCompositedContexts, ReplayCanvas, ReplayFrame, ReplaySelection, ResolvedCompositedContext,
     replay_display_list,
 };
+use libcompositing_rust::display_list::window_server_placement::WindowServerPlacement;
 use libcompositing_rust::host::replay::FfiRasterPainter;
+use libcompositing_rust::ipc_types::Compositing_RemoteLayerHostKind;
 use libcompositing_rust::ipc_types::{
     Compositing_ContextVisibility as ContextVisibility,
     Compositing_RenderingOpportunityFrameTime as RenderingOpportunityFrameTime, compositor_presentation_client,
     compositor_web_content_client,
 };
 use libcompositing_rust::scrolling::wheel_gesture_identity::TouchpadGestureEnd;
-use libgfx_rust::{FloatMatrix4x4, FloatRect, IntPoint, IntRect, IntSize};
+use libgfx_rust::{AffineTransform, FloatMatrix4x4, FloatRect, IntPoint, IntRect, IntSize};
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
@@ -82,6 +84,64 @@ struct ContextsNestedIn<'a> {
 }
 
 impl NestedContexts for ContextsNestedIn<'_> {
+    fn native_frame(
+        &self,
+        child: CompositorContextId,
+        placement: &WindowServerPlacement,
+        parent_layer: &LayerOfContext,
+    ) -> Option<NativeFrame> {
+        if !parent_layer.layer.can_show(placement, MediaToShow::ProtectedContext)
+            || !self.core.child_draws_protected_video(self.parent_context_id, child)
+        {
+            return None;
+        }
+        let mut state = self.core.context_if_present(child)?.try_borrow_mut().ok()?;
+        let mut presenting = self.core.presenting_of(child)?.try_borrow_mut().ok()?;
+        let (size, device_pixel_ratio) = presenting.native_viewport();
+        if size.is_empty() || i64::from(size.width) * i64::from(size.height) > 16_777_216 {
+            return None;
+        }
+        let display_list = state.display_list()?;
+        let viewport = IntRect::new(0, 0, size.width, size.height);
+        let layer_plan = state.with_layer_plan_viewport(viewport, |scene, viewport, offsets| {
+            presenting.layer_plan_for_frame(scene, viewport, offsets, LayerPlanRequest::PaintByParent)
+        });
+        let inputs = state.frame_inputs(self.now, layer_plan, AffineTransform::identity())?;
+        drop(state);
+        let remote = match presenting.embedded_layer.clone() {
+            Some(remote) if Rc::ptr_eq(&remote.window_server, &parent_layer.window_server) => remote,
+            _ => LayerOfContext {
+                layer: parent_layer.window_server.create_remote_layer()?,
+                window_server: parent_layer.window_server.clone(),
+            },
+        };
+        let handle = remote.layer.host_handle();
+        if handle.kind != Compositing_RemoteLayerHostKind::CoreAnimationContext {
+            return None;
+        }
+        let context = std::num::NonZeroU32::new(u32::try_from(handle.id).ok()?)?;
+        let nested = ContextsNestedIn {
+            core: self.core,
+            parent_context_id: child,
+            now: self.now,
+        };
+        let mut env = self.core.environment(child, self.now, &nested);
+        env.remote_layer = Some(remote.clone());
+        let frame = presenting.paint_native_child_frame(&env, &display_list, inputs, size, device_pixel_ratio)?;
+        // This child context is already shareable. Finish its tile writes before the window
+        // server can present them to an existing parent host.
+        env.raster.finish_gpu_work();
+        if !remote.layer.show_frame(frame) {
+            return None;
+        }
+        presenting.embedded_layer = Some(remote);
+        Some(NativeFrame {
+            context,
+            size,
+            device_pixel_ratio,
+        })
+    }
+
     fn frame_generation_of(&self, child_context_id: CompositorContextId) -> Option<u64> {
         let child_state = self.core.context_if_present(child_context_id)?;
         if child_state.try_borrow().ok()?.parent_context_id() != Some(self.parent_context_id) {
@@ -112,6 +172,28 @@ impl CompositedContexts for ContextsNestedIn<'_> {
 }
 
 impl CompositorCore {
+    fn child_draws_protected_video(&self, parent: CompositorContextId, child: CompositorContextId) -> bool {
+        // Check every edge against the registered parent, including on a renderer-supplied display list.
+        let Some(state) = self.context_if_present(child).and_then(|state| state.try_borrow().ok()) else {
+            return false;
+        };
+        if state.parent_context_id() != Some(parent) {
+            return false;
+        }
+        let Some(list) = state.display_list() else {
+            return false;
+        };
+        let summary = list.storage().summary();
+        let live = self.raster.live_content(child, &[], &summary.video_sink_handles);
+        live.video_sinks
+            .values()
+            .any(|sink| sink.fixture_protected_context.is_some())
+            || summary
+                .composited_context_ids
+                .iter()
+                .any(|&id| self.child_draws_protected_video(child, CompositorContextId(id)))
+    }
+
     pub(super) fn presenting_of(&self, context_id: CompositorContextId) -> Option<&RefCell<ContextPresenting>> {
         self.presenting.get(&context_id)
     }

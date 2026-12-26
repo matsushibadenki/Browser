@@ -1,0 +1,7 @@
+Harness status: OK
+
+Found 2 tests
+
+2 Pass
+Pass	Non-fragmented CENC MP4 with inline senc resumes after a temporary Clear Key update
+Pass	Non-fragmented CENC MP4 with auxiliary sample data indexed by saiz and saio resumes after a temporary Clear Key update

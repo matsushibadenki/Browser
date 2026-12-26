@@ -423,6 +423,7 @@ public:
     ErrorOr<void> connect_web_content_to_compositor(WebContentClient&);
     // Hands the Compositor its end of a video presentation channel for the renderer. False if the renderer has no
     // Compositor connection to pair it with.
+    void set_fixture_protected_video(WebContentClient&, u64 sink, u32 context, Gfx::IntSize);
     bool connect_video_presentation_to_compositor(WebContentClient&, IPC::TransportHandle compositor_end);
     void connect_worker_to_compositor(WebWorkerClient&);
     // Counts the Compositor processes that were launched, so that a client can tell which one it is connected to.

@@ -204,6 +204,14 @@ impl CodedFrame {
         Ok(())
     }
 
+    pub fn replace_encrypted_payload(&mut self, plaintext: Box<[u8]>) {
+        assert!(
+            self.encrypted_sample()
+                .is_some_and(|sample| sample.ciphertext.len() == plaintext.len())
+        );
+        self.data = FrameData::Bytes(plaintext);
+    }
+
     pub fn encrypted_sample(&self) -> Option<&EncryptedSample> {
         match &self.data {
             FrameData::Encrypted(sample) => Some(sample),

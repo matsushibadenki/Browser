@@ -32,6 +32,8 @@
         <true/>
         <key>NSHighResolutionCapable</key>
         <string>True</string>
+        <key>NSLocalNetworkUsageDescription</key>
+        <string>${LADYBIRD_BROWSER_NAME} uses your local network to find nearby LocalSend users and transfer files or text when you choose to share.</string>
         <key>NSLocationUsageDescription</key>
         <string>${LADYBIRD_BROWSER_NAME} needs your location to provide it to websites that request geolocation access.</string>
         <key>NSLocationWhenInUseUsageDescription</key>

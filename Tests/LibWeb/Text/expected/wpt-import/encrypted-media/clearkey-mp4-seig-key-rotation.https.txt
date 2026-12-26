@@ -1,0 +1,9 @@
+Harness status: OK
+
+Found 4 tests
+
+4 Pass
+Pass	Direct cenc waits at seig rotation and resumes with the next key
+Pass	MSE cenc waits at seig rotation and resumes with the next key
+Pass	Direct cbcs waits at seig rotation and resumes with the next key
+Pass	MSE cbcs waits at seig rotation and resumes with the next key

@@ -21,6 +21,7 @@ namespace URL {
     __URL_ENUMERATE(extensions)  \
     __URL_ENUMERATE(history)     \
     __URL_ENUMERATE(licenses)    \
+    __URL_ENUMERATE(localsend)   \
     __URL_ENUMERATE(newtab)      \
     __URL_ENUMERATE(settings)    \
     __URL_ENUMERATE(support)     \

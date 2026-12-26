@@ -14,6 +14,7 @@ use crate::remote_media_stream::RemoteMediaStream;
 use crate::remote_source_buffer::RemoteSourceBuffer;
 use ak::time::{Duration, UnixDateTime};
 use libaudio_rust::playback_group_id::PlaybackGroupId;
+use libipc_rust::TransportHandle;
 use libmedia_rust::containers::isobmff::pssh::MAXIMUM_INIT_DATA_BYTES;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory};
 use libmedia_rust::demuxer_scan_state::{CombinedScanState, DemuxerScanState};
@@ -85,6 +86,7 @@ pub struct RemotePlaybackManager {
     debug_info_reporter: CallbackSlot<PlaybackManagerCallback>,
     latest_debug_info: RefCell<Option<PlaybackDebugInfo>>,
     session_id: u64,
+    protected_media: Cell<Option<usize>>,
 
     time_reader: RefCell<Option<MediaTimeReader>>,
     timeline: Cell<MediaTimeline>,
@@ -184,6 +186,7 @@ impl RemotePlaybackManager {
             debug_info_reporter: CallbackSlot::new(),
             latest_debug_info: RefCell::new(None),
             session_id,
+            protected_media: Cell::new(None),
             time_reader: RefCell::new(None),
             timeline: Cell::new(MediaTimeline::default()),
             duration_is_set_by_owner: Cell::new(false),
@@ -614,6 +617,32 @@ impl RemotePlaybackManager {
                 volume,
             });
         }
+    }
+
+    pub fn protected_cdm_channel(&self) -> Option<usize> {
+        self.protected_media.get()
+    }
+
+    pub fn set_protected_cdm_channel(&self, channel: Option<usize>, handle: Option<TransportHandle>) {
+        self.protected_media.set(channel);
+        self.send(media_server::messages::SetCdmMediaChannel {
+            session_id: self.session_id,
+            protected_media: channel.is_some(),
+            handle,
+        });
+    }
+
+    pub fn cdm_media_keys_changed(&self) {
+        self.send(media_server::messages::CdmMediaKeysChanged {
+            session_id: self.session_id,
+        });
+    }
+
+    pub fn set_clear_keys(&self, entries: Vec<u8>) {
+        self.send(media_server::messages::SetClearKeys {
+            session_id: self.session_id,
+            entries,
+        });
     }
 
     pub fn set_playback_rate(&self, rate: f32) {

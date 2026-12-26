@@ -58,6 +58,14 @@ void ConnectionFromClient::connect_render_clock(i32 web_content_connection_id, I
         (*connection)->install_render_clock_channel(move(handle));
 }
 
+void ConnectionFromClient::set_fixture_protected_video([[maybe_unused]] i32 connection_id, [[maybe_unused]] u64 sink, [[maybe_unused]] u32 context, [[maybe_unused]] Gfx::IntSize size)
+{
+#if defined(AK_OS_MACOS) && defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+    if (auto connection = m_web_content_connections.get(connection_id); connection.has_value())
+        m_compositor_state->set_fixture_protected_video(**connection, Media::VideoSinkHandle { sink }, context, size);
+#endif
+}
+
 void ConnectionFromClient::connect_video_presentation(i32 web_content_connection_id, IPC::TransportHandle handle)
 {
     if (auto connection = m_web_content_connections.get(web_content_connection_id); connection.has_value())

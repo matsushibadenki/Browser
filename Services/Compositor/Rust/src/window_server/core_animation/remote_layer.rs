@@ -112,6 +112,7 @@ enum ShownContent {
     None,
     Surface(PresentableSurfaceLease),
     Video(Rc<VideoFrameForWindowServer>),
+    ProtectedContext(std::num::NonZeroU32, Layer),
 }
 
 /// What a frame shows a sublayer with.
@@ -149,6 +150,41 @@ struct ReplacedVideoFrame {
 const TIME_WINDOW_SERVER_MAY_READ_A_REPLACED_SURFACE: Duration = Duration::from_millis(50);
 /// How soon replaced frames are looked at again while the window server holds changes off screen.
 const TIME_BETWEEN_LOOKS_AT_REPLACED_FRAMES_WHILE_CHANGES_ARE_HELD: Duration = Duration::from_millis(25);
+
+/// Trace the native configuration only, without taking a snapshot or mapping any video buffers.
+fn trace_fixture_layer_order(layers: &[crate::window_server::FrameSublayer]) {
+    use libgfx_rust::path::PathVerb;
+    for (index, layer) in layers.iter().enumerate() {
+        let SublayerContent::Placed { content, placement } = &layer.content else {
+            continue;
+        };
+        let kind = match content {
+            PlacedContent::ProtectedContext(_) => "video",
+            PlacedContent::EmbeddedFrame(_) => "iframe",
+            _ => continue,
+        };
+        let curve = placement.path_clip.as_ref().is_some_and(|clip| {
+            clip.path
+                .verbs()
+                .iter()
+                .any(|verb| matches!(verb, PathVerb::Quad | PathVerb::Conic | PathVerb::Cubic))
+        });
+        let ancestor_clip = placement
+            .path_clip
+            .as_ref()
+            .is_some_and(|clip| clip.bounds_in_viewport() != placement.clip_rect);
+        let overlays: Vec<_> = layers[index + 1..]
+            .iter()
+            .filter_map(|layer| match &layer.content {
+                SublayerContent::Group(group) if group.opacity > 0.0 && group.opacity < 1.0 => Some(group.opacity),
+                _ => None,
+            })
+            .collect();
+        if curve && !overlays.is_empty() {
+            eprintln!("CDM compositor: {kind} curve={curve} ancestor_clip={ancestor_clip} overlays={overlays:?}");
+        }
+    }
+}
 
 /// The layers of the frame, and what the sublayers of the frame are shown with.
 struct Natives {
@@ -255,6 +291,7 @@ impl RemoteLayer for CoreAnimationRemoteLayer {
 
     fn can_show(&self, _: &WindowServerPlacement, media: MediaToShow<'_>) -> bool {
         match media {
+            MediaToShow::ProtectedContext => true,
             MediaToShow::Surface(surface) => surface.io_surface().is_some(),
             // A frame that a decoder left in memory has no surface that the window server could read. The window
             // server converts a surface from YCbCr by the matrix it is tagged with, and no tag names the identity
@@ -302,6 +339,9 @@ impl RemoteLayer for CoreAnimationRemoteLayer {
         }
         if state.painted_size.is_empty() {
             return true;
+        }
+        if crate::window_server::fixture_composition_enabled() {
+            trace_fixture_layer_order(&frame.sublayers);
         }
         let device_pixel_ratio = frame.device_pixel_ratio;
         state.natives.device_pixel_ratio = device_pixel_ratio;
@@ -755,14 +795,49 @@ impl Natives {
             filter_for_scaling_mode(placement.scaling_mode)
         });
 
+        let native_content = content.clone();
         self.show_content(native, content);
+        if let PlacedContent::ProtectedContext(frame) | PlacedContent::EmbeddedFrame(frame) = native_content
+            && let ShownContent::ProtectedContext(_, host) = &native.content
+        {
+            let width = f64::from(frame.size.width.max(1)) / frame.device_pixel_ratio;
+            let height = f64::from(frame.size.height.max(1)) / frame.device_pixel_ratio;
+            host.set_bounds(CGRect::new(0.0, 0.0, width, height));
+            host.set_affine_transform(CGAffineTransform::scale(
+                content_width_in_points / width,
+                content_height_in_points / height,
+            ));
+        }
     }
 
     fn show_content(&mut self, native: &mut Sublayer, content: PlacedContent) {
         let Some(content_layer) = &native.content_layer else {
             return;
         };
+        if !matches!(
+            content,
+            PlacedContent::ProtectedContext(_) | PlacedContent::EmbeddedFrame(_)
+        ) && matches!(native.content, ShownContent::ProtectedContext(..))
+        {
+            content_layer.layer().set_sublayers(&[]);
+        }
         match content {
+            PlacedContent::ProtectedContext(frame) | PlacedContent::EmbeddedFrame(frame) => {
+                let previous = match &native.content {
+                    ShownContent::ProtectedContext(shown, host) if *shown == frame.context => Some(host.clone()),
+                    _ => None,
+                };
+                let host = previous.unwrap_or_else(|| Layer::new_context_host(frame.context));
+                let layer = content_layer.layer();
+                layer.set_contents(std::ptr::null());
+                layer.set_opaque(false);
+                layer.let_show_high_dynamic_range(false);
+                layer.set_sublayers(&[&host]);
+                let shown = std::mem::replace(&mut native.content, ShownContent::ProtectedContext(frame.context, host));
+                if let ShownContent::Video(shown_frame) = shown {
+                    self.keep_video_frame_until_window_server_lets_go(shown_frame);
+                }
+            }
             PlacedContent::Video(frame) => {
                 if let ShownContent::Video(shown_frame) = &native.content
                     && shown_frame.id == frame.id
@@ -819,8 +894,10 @@ impl Natives {
     }
 
     fn stop_showing_content(&mut self, native: &mut Sublayer) {
-        if let ShownContent::Video(shown_frame) = std::mem::replace(&mut native.content, ShownContent::None) {
-            self.keep_video_frame_until_window_server_lets_go(shown_frame);
+        match std::mem::replace(&mut native.content, ShownContent::None) {
+            ShownContent::Video(frame) => self.keep_video_frame_until_window_server_lets_go(frame),
+            ShownContent::ProtectedContext(_, host) => host.remove_from_superlayer(),
+            ShownContent::None | ShownContent::Surface(_) => {}
         }
         if let Some(ContentLayer::SampleBuffers(layer)) = &native.content_layer {
             layer.remove_displayed_image();

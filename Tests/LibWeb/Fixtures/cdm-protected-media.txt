@@ -1,0 +1,13 @@
+Direct CENC: CDM received an encrypted sample and requested a key
+Direct CENC: helper consumed video, ordinary video frames=0
+MSE CENC: CDM received an encrypted sample and requested a key
+MSE CENC: helper consumed audio and video, ordinary video frames=0
+MSE CBCS: CDM received an encrypted sample and requested a key
+MSE CBCS: helper consumed audio and video, ordinary video frames=0
+Video requests HDCP before decode: protection-query-failed, decode reached=false, output accepted=false, ordinary frames=0
+Audio queries protection before decode: protection-query-failed, decode reached=false, output accepted=false, ordinary frames=0
+Video requests HDCP while initializing: protection-query-failed, decode reached=false, output accepted=false, ordinary frames=0
+Video requests HDCP after producing a frame: protection-query-failed, decode reached=true, output accepted=false, ordinary frames=0
+Audio requests HDCP after producing samples: protection-query-failed, decode reached=true, output accepted=false, ordinary frames=0
+Display switch during decode: protection-query-failed, decoder flushed, playback stopped, stale output accepted=false
+Audio switch with a held sample: protection-query-failed, decoder flushed, playback stopped, stale output accepted=false

@@ -82,7 +82,7 @@ impl PlayingStateHandler {
     fn update_unticked_end_of_stream_timer(&mut self, manager: &PlaybackManagerCore) {
         let now = manager.current_time(self.current_time(manager));
 
-        let mut latest_verified_end_time = now;
+        let mut latest_verified_end_time = manager.decryption.protected_end_time().unwrap_or(now).max(now);
         for track_data in &manager.video_track_datas {
             if track_data.handle.is_none() || track_data.ticking != VideoSinkTicking::No {
                 continue;

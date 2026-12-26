@@ -266,6 +266,7 @@ void CompositorState::destroy_contexts_for_web_content_client(ConnectionFromWebC
     }
 
     m_video_sink_states.remove(&client);
+    m_fixture_protected_videos.remove(&client);
     m_animated_images.remove(&client);
     m_staged_rasterizations.remove(client.web_content_client_id());
 
@@ -458,6 +459,24 @@ Optional<RetainedVideoFrame> CompositorState::current_video_frame(ConnectionFrom
     return sink_state->sink->current_frame();
 }
 
+void CompositorState::set_fixture_protected_video(ConnectionFromWebContent& client, Media::VideoSinkHandle handle, u32 context, Gfx::IntSize size)
+{
+    if (context && !size.is_empty()) {
+        auto& videos = m_fixture_protected_videos.ensure(&client);
+        FixtureProtectedVideo video { context, size };
+        if (videos.get(handle) == video)
+            return;
+        videos.set(handle, video);
+    } else {
+        auto videos = m_fixture_protected_videos.get(&client);
+        if (!videos.has_value() || !videos->remove(handle))
+            return;
+        if (videos->is_empty())
+            m_fixture_protected_videos.remove(&client);
+    }
+    present_contexts_drawing_video_sink(client, handle);
+}
+
 void CompositorState::add_video_sink(ConnectionFromWebContent& client, Media::VideoSinkHandle handle)
 {
     auto& sinks = m_video_sink_states.ensure(&client, [] { return HashMap<Media::VideoSinkHandle, VideoSinkState> {}; });
@@ -484,6 +503,7 @@ void CompositorState::remove_video_sink(ConnectionFromWebContent& client, Media:
             client.async_video_sink_is_up_to_date(*sink_state->up_to_date_request_token);
         client_sinks->remove(handle);
     }
+    set_fixture_protected_video(client, handle, 0, {});
     client.release_video_edge(handle);
     paint_screenshots_whose_sinks_have_caught_up();
 }
@@ -1730,12 +1750,16 @@ void CompositorState::report_live_content(Web::CompositorContextId context_id, R
         });
     }
     Vector<RustFFI::FfiVideoSinkContent> video_sinks;
+    auto fixture_videos = m_fixture_protected_videos.get(&context.web_content_client);
     video_sinks.ensure_capacity(video_sink_handles.size());
     for (auto id : video_sink_handles) {
         Media::VideoSinkHandle handle { id };
-        auto frame = current_video_frame(context.web_content_client, handle);
+        auto protected_video = fixture_videos.has_value() ? fixture_videos->get(handle) : Optional<FixtureProtectedVideo&> {};
+        auto frame = protected_video.has_value() ? Optional<RetainedVideoFrame> {} : current_video_frame(context.web_content_client, handle);
         video_sinks.unchecked_append({
             .handle = handle.value(),
+            .fixture_protected_context = protected_video.has_value() ? protected_video->context : 0,
+            .fixture_protected_size = protected_video.has_value() ? protected_video->size : Gfx::IntSize {},
             .frame = frame.has_value() ? frame.value().retained_for_rust() : nullptr,
         });
     }

@@ -17,7 +17,9 @@ mod rust_panic;
 
 pub mod audio;
 mod audio_encoder;
-pub mod connection_from_client;
+pub mod clear_key;
+mod protected_media;
+mod connection_from_client;
 pub mod connection_from_controller;
 #[cfg(all(test, cpp_media_libraries))]
 mod core_event_loop_tests;

@@ -1262,7 +1262,13 @@ impl LayerStack {
             LayerContent::Media(_) if !(window_server.can_show_media_of_layer)(layer_index) => {
                 Err(WhyFrameHoldsLayer::WindowServerCannotShowItsContent)
             }
-            // The window server clips tiles and the surfaces of carets, scroll bars and nested contexts to rects.
+            LayerContent::OwnSurface(media)
+                if matches!(media.content, LiveContent::CompositedContext(_))
+                    && (window_server.can_show_media_of_layer)(layer_index) =>
+            {
+                Ok(LayerPresentation::ShownByWindowServer)
+            }
+            // Surfaces replayed into tiles use rectangular clips.
             LayerContent::Painted(_) | LayerContent::OwnSurface(_)
                 if layer.placement.composite_clips.iter().any(|clip| clip.path.is_some()) =>
             {
@@ -1380,7 +1386,7 @@ impl LayerStack {
             None,
             EntriesWorkedOutAsRead::default(),
         );
-        let placements = self.window_server_placements_of_media(list, tree, &world_of_frame, viewport_rect);
+        let placements = self.window_server_placements_of_media(list, tree, &world_of_frame, viewport_rect, false);
         let placements_of_effects =
             self.window_server_placements_of_composited_effects(tree, &world_of_frame, window_server_compositing);
         let composite_offsets = self.composite_offsets(scroll_offsets);
@@ -1445,19 +1451,24 @@ impl LayerStack {
         tree: &VisualContextTree,
         world_of_frame: &WorldTransformsWorkedOutAsRead<'_>,
         viewport_rect: IntRect,
+        place_embedded_contexts: bool,
     ) -> WindowServerPlacementsOfMedia {
-        if !self
-            .layers()
-            .any(|layer| matches!(layer.content, LayerContent::Media(_)))
-        {
+        let place_natively = |content| match content {
+            LayerContent::Media(media) => Some(media),
+            LayerContent::OwnSurface(media)
+                if place_embedded_contexts && matches!(media.content, LiveContent::CompositedContext(_)) =>
+            {
+                Some(media)
+            }
+            _ => None,
+        };
+        if !self.layers().any(|layer| place_natively(layer.content).is_some()) {
             return WindowServerPlacementsOfMedia::default();
         }
         let placement_by_layer_index = self
             .layers()
             .map(|layer| {
-                let LayerContent::Media(media) = layer.content else {
-                    return None;
-                };
+                let media = place_natively(layer.content)?;
                 let (chunk, run_index) = media.chunk_and_run(list);
                 let run = &chunk.runs()[run_index.0 as usize];
                 let (header, payload) = chunk.record_at(run.offset);

@@ -6,11 +6,12 @@
 
 use crate::containers::isobmff::box_types::MOVIE_FRAGMENT_BOX;
 use crate::containers::isobmff::boxes::{
-    CompositionOffsetEntry, Movie, SampleTables, SampleToChunkEntry, TimeToSampleEntry, TrackEntries, TrackEntry,
-    TrackFragmentContext, TrackFragmentContexts,
+    CompositionOffsetEntry, Movie, SampleAuxiliaryRecord, SampleTables, SampleToChunkEntry, TimeToSampleEntry,
+    TrackEncryption, TrackEntries, TrackEntry, TrackFragmentContext, TrackFragmentContexts,
 };
 use crate::containers::isobmff::fragment_sample_iterator::{FragmentSampleIterator, Sample};
 use crate::containers::isobmff::reader::Reader;
+use crate::containers::isobmff::sample_table_encryption::{SampleTableEncryption, TableEncryptionRecord};
 use crate::containers::isobmff::streamer::Streamer;
 use crate::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr};
 use crate::media_stream::MediaStreamCursor;
@@ -38,6 +39,7 @@ pub struct SampleTableIterator {
     sync_index: u32,
     next_sync_sample: u32,
     data_position: usize,
+    auxiliary_position: usize,
     decode_time: i64,
 }
 
@@ -62,6 +64,7 @@ impl SampleTableIterator {
             sync_index: 0,
             next_sync_sample: 0,
             data_position: 0,
+            auxiliary_position: 0,
             decode_time: 0,
         }
     }
@@ -94,6 +97,61 @@ impl SampleTableIterator {
             return Err(DecoderError::corrupted("Missing sample sizes"));
         }
         Ok(iterator)
+    }
+
+    fn encryption_record(
+        &mut self,
+        protection: Option<TrackEncryption>,
+    ) -> DecoderErrorOr<Option<TableEncryptionRecord>> {
+        let Some(table) = &self.tables.encryption else {
+            return Ok(None);
+        };
+        let index = self.sample_index as usize;
+        match table {
+            SampleTableEncryption::Inline { sample_offsets, .. } => {
+                Ok(protection.map(|_| TableEncryptionRecord::Inline {
+                    start: sample_offsets[index],
+                    end: sample_offsets[index + 1],
+                }))
+            }
+            SampleTableEncryption::Auxiliary {
+                default_size,
+                sizes,
+                chunk_offsets,
+            } => {
+                if index == 0 || (self.chunk_remaining == self.samples_per_chunk && chunk_offsets.len() > 1) {
+                    self.auxiliary_position = if chunk_offsets.len() == 1 {
+                        chunk_offsets[0]
+                    } else {
+                        chunk_offsets[self.chunk_index as usize - 1]
+                    };
+                }
+                let size = if *default_size == 0 {
+                    sizes[index]
+                } else {
+                    *default_size
+                };
+                match protection {
+                    None if size == 0 => Ok(None),
+                    None => Err(DecoderError::corrupted("Clear sample has CENC auxiliary data")),
+                    Some(encryption) if size < encryption.iv_size() => {
+                        Err(DecoderError::corrupted("CENC auxiliary data is smaller than its IV"))
+                    }
+                    Some(_) if size == 0 => Ok(None),
+                    Some(_) => {
+                        let position = self.auxiliary_position;
+                        self.auxiliary_position = position
+                            .checked_add(usize::from(size))
+                            .filter(|end| *end <= i64::MAX as usize)
+                            .ok_or_else(|| DecoderError::corrupted("CENC auxiliary offset overflow"))?;
+                        Ok(Some(TableEncryptionRecord::Auxiliary(SampleAuxiliaryRecord {
+                            position,
+                            size,
+                        })))
+                    }
+                }
+            }
+        }
     }
 
     pub fn next(&mut self, track: &TrackEntry) -> DecoderErrorOr<Option<Sample>> {
@@ -197,6 +255,14 @@ impl SampleTableIterator {
             .saturating_add(track.composition_to_presentation_offset);
         let pts = decode_time.saturating_add(self.composition_offset);
         let presentation_time = Duration::from_time_units(pts, 1, track.timescale);
+        let default = track
+            .sample_entry_for_description_index(self.description_index)
+            .unwrap()
+            .encryption;
+        let protection = match &self.tables.encryption_groups {
+            Some(groups) => groups.protection_at(self.sample_index, default)?,
+            None => default,
+        };
         let sample = Sample {
             track_id: track.track_id,
             sample_description_index: self.description_index,
@@ -209,6 +275,8 @@ impl SampleTableIterator {
             data_position: self.data_position,
             data_size: size as usize,
             encryption: None,
+            protection,
+            table_encryption: self.encryption_record(protection)?,
         };
         let end = self.data_position.checked_add(size as usize);
         let Some(end) = end.filter(|end| *end <= i64::MAX as usize) else {

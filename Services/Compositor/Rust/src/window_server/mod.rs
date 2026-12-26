@@ -35,6 +35,13 @@ use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Synthetic CDM setup is explicitly enabled for the macOS desktop fixture.
+pub fn fixture_composition_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(target_os = "macos")
+        && *ENABLED.get_or_init(|| std::env::var("LADYBIRD_TEST_CDM_COMPOSITOR").as_deref() == Ok("1"))
+}
+
 /// The window server of a presentation.
 pub trait WindowServer {
     /// What it composites by itself of the layers of the frames its remote layers show.
@@ -100,6 +107,7 @@ pub fn create_for_presentation(raster: &RasterHost) -> Option<Rc<dyn WindowServe
 pub enum MediaToShow<'a> {
     Surface(&'a Rc<PresentableSurface>),
     Video(&'a VideoFrameForWindowServer),
+    ProtectedContext,
 }
 
 /// How the colors of a frame of a video are coded: its coding-independent code points, and the metadata of its high
@@ -318,7 +326,8 @@ pub struct Sublayer<Surface, Placed> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlannedContent {
     Canvas(u64),
-    Video(u64),
+    Video(u64, Option<NativeFrame>),
+    EmbeddedFrame(NativeFrame),
     Surface(Rc<PresentableSurface>),
 }
 
@@ -330,6 +339,16 @@ pub type PlannedSublayer = Sublayer<Rc<PresentableSurface>, PlannedContent>;
 pub enum PlacedContent {
     Surface(PresentableSurfaceLease),
     Video(Rc<VideoFrameForWindowServer>),
+    ProtectedContext(NativeFrame),
+    EmbeddedFrame(NativeFrame),
+}
+
+/// A window-server presentation and its native size, without access to its pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeFrame {
+    pub context: std::num::NonZeroU32,
+    pub size: IntSize,
+    pub device_pixel_ratio: f64,
 }
 
 /// A sublayer of a frame on its way to the window server, which keeps the content of its surfaces as it is.
@@ -385,17 +404,18 @@ pub fn sublayers_for_frame(planned: &[PlannedSublayer], live_content: &LiveConte
             SublayerContent::Backdrop(backdrop) => Some(SublayerContent::Backdrop(*backdrop)),
             SublayerContent::Placed { content, placement } => {
                 let content = match content {
+                    PlannedContent::EmbeddedFrame(frame) => Some(PlacedContent::EmbeddedFrame(*frame)),
                     PlannedContent::Canvas(id) => live_content
                         .canvases
                         .get(id)
                         .and_then(|canvas| canvas.presentable_surface.as_ref())
                         .map(|surface| PlacedContent::Surface(surface.lease())),
-                    PlannedContent::Video(handle) => live_content
-                        .video_sinks
-                        .get(handle)
-                        .filter(|sink| sink.frame_has_surface)
-                        .and_then(|sink| sink.frame.clone())
-                        .map(PlacedContent::Video),
+                    PlannedContent::Video(_, Some(frame)) => Some(PlacedContent::ProtectedContext(*frame)),
+                    PlannedContent::Video(handle, None) => live_content.video_sinks.get(handle).and_then(|sink| {
+                        sink.frame_has_surface
+                            .then(|| sink.frame.clone().map(PlacedContent::Video))
+                            .flatten()
+                    }),
                     PlannedContent::Surface(surface) => Some(PlacedContent::Surface(surface.lease())),
                 };
                 content.map(|content| SublayerContent::Placed {

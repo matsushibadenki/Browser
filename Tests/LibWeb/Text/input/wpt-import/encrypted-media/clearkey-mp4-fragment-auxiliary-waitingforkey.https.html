@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clear Key resumes fragmented MP4 with saiz/saio encryption metadata</title>
+<link rel="help" href="https://www.w3.org/TR/encrypted-media-2/#wait-for-key">
+<link rel="help" href="https://www.w3.org/TR/eme-stream-mp4/">
+<script src="../resources/testharness.js"></script>
+<script src="../resources/testharnessreport.js"></script>
+<body>
+<script>
+    // Synthetic media with external auxiliary records and no senc. The cenc video stores its
+    // records in moof. The cbcs video has separate offsets per trun into a trailing mdat.
+    const assets = "../../../../Assets/";
+    const keyId = "QkJCQkJCQkJCQkJCQkJCQg";
+    const videoType = 'video/mp4; codecs="avc1.42c00a"';
+    const audioType = 'audio/mp4; codecs="mp4a.40.2"';
+    const license = new TextEncoder().encode(JSON.stringify({
+        keys: [{ kty: "oct", kid: keyId, k: "AAAAAAAAAAAAAAAAAAAAAA" }],
+        type: "temporary",
+    }));
+    const once = (target, event) => new Promise(resolve =>
+        target.addEventListener(event, resolve, { once: true }));
+    const fetchMedia = async url => {
+        const response = await fetch(url);
+        assert_true(response.ok);
+        return new Uint8Array(await response.arrayBuffer());
+    };
+    const append = (buffer, data) => {
+        const result = Promise.race([
+            once(buffer, "updateend"),
+            once(buffer, "error").then(() => { throw new Error("SourceBuffer failed to append the fixture"); }),
+        ]);
+        buffer.appendBuffer(data);
+        return result;
+    };
+
+    async function attachMediaSource(t, video, scheme, videoURL) {
+        const [videoBytes, audioBytes] = await Promise.all([
+            fetchMedia(videoURL),
+            fetchMedia(assets + "eme-" + scheme + "-fragment-aux-audio.mp4"),
+        ]);
+        const mediaSource = new MediaSource();
+        const sourceOpen = once(mediaSource, "sourceopen");
+        const url = URL.createObjectURL(mediaSource);
+        t.add_cleanup(() => URL.revokeObjectURL(url));
+        video.src = url;
+        await sourceOpen;
+        const videoBuffer = mediaSource.addSourceBuffer(videoType);
+        const audioBuffer = mediaSource.addSourceBuffer(audioType);
+        const split = videoBytes.byteLength - 7;
+        await append(videoBuffer, videoBytes.subarray(0, split));
+        if (scheme === "cbcs")
+            assert_equals(videoBuffer.buffered.length, 0, "The trailing auxiliary block is incomplete");
+        await append(audioBuffer, audioBytes);
+        await append(videoBuffer, videoBytes.subarray(split));
+        assert_greater_than(videoBuffer.buffered.end(0), 2);
+        assert_greater_than(audioBuffer.buffered.end(0), 2);
+        mediaSource.endOfStream();
+    }
+
+    for (const [scheme, width] of [["cenc", 32], ["cbcs", 64]]) {
+        for (const useMediaSource of [false, true]) {
+            promise_test(async t => {
+                const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{
+                    initDataTypes: ["cenc"],
+                    videoCapabilities: [{ contentType: videoType, encryptionScheme: scheme }],
+                    audioCapabilities: useMediaSource ? [{ contentType: audioType, encryptionScheme: scheme }] : [],
+                    sessionTypes: ["temporary"],
+                }]);
+                const keys = await access.createMediaKeys();
+                const video = document.createElement("video");
+                video.muted = true;
+                video.addEventListener("error", t.step_func(() => assert_unreached(video.error.message)), { once: true });
+                document.body.append(video);
+                t.add_cleanup(() => {
+                    video.removeAttribute("src");
+                    video.load();
+                    video.remove();
+                });
+                const frameAtOrAfter = time => new Promise(resolve => {
+                    const onFrame = (_, metadata) => {
+                        if (metadata.mediaTime >= time)
+                            resolve(metadata);
+                        else
+                            video.requestVideoFrameCallback(onFrame);
+                    };
+                    video.requestVideoFrameCallback(onFrame);
+                });
+                const frame = frameAtOrAfter(0.25);
+                await video.setMediaKeys(keys);
+                const encrypted = once(video, "encrypted");
+                const waiting = once(video, "waitingforkey");
+                const videoURL = assets + "eme-" + scheme + "-fragment-aux-video.mp4";
+                if (useMediaSource)
+                    await attachMediaSource(t, video, scheme, videoURL);
+                else
+                    video.src = videoURL;
+
+                const initialization = await encrypted;
+                assert_equals(initialization.initDataType, "cenc");
+                let playResolved = false;
+                const resumed = video.play().then(() => { playResolved = true; });
+                await Promise.race([
+                    waiting,
+                    resumed.then(() => { throw new Error("The element must wait until it has a key"); }),
+                ]);
+                assert_false(playResolved);
+                assert_equals(video.currentTime, 0);
+
+                const session = keys.createSession("temporary");
+                t.add_cleanup(() => session.close());
+                const request = once(session, "message");
+                await session.generateRequest(initialization.initDataType, initialization.initData);
+                const message = await request;
+                assert_equals(message.messageType, "license-request");
+                assert_array_equals(JSON.parse(new TextDecoder().decode(message.message)).kids, [keyId]);
+
+                await session.update(license);
+                await resumed;
+                assert_equals((await frame).width, width);
+
+                const seeked = once(video, "seeked");
+                const laterFrame = frameAtOrAfter(1.5);
+                video.currentTime = 1.5;
+                await seeked;
+                await laterFrame;
+                assert_equals(video.error, null);
+                video.pause();
+            }, (useMediaSource ? "MSE " : "Direct ") + scheme +
+                " fragmented MP4 with saiz/saio resumes after a temporary Clear Key update");
+        }
+    }
+</script>

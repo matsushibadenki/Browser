@@ -53,6 +53,7 @@ set(ABOUT_PAGES
     extensions.html
     history.html
     licenses.html
+    localsend.html
     localization.js
     logomark-bright.svg
     logomark-dark.svg

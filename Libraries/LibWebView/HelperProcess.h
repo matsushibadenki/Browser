@@ -25,6 +25,8 @@
 
 namespace WebView {
 
+bool cdm_compositor_fixture_enabled();
+
 // How long a helper gets to answer a request that the browser waits for.
 constexpr inline auto helper_response_timeout = AK::Duration::from_seconds(30);
 
@@ -69,6 +71,7 @@ WEBVIEW_API ErrorOr<NonnullRefPtr<ImageDecoderControlClient>> launch_image_decod
 
 // Launches a WebRTCClient that serves the given renderer alone, which talks to it over the returned handle, and ends any
 // helper the renderer had before. The helper exits once that renderer's end of the transport is gone.
+ErrorOr<IPC::TransportHandle> launch_cdm_session_process(WebContentClient&);
 WEBVIEW_API ErrorOr<IPC::TransportHandle> launch_webrtc_client_process(WebContentClient&);
 
 struct RequestServerClientConnection {

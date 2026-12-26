@@ -455,6 +455,7 @@ private:
     QAction* m_open_previous_tab_action { nullptr };
     QAction* m_search_tabs_action { nullptr };
 
+    QAction* m_local_send_action { nullptr };
     QAction* m_open_file_action { nullptr };
     QAction* m_print_page_action { nullptr };
     QAction* m_open_settings_action { nullptr };

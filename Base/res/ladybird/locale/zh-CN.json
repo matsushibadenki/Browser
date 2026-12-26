@@ -1027,5 +1027,20 @@
   "{0} selected": "已选择 {0} 项",
   "{0} times": "{0} 次",
   "{0} times · last {1}": "{0} 次 · 上次：{1}",
-  "{0} {1} (driver ID {2})": "{0} {1}（驱动程序 ID {2}）"
+  "{0} {1} (driver ID {2})": "{0} {1}（驱动程序 ID {2}）",
+  "Accept a transfer from %1?": "接收来自 %1 的传输吗？",
+  "Receive in This Session": "在本次会话中接收",
+  "Choose Folder…": "选择文件夹…",
+  "File…": "文件…",
+  "LocalSend Settings": "LocalSend 设置",
+  "LocalSend could not start.": "无法启动 LocalSend。",
+  "LocalSend…": "LocalSend…",
+  "Nearby Users": "附近的用户",
+  "Received %1": "已接收 %1",
+  "Save Files To": "文件保存位置",
+  "Text…": "文本…",
+  "Transfer completed.": "传输完成。",
+  "Transfer failed or was declined.": "传输失败或被对方拒绝。",
+  "Visible Name": "显示名称",
+  "What would you like to send?": "要发送什么？"
 }

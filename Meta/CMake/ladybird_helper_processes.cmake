@@ -18,6 +18,10 @@ if (LINUX)
     list(APPEND ladybird_helper_processes CrashSymbolizer)
 endif()
 
+if (APPLE OR (LINUX AND NOT ANDROID))
+    list(APPEND ladybird_helper_processes ContentDecryptionModule)
+endif()
+
 # Kills the helpers when the Browser is gone, which the kernel cannot do on macOS.
 if (APPLE)
     list(APPEND ladybird_helper_processes ProcessReaper)

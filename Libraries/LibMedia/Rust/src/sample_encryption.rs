@@ -6,7 +6,12 @@
 
 use crate::decoder_error::{DecoderError, DecoderErrorOr};
 
-/// A CENC subsample in media byte order. A sample without a subsample table is encrypted in full.
+pub const MAX_CLEAR_KEY_SESSIONS: usize = 32;
+pub const MAX_CLEAR_KEYS_PER_SESSION: usize = 128;
+pub const CLEAR_KEY_ENTRY_BYTES: usize = 32; // 16-byte key ID and 16-byte AES key
+pub const MAX_CLEAR_KEY_SET_BYTES: usize = MAX_CLEAR_KEY_SESSIONS * MAX_CLEAR_KEYS_PER_SESSION * CLEAR_KEY_ENTRY_BYTES;
+
+/// A CENC subsample in media byte order. Without a subsample table, the scheme applies to the whole sample.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Subsample {
     pub clear_bytes: u16,
@@ -17,7 +22,7 @@ pub struct Subsample {
 #[derive(Debug, PartialEq, Eq)]
 pub struct SampleEncryption {
     pub key_id: [u8; 16],
-    pub initialization_vector: InitializationVector,
+    pub cipher: SampleCipher,
     pub subsamples: Box<[Subsample]>,
 }
 
@@ -25,6 +30,18 @@ pub struct SampleEncryption {
 pub enum InitializationVector {
     EightBytes([u8; 8]),
     SixteenBytes([u8; 16]),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SampleCipher {
+    Cenc(InitializationVector),
+    Cbcs { iv: [u8; 16], pattern: EncryptionPattern },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EncryptionPattern {
+    pub crypt_blocks: u8,
+    pub skip_blocks: u8,
 }
 
 impl SampleEncryption {

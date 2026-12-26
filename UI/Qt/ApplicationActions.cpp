@@ -20,6 +20,7 @@
 #include <UI/Qt/ExtensionWindow.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/LocationEdit.h>
+#include <UI/Qt/LocalSendDialog.h>
 #include <UI/Qt/Menu.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
@@ -94,6 +95,7 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
     }
     file_menu->addSeparator();
     file_menu->addAction(m_open_file_action);
+    file_menu->addAction(m_local_send_action);
     if (for_browser_window == ForBrowserWindow::Yes)
         file_menu->addAction(m_focus_location_action);
     file_menu->addAction(m_open_downloads_action);
@@ -443,6 +445,11 @@ void Application::create_application_actions(PageOptions const& options)
     m_search_tabs_action = make_action("&Search Tabs…", [this]() {
         if (auto* window = active_window_if_any())
             window->show_all_tabs();
+    });
+
+    m_local_send_action = make_action("LocalSend…", [this]() {
+        if (auto* window = non_private_window_if_any())
+            show_local_send_peers(window);
     });
 
     m_open_file_action = make_action("&Open File…", [this]() { open_file(); });

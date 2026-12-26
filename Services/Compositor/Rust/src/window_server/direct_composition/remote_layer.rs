@@ -253,7 +253,7 @@ impl RemoteLayer for DirectCompositionRemoteLayer {
                     && surface.painting_surface().gpu_backend_context()
                         == self.state.borrow().natives.shared.gpu.backend_context
             }
-            MediaToShow::Video(_) => false,
+            MediaToShow::Video(_) | MediaToShow::ProtectedContext => false,
         }
     }
 

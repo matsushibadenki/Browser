@@ -59,6 +59,9 @@
 #include <LibWebCommon/WebDriver/Screenshot.h>
 #include <LibWebCommon/WebDriver/TimeoutsConfiguration.h>
 #include <LibWebView/Application.h>
+#if defined(AK_OS_MACOS)
+#    include <LibWebView/CdmOutputRouteMonitorMac.h>
+#endif
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/BrowserArguments.h>
 #include <LibWebView/CompositorClient.h>
@@ -300,6 +303,9 @@ Application::Application(Optional<ByteString> ladybird_binary_path)
     };
     for (auto type : helper_types)
         keep_executable(process_name_from_type(type));
+#    if !defined(AK_OS_ANDROID)
+    keep_executable("ladybird-cdm"sv);
+#    endif
     keep_executable("ladybird-probe"sv);
     keep_executable("ladybird-symbolizer"sv);
 #endif
@@ -849,11 +855,13 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
 
     m_font_service = FontService::create(m_browser_options.additional_font_directories);
 
-    // Test mode implies experimental interfaces and internals object are exposed and the Skia CPU backend is used.
+    // Most tests use CPU painting. The macOS compositor fixture requires native
+    // layers and opts in explicitly in a build with the synthetic CDM enabled.
     if (m_web_content_options.is_test_mode == IsTestMode::Yes) {
         m_web_content_options.expose_experimental_interfaces = ExposeExperimentalInterfaces::Yes;
         m_web_content_options.expose_internals_object = ExposeInternalsObject::Yes;
-        m_web_content_options.force_cpu_painting = ForceCPUPainting::Yes;
+        if (!cdm_compositor_fixture_enabled())
+            m_web_content_options.force_cpu_painting = ForceCPUPainting::Yes;
     }
 
     m_feature_overrides.disabled = move(parsed_arguments.disabled_features);
@@ -2386,6 +2394,13 @@ ErrorOr<void> Application::connect_web_content_to_compositor(WebContentClient& w
     m_compositor_client->async_connect_render_clock(response.web_content_connection_id(), move(render_clock_channel.first));
     web_content_client.async_connect_to_compositor_process(response.take_handle(), move(render_clock_channel.second), web_content_client.last_keyboard_dispatch_id());
     return {};
+}
+
+void Application::set_fixture_protected_video(WebContentClient& client, u64 sink, u32 context, Gfx::IntSize size)
+{
+    auto connection_id = client.compositor_connection_id({});
+    if (connection_id.has_value() && can_send_compositor_process_ipc(m_compositor_client))
+        m_compositor_client->async_set_fixture_protected_video(*connection_id, sink, context, size);
 }
 
 bool Application::connect_video_presentation_to_compositor(WebContentClient& web_content_client, IPC::TransportHandle compositor_end)
@@ -4026,6 +4041,8 @@ void Application::process_did_exit(Process&& process, Optional<int> exit_status)
     // A helper that exits before it fetches its transport leaves its ports registered. Holding them would keep the
     // other end of the transport from noticing that the helper is gone.
     m_transport_bootstrap_server.unregister_child_transport(process.pid());
+    if (process.type() == ProcessType::ContentDecryptionModule)
+        forget_cdm_output_route(process.child_id());
 #endif
 
     if (m_event_loop->was_exit_requested())
@@ -4063,6 +4080,9 @@ void Application::process_did_exit(Process&& process, Optional<int> exit_status)
     case ProcessType::VideoDecoderServer:
         // The MediaServer it served asks for a new one once its decoders notice the loss.
         video_decoder_server_exited(process.child_id(), exit_status.has_value() && !exited_on_its_own_without_error(*exit_status));
+        break;
+    case ProcessType::ContentDecryptionModule:
+        // The renderer gets a disconnect and closes the affected temporary session.
         break;
     case ProcessType::WebRTCClient:
         // The WebContent process it served asks for a new one the next time it needs one.

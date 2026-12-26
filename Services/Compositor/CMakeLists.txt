@@ -98,3 +98,7 @@ endif()
 
 set_target_properties(Compositor PROPERTIES OUTPUT_NAME ladybird-gpu)
 ladybird_sign_helper_process(Compositor)
+
+if (APPLE AND LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+    target_compile_definitions(compositorservice PRIVATE LADYBIRD_ENABLE_CDM_SESSION_TESTS=1)
+endif()

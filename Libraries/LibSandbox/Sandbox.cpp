@@ -373,6 +373,18 @@ static ErrorOr<void> append_allowed_mach_services(StringBuilder& builder, Seatbe
 )~~~"sv);
     }
 
+    if (has_flag(options.system_services, SystemService::MediaRouting)) {
+        builder.append(R"~~~(
+(allow mach-lookup (global-name "com.apple.coremedia.routingcontext.xpc"))
+)~~~"sv);
+    }
+
+    if (has_flag(options.system_services, SystemService::AudioRendering)) {
+        builder.append(R"~~~(
+(allow mach-lookup (global-name "com.apple.audio.audiohald"))
+)~~~"sv);
+    }
+
     if (has_flag(options.system_services, SystemService::Audio)) {
         builder.append(R"~~~(
 (allow mach-lookup
@@ -403,7 +415,8 @@ static ErrorOr<void> append_allowed_mach_services(StringBuilder& builder, Seatbe
     // crash with SIGBUS rather than fail when the command is denied. F_GETPATH also reveals the path of a descriptor
     // that was handed over without one, so the Audio service alone doesn't grant it: The renderer plays WebAudio, but
     // it also receives files from the Browser. MediaServer decodes, and receives nothing but sockets.
-    if (has_flag(options.system_services, SystemService::GPU) || has_flag(options.system_services, SystemService::AudioDecoding)) {
+    // AVSampleBufferAudioRenderer also creates a converter on the first submitted PCM buffer.
+    if (has_flag(options.system_services, SystemService::GPU) || has_flag(options.system_services, SystemService::AudioDecoding) || has_flag(options.system_services, SystemService::AudioRendering)) {
         builder.append(R"~~~(
 (allow system-fcntl
     (fcntl-command F_GETPATH))

@@ -1,0 +1,16 @@
+Production Widevine access: NotSupportedError
+fixture-a: license-request fixture-a, trusted=true
+fixture-b: license-request fixture-b, trusted=true
+Response for a different session: TypeError
+fixture-a: usable, output-restricted, other=false, trusted=true, expiration=2000000000000
+license-renewal: fixture-a
+fixture-b: usable, output-restricted, other=false, trusted=true, expiration=2000000000000
+license-renewal: fixture-b
+fixture-a: closed-by-application, keys=0, expiration=NaN
+Update after close: InvalidStateError
+fixture-b: closed-by-application, keys=0, expiration=NaN
+Update after close: InvalidStateError
+CDM rejected request: TypeError
+CDM rejection settled session: internal-error
+CDM crash: OperationError, internal-error
+CDM deadline: OperationError, internal-error

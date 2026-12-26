@@ -31,6 +31,10 @@ endpoint MediaServer
     seek(u64 session_id, u64 seek_request_id, AK::Duration timestamp, Media::SeekMode mode) =|
     set_volume(u64 session_id, double volume) =|
     set_playback_rate(u64 session_id, float rate) =|
+    // Each entry is one 16-byte key ID followed by its 16-byte Clear Key.
+    set_cdm_media_channel(u64 session_id, bool protected_media, Optional<IPC::TransportHandle> handle) =|
+    cdm_media_keys_changed(u64 session_id) =|
+    set_clear_keys(u64 session_id, ByteBuffer entries) =|
     // While reporting, the session sends playback_session_debug_info_reported at an interval.
     set_playback_session_reports_debug_info(u64 session_id, bool reports) =|
     set_audio_group(u64 session_id, Audio::PlaybackGroupId audio_group) =|

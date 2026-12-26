@@ -51,6 +51,7 @@ use libcompositing_rust::display_list::replay::{
     CompositeClipsOfRaster, CompositedInto, CompositingInsideEffects, GeometrySharedAmongReplays, ReplaySelection,
 };
 use libcompositing_rust::display_list::storage::ListSpan;
+use libcompositing_rust::display_list::summary::LiveContent as LiveMedia;
 use libcompositing_rust::display_list::tile_keys::{
     ContentHash, FrameStateReadByReplay, KeyedTile, LayerRasterSettings, LayerTileKeys, LiveContentVersions,
     SurfaceOfMedia, TileCoverage, TileKeyingOfList, TileKeyingOfRasterSpace,
@@ -494,6 +495,7 @@ pub struct PaintedLayers {
     pub(super) compositing_of_layers: Vec<LayerCompositingInFrame>,
     /// The effects the frame precomposites and shows something of, bottom to top.
     pub(super) precomposited_effects: Vec<PrecompositedEffect>,
+    pub(super) native_child_frames: HashMap<LayerIndex, crate::window_server::NativeFrame>,
     pub(super) window_server_placements_of_media: WindowServerPlacementsOfMedia,
     pub(super) window_server_placements_of_effects: WindowServerPlacementsOfEffects,
     /// The capabilities used to choose presentation, or why the window server shows no layers.
@@ -1399,19 +1401,52 @@ impl ContextPresenting {
             ))
         });
         let window_server_compositing = self.window_server_compositing(env);
+        let native_iframes = crate::window_server::fixture_composition_enabled();
         let (window_server_placements_of_media, window_server_placements_of_effects) = match window_server_compositing {
             Ok(compositing) => (
-                stack.window_server_placements_of_media(storage, tree, &world_of_frame, extent_of_viewport_space),
+                stack.window_server_placements_of_media(
+                    storage,
+                    tree,
+                    &world_of_frame,
+                    extent_of_viewport_space,
+                    native_iframes,
+                ),
                 stack.window_server_placements_of_composited_effects(tree, &world_of_frame, compositing),
             ),
             Err(_) => Default::default(),
         };
+        let native_child_frames: HashMap<_, _> = env
+            .remote_layer
+            .as_ref()
+            .filter(|_| native_iframes)
+            .into_iter()
+            .flat_map(|remote| {
+                stack.layers().enumerate().filter_map(|(index, layer)| {
+                    let LayerContent::OwnSurface(media) = layer.content else {
+                        return None;
+                    };
+                    let LiveMedia::CompositedContext(child) = media.content else {
+                        return None;
+                    };
+                    let index = LayerIndex(index);
+                    let Ok(placement) = window_server_placements_of_media.of_layer(index)? else {
+                        return None;
+                    };
+                    env.nested_contexts
+                        .native_frame(child, placement, remote)
+                        .map(|frame| (index, frame))
+                })
+            })
+            .collect();
         let presentation_by_layer = stack.presentation_of_layers(
             &composite_offsets,
             &spaces_to_frame,
             &WhatWindowServerShowsOfFrame {
                 compositing: window_server_compositing.unwrap_or_default(),
                 can_show_media_of_layer: &|layer_index| {
+                    if matches!(stack.layer(layer_index).content, LayerContent::OwnSurface(_)) {
+                        return native_child_frames.contains_key(&layer_index);
+                    }
                     self.why_window_server_does_not_show_media_layer(
                         env,
                         &window_server_placements_of_media,
@@ -1706,6 +1741,7 @@ impl ContextPresenting {
                 stack: stack_the_frame_draws_with,
                 compositing_of_layers,
                 precomposited_effects,
+                native_child_frames,
                 window_server_placements_of_media,
                 window_server_placements_of_effects,
                 window_server_compositing,
@@ -1907,6 +1943,9 @@ impl ContextPresenting {
             &WhatWindowServerShowsOfFrame {
                 compositing: painted_layers.window_server_compositing.unwrap_or_default(),
                 can_show_media_of_layer: &|media_layer_index| {
+                    if matches!(stack.layer(media_layer_index).content, LayerContent::OwnSurface(_)) {
+                        return painted_layers.native_child_frames.contains_key(&media_layer_index);
+                    }
                     self.why_window_server_does_not_show_media_layer(
                         env,
                         &painted_layers.window_server_placements_of_media,
@@ -2005,6 +2044,7 @@ impl ContextPresenting {
                         &layer_update.layers,
                         like,
                         frame_changes_nothing_it_holds && overlays_draw_same_as_in_latest_frame,
+                        live_content,
                     )
                 })
                 .flatten();
@@ -2107,6 +2147,11 @@ impl ContextPresenting {
                 replay_part_of_scrollbars(target, record_spans, gain_map_headroom, None);
             };
             if let LayerContent::OwnSurface(media) = layer.content {
+                if compositing.presentation == LayerPresentation::ShownByWindowServer
+                    && layer_update.layers.native_child_frames.contains_key(&layer_index)
+                {
+                    continue;
+                }
                 let shows_in_frame = !layer.reach.intersected(rect_shown_in_layer_space).is_empty();
                 let surfaces = if compositing.presentation == LayerPresentation::ShownByWindowServer && shows_in_frame {
                     layer_update.layers.media_replayed_by_identity[&compositing.identity].surfaces
@@ -2906,6 +2951,7 @@ mod tests {
                 stack,
                 compositing_of_layers,
                 precomposited_effects: Vec::new(),
+                native_child_frames: HashMap::new(),
                 window_server_placements_of_media: WindowServerPlacementsOfMedia::default(),
                 window_server_placements_of_effects: WindowServerPlacementsOfEffects::default(),
                 window_server_compositing: Err(WhyMediaIsReplayed::ContextBelongsToNoRemoteLayer),

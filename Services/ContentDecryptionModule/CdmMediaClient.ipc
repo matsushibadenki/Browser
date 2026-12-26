@@ -1,0 +1,6 @@
+endpoint CdmMediaClient
+{
+    // No decoded bytes, surface handles, plaintext or keys travel back to MediaServer.
+    decode_result(u8 status) =|
+    output_revoked() =|
+}

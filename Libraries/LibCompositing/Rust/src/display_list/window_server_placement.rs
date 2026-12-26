@@ -15,8 +15,10 @@
 
 use crate::display_list::builder::{inline_clips_of, inline_transform_of, read_command};
 use crate::display_list::commands::{
-    ClipMode, ClipNodeIndex, DisplayListCommandType, DrawCanvas, DrawVideoFrame, EffectNodeIndex, SpatialNodeIndex,
+    ClipMode, ClipNodeIndex, DisplayListCommandType, DrawCanvas, DrawCompositedContext, DrawVideoFrame,
+    EffectNodeIndex, SpatialNodeIndex,
 };
+use crate::display_list::nested_records::span_bytes;
 use crate::display_list::replay::backdrop_is_drawn_by_masks;
 use crate::display_list::tape::{DisplayListCommandHeader, DisplayListCommandRun, InlineClipKind};
 use crate::visual_context::{
@@ -27,7 +29,7 @@ use libgfx_rust::filter::Filter;
 use libgfx_rust::path::Path;
 use libgfx_rust::{
     AffineTransform, ColorFilterType, CompositingAndBlendingOperator, CornerRadii, CornerRadius, FloatMatrix4x4,
-    FloatRect, IntRect, ScalingMode, WindingRule, multiply_affine,
+    FloatRect, IntRect, ScalingMode, WindingRule, enclosing_int_rect, multiply_affine,
 };
 use std::sync::Arc;
 
@@ -709,28 +711,66 @@ pub fn window_server_placement(
     header: &DisplayListCommandHeader,
     payload: &[u8],
 ) -> Result<WindowServerPlacement, WhyWindowServerCannotShowMedia> {
-    let (content_rect, scaling_mode) = match header.command_type {
+    let (content_bounds, scaling_mode) = match header.command_type {
         DisplayListCommandType::DrawCanvas => {
             let command = read_command::<DrawCanvas>(payload);
-            (command.dst_rect, command.scaling_mode)
+            (command.dst_rect.to_float(), command.scaling_mode)
         }
         DisplayListCommandType::DrawVideoFrame => {
             let command = read_command::<DrawVideoFrame>(payload);
-            (command.dst_rect, command.scaling_mode)
+            (command.dst_rect.to_float(), command.scaling_mode)
         }
-        _ => unreachable!("the window server shows only canvases and videos"),
+        DisplayListCommandType::DrawCompositedContext => {
+            let command = read_command::<DrawCompositedContext>(payload);
+            let mut bounds = command.dst_rect;
+            if command.snap_origin_if_untransformed
+                && tree.translations_snap_to_device_pixels(command.spatial_node_index)
+            {
+                bounds = FloatRect::new(
+                    bounds.x.round(),
+                    bounds.y.round(),
+                    bounds.width.round(),
+                    bounds.height.round(),
+                );
+            }
+            (bounds, command.scaling_mode)
+        }
+        _ => unreachable!("the window server placement requires independently placed content"),
     };
+    let content_rect = enclosing_int_rect(content_bounds);
     let mut content_to_viewport = world.draw_matrix(run.context.spatial).extract_2d_affine();
-    let mut content_bounds_in_record_space = content_rect.to_float();
+    let mut content_bounds_in_record_space = content_bounds;
     if let Some(inline_transform) = inline_transform_of(header, payload) {
         content_to_viewport = multiply_affine(content_to_viewport, inline_transform);
         content_bounds_in_record_space = inline_transform.map_rect(content_bounds_in_record_space);
     }
 
+    if content_rect.to_float() != content_bounds && !content_rect.is_empty() {
+        let scale_x = content_bounds.width / content_rect.width as f32;
+        let scale_y = content_bounds.height / content_rect.height as f32;
+        let to_fractional_rect = AffineTransform::new(
+            scale_x,
+            0.0,
+            0.0,
+            scale_y,
+            content_bounds.x - content_rect.x as f32 * scale_x,
+            content_bounds.y - content_rect.y as f32 * scale_y,
+        );
+        content_to_viewport = multiply_affine(content_to_viewport, to_fractional_rect);
+    }
     let mut clips = ClipsInViewport::default();
     for clip in inline_clips_of(header, payload) {
         if clip.kind == InlineClipKind::Path {
-            return Err(WhyWindowServerCannotShowMedia::ClippedByPath);
+            if clip.mode != ClipMode::Intersect {
+                return Err(WhyWindowServerCannotShowMedia::ClippedByPath);
+            }
+            let data = ClipPathData {
+                path: Arc::new(Path::from_serialized_bytes(span_bytes(payload, clip.path_data))),
+                bounding_rect: enclosing_int_rect(clip.clip_rect_or_path_device_bounds),
+                fill_rule: clip.path_winding_rule,
+            };
+            clips.add_path(world, run.context.spatial, &data)?;
+            continue;
         }
         if clip_leaves_content_whole(
             clip.clip_rect_or_path_device_bounds,

@@ -1,0 +1,228 @@
+<!doctype html>
+<script src="include.js"></script>
+<script>
+    promiseTest(async () => {
+        const assets = httpTestServer();
+        const assetURL = name => assets.getStaticURL(`Assets/${name}?pipe=header(Access-Control-Allow-Origin,*)`);
+        const videoType = 'video/mp4; codecs="avc1.42c00a"';
+        const audioType = 'audio/mp4; codecs="mp4a.40.2"';
+        const text = new TextDecoder();
+        const encode = new TextEncoder();
+        const once = (target, name) => new Promise(resolve => target.addEventListener(name, resolve, { once: true }));
+
+        function initData(tag) {
+            const data = new Uint8Array(33);
+            data[3] = data.length;
+            data.set(encode.encode("pssh"), 4);
+            data.set([0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6, 0x4a, 0xce, 0xa3, 0xc8, 0x27, 0xdc, 0xd5, 0x1d, 0x21, 0xed], 12);
+            data[31] = 1;
+            data[32] = tag.charCodeAt(0);
+            return data;
+        }
+
+        async function append(source, type, name) {
+            const response = await fetch(assetURL(name));
+            const bytes = await response.arrayBuffer();
+            const buffer = source.addSourceBuffer(type);
+            const appended = once(buffer, "updateend");
+            buffer.appendBuffer(bytes);
+            await appended;
+        }
+
+        for (const [name, tag, scheme, videoName, audioName] of [
+            ["Direct CENC", "d", "cenc", "eme-cenc-synthetic-video.mp4", null],
+            ["MSE CENC", "m", "cenc", "eme-cenc-synthetic-video.mp4", "eme-cenc-synthetic-audio.mp4"],
+            ["MSE CBCS", "s", "cbcs", "eme-cbcs-fragment-video.mp4", "eme-cbcs-fragment-audio.mp4"],
+        ]) {
+            const configs = [{
+                initDataTypes: ["cenc"],
+                videoCapabilities: [{ contentType: videoType, encryptionScheme: scheme }],
+                audioCapabilities: audioName ? [{ contentType: audioType, encryptionScheme: scheme }] : [],
+            }];
+            const access = await navigator.requestMediaKeySystemAccess("org.ladybird.test-cdm", configs);
+            const keys = await access.createMediaKeys();
+            const video = document.createElement("video");
+            video.crossOrigin = "anonymous";
+            video.muted = true;
+            video.playsInline = true;
+            document.body.append(video);
+
+            // Keep the ordinary presenter active so an accidental transfer of decoded pixels would be observable.
+            let normalVideoFrames = 0;
+            video.requestVideoFrameCallback(() => ++normalVideoFrames);
+            await video.setMediaKeys(keys);
+
+            const session = keys.createSession();
+            const license = Promise.withResolvers();
+            const firstBlockedSample = Promise.withResolvers();
+            const audioOutput = Promise.withResolvers();
+            const videoOutput = Promise.withResolvers();
+            session.onmessage = event => {
+                if (event.messageType === "license-request")
+                    license.resolve(event.message);
+                else {
+                    const message = text.decode(event.message);
+                    if (message === "sample-needs-key") firstBlockedSample.resolve();
+                    if (message === "local-audio") audioOutput.resolve();
+                    if (message === "local-video") videoOutput.resolve();
+                }
+            };
+            await session.generateRequest("cenc", initData(tag));
+            const response = await license.promise;
+            const playbackError = new Promise((_, reject) => {
+                video.addEventListener("error", () => reject(new Error(video.error?.message || "Media error")), { once: true });
+            });
+            playbackError.catch(() => {});
+            const waiting = once(video, "waitingforkey");
+            let objectURL;
+            try {
+                if (audioName) {
+                    const source = new MediaSource();
+                    const opened = once(source, "sourceopen");
+                    objectURL = URL.createObjectURL(source);
+                    video.src = objectURL;
+                    await opened;
+                    await append(source, videoType, videoName);
+                    await append(source, audioType, audioName);
+                    source.endOfStream();
+                } else {
+                    video.src = assetURL(videoName);
+                }
+                video.play().catch(() => {});
+                await Promise.race([playbackError, Promise.all([waiting, firstBlockedSample.promise])]);
+                println(`${name}: CDM received an encrypted sample and requested a key`);
+                await session.update(response);
+                const outputs = audioName ? [videoOutput.promise, audioOutput.promise] : [videoOutput.promise];
+                await Promise.race([playbackError, Promise.all(outputs)]);
+                await animationFrame();
+                println(`${name}: helper consumed ${audioName ? "audio and video" : "video"}, ordinary video frames=${normalVideoFrames}`);
+            } finally {
+                video.pause();
+                video.removeAttribute("src");
+                video.load();
+                if (objectURL) URL.revokeObjectURL(objectURL);
+                video.remove();
+                await session.close();
+            }
+        }
+
+        for (const [name, tag, stream] of [
+            ["Video requests HDCP before decode", "v", "video"],
+            ["Audio queries protection before decode", "o", "audio"],
+            ["Video requests HDCP while initializing", "i", "video"],
+            ["Video requests HDCP after producing a frame", "l", "video"],
+            ["Audio requests HDCP after producing samples", "u", "audio"],
+        ]) {
+            const isVideo = stream === "video";
+            const capability = { contentType: isVideo ? videoType : audioType, encryptionScheme: "cenc" };
+            const access = await navigator.requestMediaKeySystemAccess("org.ladybird.test-cdm", [{
+                initDataTypes: ["cenc"],
+                videoCapabilities: isVideo ? [capability] : [],
+                audioCapabilities: isVideo ? [] : [capability],
+            }]);
+            const keys = await access.createMediaKeys();
+            const media = document.createElement(stream);
+            media.crossOrigin = "anonymous";
+            media.muted = true;
+            media.playsInline = true;
+            document.body.append(media);
+            let normalVideoFrames = 0;
+            if (isVideo)
+                media.requestVideoFrameCallback(() => ++normalVideoFrames);
+            await media.setMediaKeys(keys);
+
+            const session = keys.createSession();
+            const license = Promise.withResolvers();
+            const queryResult = Promise.withResolvers();
+            const messages = [];
+            session.onmessage = event => {
+                if (event.messageType === "license-request") {
+                    license.resolve(event.message);
+                    return;
+                }
+                const message = text.decode(event.message);
+                messages.push(message);
+                if (message === "protection-query-failed" || message === "unexpected-protection-status")
+                    queryResult.resolve(message);
+            };
+            try {
+                await session.generateRequest("cenc", initData(tag));
+                await session.update(await license.promise);
+                const failed = once(media, "error");
+                media.src = assetURL(`eme-cenc-synthetic-${stream}.mp4`);
+                media.play().catch(() => {});
+                const [query] = await Promise.all([queryResult.promise, failed]);
+                if (media.error?.message !== "CDM output protection requirements were not met")
+                    throw new Error(`Unexpected ${stream} error: ${media.error?.message}`);
+
+                const reachedDecode = messages.includes("decoded-before-protection") || messages.includes("unexpected-decode");
+                const acceptedOutput = messages.includes("local-audio") || messages.includes("local-video");
+                println(`${name}: ${query}, decode reached=${reachedDecode}, output accepted=${acceptedOutput}, ordinary frames=${normalVideoFrames}`);
+            } finally {
+                media.pause();
+                media.removeAttribute("src");
+                media.load();
+                media.remove();
+                await session.close();
+            }
+        }
+
+        for (const [name, tag, stream, marker] of [
+            ["Display switch during decode", "g", "video", "route-change-during-video"],
+            ["Audio switch with a held sample", "n", "audio", "route-audio-held"],
+        ]) {
+            const isVideo = stream === "video";
+            const capability = { contentType: isVideo ? videoType : audioType, encryptionScheme: "cenc" };
+            const access = await navigator.requestMediaKeySystemAccess("org.ladybird.test-cdm", [{
+                initDataTypes: ["cenc"],
+                videoCapabilities: isVideo ? [capability] : [],
+                audioCapabilities: isVideo ? [] : [capability],
+            }]);
+            const keys = await access.createMediaKeys();
+            const media = document.createElement(stream);
+            media.crossOrigin = "anonymous";
+            media.muted = true;
+            media.playsInline = true;
+            document.body.append(media);
+            await media.setMediaKeys(keys);
+
+            const session = keys.createSession();
+            const license = Promise.withResolvers();
+            const accepted = Promise.withResolvers();
+            const switched = Promise.withResolvers();
+            const flushed = Promise.withResolvers();
+            const queryResult = Promise.withResolvers();
+            let outputAfterSwitch = false;
+            session.onmessage = event => {
+                if (event.messageType === "license-request") {
+                    license.resolve(event.message);
+                    return;
+                }
+                const message = text.decode(event.message);
+                if (message === `local-${stream}`) accepted.resolve();
+                if (message === marker) switched.resolve();
+                if (message === `route-${stream}-flushed`) flushed.resolve();
+                if (message === "protection-query-failed" || message === "unexpected-protection-status")
+                    queryResult.resolve(message);
+                if (message === "unexpected-output-after-route-change") outputAfterSwitch = true;
+            };
+            try {
+                await session.generateRequest("cenc", initData(tag));
+                await session.update(await license.promise);
+                const stopped = once(media, "error");
+                media.src = assetURL(`eme-cenc-synthetic-${stream}.mp4`);
+                media.play().catch(() => {});
+                const [query] = await Promise.all([queryResult.promise, stopped, accepted.promise, switched.promise, flushed.promise]);
+                if (media.error?.message !== "CDM output protection requirements were not met")
+                    throw new Error(`Unexpected ${stream} error: ${media.error?.message}`);
+                println(`${name}: ${query}, decoder flushed, playback stopped, stale output accepted=${outputAfterSwitch}`);
+            } finally {
+                media.pause();
+                media.removeAttribute("src");
+                media.load();
+                media.remove();
+                await session.close();
+            }
+        }
+    });
+</script>

@@ -22,6 +22,7 @@ HELPERS = (
     "ScreenCaptureServer",
     "VideoDecoderServer",
     "WebContent",
+    "ContentDecryptionModule",
     "WebRTCClient",
 )
 

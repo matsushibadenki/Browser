@@ -65,6 +65,11 @@
 #include <LibWebView/WebCompatReport.h>
 #include <LibWebView/WebContentPage.h>
 #include <UI/Qt/Application.h>
+#include <UI/Qt/LocalSendDialog.h>
+#if defined(AK_OS_MACOS) && defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+#    include <ContentDecryptionModule/OutputRoute.h>
+#    include <UI/Qt/CdmFixtureWindow.h>
+#endif
 #include <UI/Qt/BookmarkDialog.h>
 #include <UI/Qt/Bookmarks.h>
 #include <UI/Qt/ChromeLayout.h>
@@ -712,6 +717,13 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
 #endif
 
 #if defined(AK_OS_MACOS)
+#    if defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+        Core::Handle fixture_window;
+        if (browser_arguments.contains_slow("--test-mode"sv) && qEnvironmentVariableIsSet("LADYBIRD_TEST_CDM_WINDOW")) {
+            fixture_window = TRY(prepare_cdm_fixture_window(*this));
+            spawn_options.inherited_handles.append({ ContentDecryptionModule::fixture_window_handle_name, fixture_window });
+        }
+#    endif
         auto port_a_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
         auto port_a_send = TRY(port_a_recv.insert_right(Core::MachPort::MessageRight::MakeSend));
         auto port_b_recv = TRY(Core::MachPort::create_with_right(Core::MachPort::PortRight::Receive));
@@ -808,6 +820,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
         m_devtools_port = state.devtools_port;
     m_gpu_painting_enabled = state.gpu_painting_enabled;
     m_profile_is_temporary = state.profile_is_temporary;
+    set_local_send_settings_directory(QString::fromUtf8(state.config_directory.characters(), state.config_directory.length()));
 #if defined(AK_OS_MACOS)
     set_profile_application_icon(state.profile_identifier, state.profile_identity, state.profile_is_temporary);
 #endif
@@ -1197,6 +1210,9 @@ void Application::initialize_platform_actions(PageOptions const& options)
     m_bookmarks = make<Bookmarks>(*m_bookmark_store);
 
     m_web_ui_pages = make<WebUIPages>();
+    m_web_ui_pages->register_page("localsend"_string, "LocalSend Settings"_string, [](u64 id, WebView::IsPrivate private_page) -> NonnullOwnPtr<WebUIPage> {
+        return make<LocalSendSettingsPage>(id, private_page == WebView::IsPrivate::Yes);
+    });
     m_web_ui_pages->register_page("bookmarks"_string, "Bookmarks"_string, [](u64 web_ui_id, WebView::IsPrivate) -> NonnullOwnPtr<WebUIPage> {
         return make<BookmarksPage>(web_ui_id);
     });

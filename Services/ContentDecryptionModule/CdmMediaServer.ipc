@@ -1,0 +1,7 @@
+endpoint CdmMediaServer
+{
+    // A negative position preserves the current presentation time.
+    set_playback_state(bool playing, i64 position_us) =|
+    // One request may be in flight. This channel carries encrypted input only.
+    decode_sample(u8 stream_kind, u64 track, u32 seek, u8 scheme, i64 timestamp, u32 width, u32 height, u32 channels, u32 rate, ByteBuffer configuration, ByteBuffer key_id, ByteBuffer iv, u8 crypt_blocks, u8 skip_blocks, Vector<u32> clear_bytes, Vector<u32> cipher_bytes, ByteBuffer ciphertext) =|
+}

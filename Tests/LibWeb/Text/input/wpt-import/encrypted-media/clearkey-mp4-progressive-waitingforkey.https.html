@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clear Key resumes non-fragmented CENC MP4 playback after waitingforkey</title>
+<link rel="help" href="https://www.w3.org/TR/encrypted-media-2/#wait-for-key">
+<link rel="help" href="https://www.w3.org/TR/eme-stream-mp4/">
+<script src="../resources/testharness.js"></script>
+<script src="../resources/testharnessreport.js"></script>
+<body>
+<script>
+    // Both fixtures contain generated blue frames and silent AAC and use the same synthetic key.
+    // The auxiliary fixture stores the encryption records in mdat and locates them with saiz/saio.
+    const keyId = "QkJCQkJCQkJCQkJCQkJCQg";
+    const license = new TextEncoder().encode(JSON.stringify({
+        keys: [{ kty: "oct", kid: keyId, k: "AAAAAAAAAAAAAAAAAAAAAA" }],
+        type: "temporary",
+    }));
+
+    const once = (target, event) => new Promise(resolve =>
+        target.addEventListener(event, resolve, { once: true }));
+
+    for (const [asset, description] of [
+        ["inline", "inline senc"],
+        ["auxiliary", "auxiliary sample data indexed by saiz and saio"],
+    ]) {
+        promise_test(async t => {
+            const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{
+                initDataTypes: ["cenc"],
+                videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42c00a"', encryptionScheme: "cenc" }],
+                audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"', encryptionScheme: "cenc" }],
+                sessionTypes: ["temporary"],
+            }]);
+            const keys = await access.createMediaKeys();
+            const video = document.createElement("video");
+            video.muted = true;
+            document.body.append(video);
+            t.add_cleanup(() => {
+                video.removeAttribute("src");
+                video.load();
+                video.remove();
+            });
+            await video.setMediaKeys(keys);
+            const encrypted = once(video, "encrypted");
+            const waiting = once(video, "waitingforkey");
+            video.src = "../../../../Assets/eme-cenc-progressive-" + asset + ".mp4";
+            const initialization = await encrypted;
+            assert_equals(initialization.initDataType, "cenc");
+            let playResolved = false;
+            const resumed = video.play().then(() => { playResolved = true; });
+            await Promise.race([
+                waiting,
+                resumed.then(() => { throw new Error("The element must wait until it has a key"); }),
+            ]);
+            assert_false(playResolved);
+            assert_equals(video.currentTime, 0);
+            assert_equals(video.error, null);
+
+            const session = keys.createSession("temporary");
+            t.add_cleanup(() => session.close());
+            const request = once(session, "message");
+            await session.generateRequest(initialization.initDataType, initialization.initData);
+            const message = await request;
+            assert_equals(message.messageType, "license-request");
+            assert_array_equals(JSON.parse(new TextDecoder().decode(message.message)).kids, [keyId]);
+
+            const frameAtOrAfter = time => new Promise(resolve => {
+                const onFrame = (_, metadata) => {
+                    if (metadata.mediaTime >= time)
+                        resolve(metadata);
+                    else
+                        video.requestVideoFrameCallback(onFrame);
+                };
+                video.requestVideoFrameCallback(onFrame);
+            });
+            const frame = frameAtOrAfter(0.25);
+            await session.update(license);
+            await resumed;
+            assert_equals((await frame).width, 32);
+            assert_equals(video.error, null);
+
+            const seeked = once(video, "seeked");
+            const soughtFrame = frameAtOrAfter(1.5);
+            video.currentTime = 1.5;
+            await seeked;
+            await soughtFrame;
+            assert_equals(video.error, null);
+            video.pause();
+        }, "Non-fragmented CENC MP4 with " + description + " resumes after a temporary Clear Key update");
+    }
+</script>

@@ -56,6 +56,10 @@ impl MediaKeyStatusMap {
             .into_iter()
             .map(|id| (id, MediaKeyStatus::Usable))
             .collect::<Vec<_>>();
+        self.replace_entries(new)
+    }
+
+    pub(super) fn replace_entries(&self, new: Vec<(KeyId, MediaKeyStatus)>) -> bool {
         if *self.entries.borrow() == new {
             return false;
         }

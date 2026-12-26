@@ -818,6 +818,38 @@ impl media_server::Handler for Rc<ConnectionFromClient> {
         Ok(())
     }
 
+    fn set_cdm_media_channel(&mut self, message: messages::SetCdmMediaChannel) -> Result<(), Misbehavior> {
+        if !message.protected_media && message.handle.is_some() {
+            return Err(Misbehavior("CDM channel outside protected playback"));
+        }
+        if let Some(session) = self.find_playback_session(message.session_id) {
+            session
+                .manager()
+                .set_cdm_media_channel(message.protected_media, message.handle);
+        }
+        Ok(())
+    }
+
+    fn cdm_media_keys_changed(&mut self, message: messages::CdmMediaKeysChanged) -> Result<(), Misbehavior> {
+        if let Some(session) = self.find_playback_session(message.session_id) {
+            session.manager().cdm_media_keys_changed();
+        }
+        Ok(())
+    }
+
+    fn set_clear_keys(&mut self, message: messages::SetClearKeys) -> Result<(), Misbehavior> {
+        use libmedia_rust::sample_encryption::{CLEAR_KEY_ENTRY_BYTES, MAX_CLEAR_KEY_SET_BYTES};
+
+        let entries = zeroize::Zeroizing::new(message.entries);
+        if entries.len() > MAX_CLEAR_KEY_SET_BYTES || !entries.len().is_multiple_of(CLEAR_KEY_ENTRY_BYTES) {
+            return Err(Misbehavior("Invalid Clear Key snapshot"));
+        }
+        if let Some(session) = self.find_playback_session(message.session_id) {
+            session.manager().set_clear_keys(&entries);
+        }
+        Ok(())
+    }
+
     fn set_playback_rate(&mut self, message: messages::SetPlaybackRate) -> Result<(), Misbehavior> {
         if !message.rate.is_finite() || message.rate < 0.0 {
             return Err(Misbehavior("Invalid playback rate"));

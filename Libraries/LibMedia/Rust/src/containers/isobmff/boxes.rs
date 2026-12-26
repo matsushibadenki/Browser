@@ -4,13 +4,16 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+use super::encryption_sample_groups::{EncryptionGroupDescriptions, EncryptionGroupMap};
 use super::pssh::PsshBoxes;
+use super::sample_table_encryption::SampleTableEncryption;
 use crate::codec_id::CodecID;
 use crate::codec_parameters::ParsedCodec;
 use crate::color::coding_independent_code_points::CodingIndependentCodePoints;
 use crate::color::color_metadata::{ColorMetadata, ContentLightLevelInformation, MasteringDisplayColorVolume};
 use crate::containers::isobmff::box_types::FourCC;
 use crate::insertion_ordered_map::InsertionOrderedMap;
+use crate::sample_encryption::{EncryptionPattern, SampleCipher, SampleEncryption};
 use crate::track::{AudioData, Kind, Track, VideoData};
 use crate::track_type::TrackType;
 use ak::time::Duration;
@@ -100,10 +103,48 @@ impl Default for SampleEntry {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TrackEncryption {
     pub key_id: [u8; 16],
-    pub iv_size: u8,
+    pub cipher: TrackCipher,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackCipher {
+    Cenc {
+        iv_size: u8,
+    },
+    Cbcs {
+        pattern: EncryptionPattern,
+        constant_iv: Option<[u8; 16]>,
+    },
+}
+
+impl TrackEncryption {
+    pub fn iv_size(self) -> u8 {
+        match self.cipher {
+            TrackCipher::Cenc { iv_size } => iv_size,
+            TrackCipher::Cbcs {
+                constant_iv: Some(_), ..
+            } => 0,
+            TrackCipher::Cbcs { constant_iv: None, .. } => 16,
+        }
+    }
+
+    pub fn implicit_sample(self) -> Option<SampleEncryption> {
+        let TrackCipher::Cbcs {
+            pattern,
+            constant_iv: Some(iv),
+        } = self.cipher
+        else {
+            return None;
+        };
+        Some(SampleEncryption {
+            key_id: self.key_id,
+            cipher: SampleCipher::Cbcs { iv, pattern },
+            subsamples: Box::default(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +211,9 @@ pub struct SampleTables {
     pub sample_sizes: Option<SampleSizes>,
     pub chunk_offsets: Option<Vec<u64>>,
     pub sync_samples: Option<Vec<u32>>,
+    pub(super) encryption: Option<SampleTableEncryption>,
+    pub(super) encryption_group_descriptions: EncryptionGroupDescriptions,
+    pub(super) encryption_groups: Option<EncryptionGroupMap>,
 }
 
 #[derive(Debug)]
@@ -298,7 +342,35 @@ pub struct TrackRun {
     pub sample_sizes: Vec<u32>,
     pub sample_flags: Vec<u32>,
     pub sample_composition_time_offsets: Vec<i64>,
-    pub sample_encryption: Vec<Arc<crate::sample_encryption::SampleEncryption>>,
+    pub sample_encryption: Vec<Option<Arc<SampleEncryption>>>,
+    pub auxiliary_encryption: Option<RunAuxiliaryEncryption>,
+    pub(super) default_encryption: Option<TrackEncryption>,
+    pub(super) encryption_groups: Option<Arc<EncryptionGroupMap>>,
+    pub(super) group_sample_offset: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunAuxiliaryEncryption {
+    pub start: usize,
+    pub end: usize,
+    pub(super) default_size: u8,
+    pub(super) sizes: Box<[u8]>,
+}
+
+impl RunAuxiliaryEncryption {
+    pub(super) fn size_of_sample(&self, index: u32) -> u8 {
+        if self.default_size == 0 {
+            self.sizes[index as usize]
+        } else {
+            self.default_size
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SampleAuxiliaryRecord {
+    pub position: usize,
+    pub size: u8,
 }
 
 impl Default for TrackRun {
@@ -318,11 +390,24 @@ impl Default for TrackRun {
             sample_flags: Vec::new(),
             sample_composition_time_offsets: Vec::new(),
             sample_encryption: Vec::new(),
+            auxiliary_encryption: None,
+            default_encryption: None,
+            encryption_groups: None,
+            group_sample_offset: 0,
         }
     }
 }
 
 impl TrackRun {
+    pub(super) fn protection_at(&self, index: u32) -> Option<TrackEncryption> {
+        match &self.encryption_groups {
+            Some(groups) => groups
+                .protection_at(self.group_sample_offset + index, self.default_encryption)
+                .expect("fragment encryption groups have been validated"),
+            None => self.default_encryption,
+        }
+    }
+
     pub fn data_end(&self) -> usize {
         self.data_position.wrapping_add(self.total_data_size)
     }

@@ -83,6 +83,8 @@ pub struct FfiCanvasContent {
 #[repr(C)]
 pub struct FfiVideoSinkContent {
     pub handle: u64,
+    pub fixture_protected_context: u32,
+    pub fixture_protected_size: IntSize,
     // The frame, handed over with one reference, or null without a frame.
     pub frame: *const VideoFrame,
 }
@@ -137,6 +139,7 @@ pub struct CanvasContent {
 #[derive(Clone, Debug)]
 pub struct VideoSinkContent {
     pub handle: u64,
+    pub fixture_protected_context: Option<crate::window_server::NativeFrame>,
     pub frame_id: u64,
     /// Whether the frame is in a surface the window server can show as it is.
     pub frame_has_surface: bool,
@@ -746,6 +749,13 @@ impl RasterHost {
                     let frame = (!sink.frame.is_null()).then(|| unsafe { Arc::from_raw(sink.frame) });
                     let content = VideoSinkContent {
                         handle: sink.handle,
+                        fixture_protected_context: std::num::NonZeroU32::new(sink.fixture_protected_context).map(
+                            |context| crate::window_server::NativeFrame {
+                                context,
+                                size: sink.fixture_protected_size,
+                                device_pixel_ratio: 1.0,
+                            },
+                        ),
                         frame_id: frame.as_ref().map_or(0, |frame| frame.id()),
                         frame_has_surface: frame.as_ref().is_some_and(|frame| frame_has_surface(frame)),
                         frame: frame.map(|frame| Rc::new(VideoFrameForWindowServer::new(frame))),

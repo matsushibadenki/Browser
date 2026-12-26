@@ -71,6 +71,7 @@ public:
     // The rect of the drag image that the client shows over the outermost context that the context is nested in, and the
     // color of the pixel of its snapshot, if the snapshot has the pixel.
     Optional<Gfx::FloatRect> drag_image_for_testing(ConnectionFromWebContent&, Web::CompositorContextId, Gfx::IntPoint pixel, Optional<Gfx::Color>& pixel_color);
+    void set_fixture_protected_video(ConnectionFromWebContent&, Media::VideoSinkHandle, u32 context, Gfx::IntSize size);
     void add_video_sink(ConnectionFromWebContent&, Media::VideoSinkHandle);
     // For a presentation channel that arrives after the sinks did, or that replaces the one their edges were on.
     void create_video_edges(ConnectionFromWebContent&);
@@ -316,6 +317,14 @@ private:
     bool video_sink_is_painted_by_any_context(ConnectionFromWebContent*, Media::VideoSinkHandle) const;
     void update_unpainted_video_update_scheduling();
     HashMap<ConnectionFromWebContent*, HashMap<Media::VideoSinkHandle, VideoSinkState>> m_video_sink_states;
+    struct FixtureProtectedVideo {
+        u32 context;
+        Gfx::IntSize size;
+        bool operator==(FixtureProtectedVideo const&) const = default;
+    };
+    // Registered by the Hub. The WebContent connection may announce its video
+    // edge before or after the Hub delivers the helper's context ID.
+    HashMap<ConnectionFromWebContent*, HashMap<Media::VideoSinkHandle, FixtureProtectedVideo>> m_fixture_protected_videos;
     VideoPresentationHost m_video_presentation_host;
 
     AnimatedImage* animated_image_mutable(ConnectionFromWebContent&, Compositing::ImageFrameResourceId);

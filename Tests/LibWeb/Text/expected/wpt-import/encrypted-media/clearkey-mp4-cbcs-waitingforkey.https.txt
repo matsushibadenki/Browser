@@ -1,0 +1,8 @@
+Harness status: OK
+
+Found 3 tests
+
+3 Pass
+Pass	Direct non-fragmented CBCS MP4 with saiz/saio and per-sample IVs resumes after a temporary Clear Key update
+Pass	Direct fragmented CBCS MP4 with inline senc and a constant IV resumes after a temporary Clear Key update
+Pass	MSE CBCS MP4 with patterned video and whole-sample audio resumes after a temporary Clear Key update

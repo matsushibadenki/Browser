@@ -12,6 +12,7 @@ set(SOURCES
     Bindings/PlatformObject.cpp
     Bindings/RustBindingsServices.cpp
     Bindings/RustEventTarget.cpp
+    EncryptedMediaExtensions/CdmSession.cpp
     Bindings/Testing.cpp
     Bindings/PrincipalHostDefined.cpp
     Bindings/Wrappable.cpp
@@ -524,6 +525,13 @@ set(GENERATED_SOURCES
 )
 
 ladybird_lib(LibWeb web EXPLICIT_SYMBOL_EXPORT)
+if (LADYBIRD_ENABLE_CDM_SESSION_TESTS AND (APPLE OR (LINUX AND NOT ANDROID)))
+    set_property(SOURCE EncryptedMediaExtensions/CdmSession.cpp APPEND PROPERTY COMPILE_DEFINITIONS LADYBIRD_ENABLE_CDM_SESSION_TESTS=1)
+    set_property(SOURCE EncryptedMediaExtensions/CdmSession.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
+        "${CMAKE_BINARY_DIR}/Services/ContentDecryptionModule" "${LADYBIRD_SOURCE_DIR}/Services/ContentDecryptionModule")
+    target_link_libraries(LibWeb PRIVATE $<LINK_ONLY:cdmsessionipc>)
+endif()
+
 # LibJS's C++ API is part of this library, over the Rust runtime that the library's crate builds below
 # (Libraries/LibJS/CMakeLists.txt). The API's objects export JS_API, and so does the library's own code that includes
 # LibJS's headers.

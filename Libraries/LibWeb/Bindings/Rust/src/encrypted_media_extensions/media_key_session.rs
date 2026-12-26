@@ -14,8 +14,12 @@ use libweb_rust::crypto::crypto::generate_random_uuid;
 use std::rc::Rc;
 use zeroize::Zeroizing;
 
+mod remote;
+pub(crate) use remote::test_key_system_available;
+
 use super::media_key_message_event::MediaKeyMessageEvent;
 use super::media_key_status_map::{KeyId, MediaKeyStatusMap};
+use super::media_keys::MediaKeys;
 use crate::bindings::conversions::BufferSource;
 use crate::bindings::event_target::{CppEventTarget, GetTheParent};
 use crate::bindings::interface::{Ref, Wrappable, allocate, with_temporary_execution_context_and_callbacks};
@@ -23,6 +27,7 @@ use crate::bindings::promise::{TaskSource, queue_a_global_task};
 use crate::bindings::world::{self, BrandedCallContext, StoredPromise};
 use crate::bindings::{Exception, WebIdlResult};
 use crate::dom::event::Event;
+use crate::webidl::quota_exceeded_error;
 
 /// The in-process Clear Key backend consumes only page-supplied keys.
 /// A licensed CDM must instead run in an isolated helper with its own asynchronous session state.
@@ -30,6 +35,7 @@ pub(crate) trait TemporaryLicenseSession {
     fn license_request(&mut self, kind: InitDataType, data: &[u8]) -> Result<Vec<u8>, LicenseRequestError>;
     fn update_license(&mut self, response: &[u8]) -> Result<Vec<KeyId>, ()>;
     fn clear_license(&mut self);
+    fn for_each_cenc_key(&self, visit: &mut dyn FnMut([u8; 16], &[u8]));
 }
 
 #[derive(Clone, Copy, Trace)]
@@ -126,15 +132,19 @@ pub(crate) struct MediaKeySession {
     realm: Gc<Realm>,
     closed: StoredPromise,
     statuses: Ref<MediaKeyStatusMap>,
+    media_keys: Ref<MediaKeys>,
     #[gc(untraced)]
     id: RefCell<Utf16String>,
     #[gc(untraced)]
     state: Cell<State>,
     #[gc(untraced)]
     backend: RefCell<Option<Box<dyn TemporaryLicenseSession>>>,
+    remote: Option<remote::RemoteState>,
 }
 
 impl Wrappable for MediaKeySession {
+    const TRACED_ON_OWNER_THREAD_ONLY: bool = true;
+
     fn relevant_realm(&self) -> Option<Gc<Realm>> {
         Some(self.realm)
     }
@@ -165,9 +175,15 @@ fn unsupported_init_data() -> Exception {
 }
 
 impl MediaKeySession {
-    pub(crate) fn create(vm: &Vm, realm: Gc<Realm>, backend: Box<dyn TemporaryLicenseSession>) -> Ref<Self> {
+    pub(crate) fn create(
+        vm: &Vm,
+        realm: Gc<Realm>,
+        media_keys: Ref<MediaKeys>,
+        backend: Option<Box<dyn TemporaryLicenseSession>>,
+    ) -> Ref<Self> {
         let statuses = MediaKeyStatusMap::create(vm);
         let closed = StoredPromise::create(vm, realm);
+        let remote = backend.is_none().then(remote::RemoteState::default);
         let session = allocate(vm, |_| Self {
             target: CppEventTarget::new(),
             realm,
@@ -175,7 +191,9 @@ impl MediaKeySession {
             state: Cell::new(State::Uninitialized),
             closed,
             statuses,
-            backend: RefCell::new(Some(backend)),
+            media_keys,
+            backend: RefCell::new(backend),
+            remote,
         });
         session.target.set_owner(session);
         session
@@ -186,7 +204,7 @@ impl MediaKeySession {
     }
 
     pub(crate) fn expiration(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<f64> {
-        Ok(f64::NAN)
+        Ok(self.remote.as_ref().map_or(f64::NAN, remote::RemoteState::expiration))
     }
 
     pub(crate) fn closed<'w>(&self, cx: &mut BrandedCallContext<'w>) -> WebIdlResult<world::Promise<'w>> {
@@ -221,6 +239,16 @@ impl MediaKeySession {
                 return Ok(());
             }
         };
+        if this.remote.is_some() {
+            if data_type != "cenc" {
+                promise.reject_with_exception(vm, unsupported_init_data());
+            } else {
+                queue_session_task(vm, *this, (promise, input), |vm, session, (promise, input)| {
+                    Self::generate_remote_request(vm, session, promise, &input.bytes);
+                });
+            }
+            return Ok(());
+        }
         let kind = if data_type == "keyids" {
             InitDataType::KeyIds
         } else if data_type == "cenc" {
@@ -254,6 +282,14 @@ impl MediaKeySession {
                         return;
                     }
                 };
+                if !session.media_keys.keep_open_session(vm, session) {
+                    let error = quota_exceeded_error::create(
+                        session.realm,
+                        Utf16String::from_ascii(b"Too many open media key sessions"),
+                    );
+                    promise.reject(vm, Value::from_object(error));
+                    return;
+                }
                 session.id.replace(generate_random_uuid());
                 session.state.set(State::Callable);
                 queue_session_task(vm, session, request, |vm, session, request| {
@@ -261,9 +297,12 @@ impl MediaKeySession {
                         return;
                     }
                     let message = ArrayBuffer::create_from_bytes(vm, session.realm, &request, ArrayBufferShared::No);
-                    session
-                        .target
-                        .dispatch_event(MediaKeyMessageEvent::license_request(vm, session.realm, message));
+                    session.target.dispatch_event(MediaKeyMessageEvent::trusted_message(
+                        vm,
+                        session.realm,
+                        super::media_key_message_event::MediaKeyMessageType::LicenseRequest,
+                        message,
+                    ));
                 });
                 promise.resolve(vm, ());
             },
@@ -300,6 +339,12 @@ impl MediaKeySession {
                 return Ok(());
             }
         };
+        if this.remote.is_some() {
+            queue_session_task(vm, *this, (promise, input), |vm, session, (promise, input)| {
+                Self::update_remote_license(vm, session, promise, &input.bytes);
+            });
+            return Ok(());
+        }
         queue_session_task(vm, *this, (promise, input), |vm, session, (promise, input)| {
             let Some(result) = session
                 .backend
@@ -314,6 +359,7 @@ impl MediaKeySession {
                 promise.reject_with_exception(vm, Exception::type_error("Invalid Clear Key license response"));
                 return;
             };
+            session.media_keys.publish_keys();
             if session.statuses.set_usable_keys(ids) {
                 Self::queue_status_change(vm, session);
             }
@@ -328,6 +374,16 @@ impl MediaKeySession {
             promise.reject_with_exception(vm, state_error());
             return Ok(());
         }
+        if this.remote.is_some() {
+            promise.reject_with_exception(
+                vm,
+                Exception::Dom(
+                    "NotSupportedError",
+                    Utf16String::from_ascii(b"Removing a CDM license is unavailable"),
+                ),
+            );
+            return Ok(());
+        }
         queue_session_task(vm, *this, promise, |vm, session, promise| {
             let Some(()) = session
                 .backend
@@ -338,6 +394,7 @@ impl MediaKeySession {
                 promise.reject_with_exception(vm, state_error());
                 return;
             };
+            session.media_keys.publish_keys();
             if session.statuses.set_usable_keys(Vec::new()) {
                 Self::queue_status_change(vm, session);
             }
@@ -348,12 +405,17 @@ impl MediaKeySession {
 
     pub(crate) fn close(this: &Ref<Self>, cx: &BrandedCallContext<'_>, promise: StoredPromise) -> WebIdlResult<()> {
         let vm = cx.vm();
+        if this.remote.is_some() {
+            Self::close_remote_session(vm, *this, promise);
+            return Ok(());
+        }
         match this.state.get() {
             State::Closing | State::Closed => promise.resolve(vm, ()),
             State::Callable => {
                 this.state.set(State::Closing);
                 queue_session_task(vm, *this, promise, |vm, session, promise| {
                     session.backend.borrow_mut().take();
+                    session.media_keys.remove_closed_session(vm, session);
                     session.state.set(State::Closed);
                     if session.statuses.set_usable_keys(Vec::new()) {
                         Self::queue_status_change(vm, session);
@@ -368,6 +430,23 @@ impl MediaKeySession {
             _ => promise.reject_with_exception(vm, state_error()),
         }
         Ok(())
+    }
+
+    pub(super) fn media_channel_identity(&self) -> Option<usize> {
+        if self.state.get() != State::Callable {
+            return None;
+        }
+        self.remote.as_ref()?.media_channel_identity()
+    }
+
+    pub(super) fn media_transport(&self, element: *mut c_void) -> Option<libipc_rust::TransportHandle> {
+        self.remote.as_ref()?.media_transport(element)
+    }
+
+    pub(crate) fn for_each_cenc_key(&self, visit: &mut dyn FnMut([u8; 16], &[u8])) {
+        if let Some(backend) = self.backend.borrow().as_ref() {
+            backend.for_each_cenc_key(visit);
+        }
     }
 
     fn queue_status_change(vm: &Vm, session: Ref<Self>) {

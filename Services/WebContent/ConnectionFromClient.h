@@ -80,6 +80,7 @@ public:
 
     // Asks the Browser to spawn this process's MediaServer if it has none, and to connect a client to it.
     ErrorOr<IPC::TransportHandle> request_media_server_transport_handle();
+    ErrorOr<NonnullOwnPtr<IPC::Transport>> request_cdm_session_transport();
     ErrorOr<NonnullOwnPtr<IPC::Transport>> request_audio_server_transport();
     ErrorOr<IPC::TransportHandle> request_audio_server_transport_handle();
     ErrorOr<NonnullOwnPtr<IPC::Transport>> request_camera_server_transport();

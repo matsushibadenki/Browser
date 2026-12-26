@@ -10,6 +10,7 @@ pub use libcore_rust::test_support::ManuallyPumpedEventLoop;
 pub use libmedia_rust::test_support::*;
 pub use libmediadecoders_rust::test_support::SetsFlagWhenDropped;
 
+mod clear_key;
 #[cfg(cpp_media_libraries)]
 mod demuxed_media_decoding;
 pub mod read_counting_cursor;

@@ -28,6 +28,30 @@ elseif (WIN32)
 endif()
 
 if (BUILD_TESTING)
+    if (LADYBIRD_ENABLE_CDM_SESSION_TESTS AND (APPLE OR (LINUX AND NOT ANDROID)))
+        ladybird_python_test(test-cdm-session-ipc.py
+            PYTHON_EXECUTABLE "${LADYBIRD_TEST_PYTHON}"
+            ARGS $<TARGET_FILE:test-web> --results-dir "${CMAKE_BINARY_DIR}/test-dumps/cdm-session-ipc")
+    endif()
+    if (APPLE AND LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+        ladybird_python_test(test-cdm-window.py
+            PYTHON_EXECUTABLE "${LADYBIRD_TEST_PYTHON}"
+            ARGS $<TARGET_FILE:ladybird> --log "${CMAKE_BINARY_DIR}/test-dumps/cdm-window.log" TIMEOUT 45)
+        ladybird_python_test(test-cdm-window.py
+            NAME test-cdm-nested-window
+            PYTHON_EXECUTABLE "${LADYBIRD_TEST_PYTHON}"
+            ARGS $<TARGET_FILE:ladybird> --nested --log "${CMAKE_BINARY_DIR}/test-dumps/cdm-nested-window.log" TIMEOUT 45)
+        ladybird_python_test(test-cdm-window.py
+            NAME test-cdm-isolated-window
+            PYTHON_EXECUTABLE "${LADYBIRD_TEST_PYTHON}"
+            ARGS $<TARGET_FILE:ladybird> --isolated --log "${CMAKE_BINARY_DIR}/test-dumps/cdm-isolated-window.log" TIMEOUT 45)
+        ladybird_python_test(test-cdm-window.py
+            NAME test-cdm-composited-window
+            PYTHON_EXECUTABLE "${LADYBIRD_TEST_PYTHON}"
+            ARGS $<TARGET_FILE:ladybird> --composited --log "${CMAKE_BINARY_DIR}/test-dumps/cdm-composited-window.log" TIMEOUT 45)
+        set_tests_properties(test-cdm-window test-cdm-nested-window test-cdm-isolated-window test-cdm-composited-window
+            PROPERTIES RESOURCE_LOCK cdm-window)
+    endif()
     ladybird_python_test(test-history-rate-limit-reset.py
         PYTHON_EXECUTABLE "${LADYBIRD_TEST_PYTHON}" ARGS $<TARGET_FILE:test-web>)
     ladybird_python_test(test-manual-rendering-reset.py

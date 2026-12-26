@@ -1,0 +1,84 @@
+<!doctype html>
+<script src="include.js"></script>
+<script>
+    promiseTest(async () => {
+        const configuration = [{
+            initDataTypes: ["cenc"],
+            videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42c00a"', encryptionScheme: "cenc" }],
+            distinctiveIdentifier: "not-allowed",
+            persistentState: "not-allowed",
+        }];
+        const access = await navigator.requestMediaKeySystemAccess("org.ladybird.test-cdm", configuration);
+        const keys = await access.createMediaKeys();
+        const decode = bytes => new TextDecoder().decode(bytes);
+        const encode = string => new TextEncoder().encode(string);
+        const once = (session, type, filter = () => true) => new Promise(resolve => {
+            const handler = event => {
+                if (!filter(event)) return;
+                session.removeEventListener(type, handler);
+                resolve(event);
+            };
+            session.addEventListener(type, handler);
+        });
+        function initData(tag) {
+            // Version 0 PSSH carrying a one-byte payload understood by the synthetic CDM.
+            const data = new Uint8Array(33);
+            data[3] = data.length;
+            data.set(encode("pssh"), 4);
+            data.set([0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6, 0x4a, 0xce, 0xa3, 0xc8, 0x27, 0xdc, 0xd5, 0x1d, 0x21, 0xed], 12);
+            data[31] = 1;
+            data[32] = tag.charCodeAt(0);
+            return data;
+        }
+        async function rejection(promise) {
+            try {
+                await promise;
+                return "resolved";
+            } catch (error) {
+                return error.name;
+            }
+        }
+
+        println(`Production Widevine access: ${await rejection(navigator.requestMediaKeySystemAccess("com.widevine.alpha", configuration))}`);
+        const first = keys.createSession();
+        const second = keys.createSession();
+        const firstRequest = once(first, "message");
+        const secondRequest = once(second, "message");
+        await Promise.all([first.generateRequest("cenc", initData("a")), second.generateRequest("cenc", initData("b"))]);
+        for (const [session, event] of [[first, await firstRequest], [second, await secondRequest]]) {
+            println(`${session.sessionId}: ${event.messageType} ${decode(event.message)}, trusted=${event.isTrusted}`);
+        }
+
+        println(`Response for a different session: ${await rejection(first.update(encode("fixture-b")))}`);
+        const renewals = [first, second].map(session => once(session, "message", event => event.messageType === "license-renewal"));
+        const statusEvents = [first, second].map(session => once(session, "keystatuseschange"));
+        await Promise.all([first.update(encode("fixture-a")), second.update(encode("fixture-b"))]);
+        for (const [index, session] of [first, second].entries()) {
+            const status = await statusEvents[index];
+            const tag = session.sessionId.at(-1).charCodeAt(0);
+            const own = session.keyStatuses.get(new Uint8Array([tag]));
+            const outputRestricted = session.keyStatuses.get(new Uint8Array([0x12, tag]));
+            const other = session.keyStatuses.has(new Uint8Array([tag === 97 ? 98 : 97]));
+            const renewal = await renewals[index];
+            println(`${session.sessionId}: ${own}, ${outputRestricted}, other=${other}, trusted=${status.isTrusted}, expiration=${session.expiration}`);
+            println(`${renewal.messageType}: ${decode(renewal.message)}`);
+        }
+
+        for (const session of [first, second]) {
+            const cleared = once(session, "keystatuseschange");
+            await Promise.all([session.close(), session.close()]);
+            await cleared;
+            println(`${session.sessionId}: ${await session.closed}, keys=${session.keyStatuses.size}, expiration=${session.expiration}`);
+            println(`Update after close: ${await rejection(session.update(encode(session.sessionId)))}`);
+        }
+
+        const rejected = keys.createSession();
+        println(`CDM rejected request: ${await rejection(rejected.generateRequest("cenc", new Uint8Array([1])))}`);
+        println(`CDM rejection settled session: ${await rejected.closed}`);
+
+        const crashed = keys.createSession();
+        println(`CDM crash: ${await rejection(crashed.generateRequest("cenc", initData("q")))}, ${await crashed.closed}`);
+        const stalled = keys.createSession();
+        println(`CDM deadline: ${await rejection(stalled.generateRequest("cenc", initData("t")))}, ${await stalled.closed}`);
+    });
+</script>

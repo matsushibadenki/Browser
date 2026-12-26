@@ -35,6 +35,7 @@ use std::rc::Rc;
 
 const CANVAS_SUBLAYER_IDENTITY_TAG: u64 = 1 << 60;
 const VIDEO_SUBLAYER_IDENTITY_TAG: u64 = 2 << 60;
+const EMBEDDED_FRAME_SUBLAYER_IDENTITY_TAG: u64 = 3 << 60;
 const COMPOSITOR_OVERLAY_SUBLAYER_IDENTITY: u64 = 4 << 60;
 const SUBLAYER_OF_TILED_LAYER_IDENTITY_TAG: u64 = 5 << 60;
 const GROUP_OF_RASTER_SUBLAYER_IDENTITY: u64 = 6 << 60;
@@ -241,14 +242,16 @@ impl ContextPresenting {
                 MediaToShow::Surface(surface)
             }
             LiveMedia::VideoFrame(id) => {
-                let frame = live_content
-                    .video_sinks
-                    .get(&id.0)
-                    .and_then(|sink| sink.frame.as_ref())?;
-                if !env.window_server_may_show_high_dynamic_range && frame.color.holds_high_dynamic_range() {
-                    return Some(WhyMediaIsReplayed::HighDynamicRangeIsNotShownNow);
+                let sink = live_content.video_sinks.get(&id.0)?;
+                if sink.fixture_protected_context.is_some() {
+                    MediaToShow::ProtectedContext
+                } else {
+                    let frame = sink.frame.as_ref()?;
+                    if !env.window_server_may_show_high_dynamic_range && frame.color.holds_high_dynamic_range() {
+                        return Some(WhyMediaIsReplayed::HighDynamicRangeIsNotShownNow);
+                    }
+                    MediaToShow::Video(frame)
                 }
-                MediaToShow::Video(frame)
             }
             LiveMedia::ImageFrame(_)
             | LiveMedia::CompositedContext(_)
@@ -339,11 +342,12 @@ impl ContextPresenting {
         painted_layers: &PaintedLayers,
         like: &Rc<PaintingSurface>,
         overlays_draw_same_as_in_latest_frame: bool,
+        live_content: &LiveContent,
     ) -> Option<Vec<PlannedSublayer>> {
         if !self.present_compositor_overlays_to_window_server(env, frame, like, overlays_draw_same_as_in_latest_frame) {
             return None;
         }
-        let sublayers = self.sublayers_shown_by_window_server(painted_layers);
+        let sublayers = self.sublayers_shown_by_window_server(painted_layers, live_content);
         (sublayers.len() <= MAXIMUM_SUBLAYERS_THE_WINDOW_SERVER_SHOWS_OF_FRAME).then_some(sublayers)
     }
 
@@ -519,7 +523,11 @@ impl ContextPresenting {
 
     /// The sublayers the window server shows of a frame that did `painted` with its layers, bottom to top, each group
     /// before the sublayers in it.
-    fn sublayers_shown_by_window_server(&self, painted: &PaintedLayers) -> Vec<PlannedSublayer> {
+    fn sublayers_shown_by_window_server(
+        &self,
+        painted: &PaintedLayers,
+        live_content: &LiveContent,
+    ) -> Vec<PlannedSublayer> {
         let layers = &self.layers.window_server;
         let mut sublayers = Vec::new();
         if !painted.shown_by_window_server() {
@@ -619,7 +627,16 @@ impl ContextPresenting {
                     // acquires the surfaces and video frames it will actually show.
                     let (planned_content, sublayer_identity_of_media) = match media.content {
                         LiveMedia::Canvas(id) => (PlannedContent::Canvas(id.0), CANVAS_SUBLAYER_IDENTITY_TAG | id.0),
-                        LiveMedia::VideoFrame(id) => (PlannedContent::Video(id.0), VIDEO_SUBLAYER_IDENTITY_TAG | id.0),
+                        LiveMedia::VideoFrame(id) => (
+                            PlannedContent::Video(
+                                id.0,
+                                live_content
+                                    .video_sinks
+                                    .get(&id.0)
+                                    .and_then(|sink| sink.fixture_protected_context),
+                            ),
+                            VIDEO_SUBLAYER_IDENTITY_TAG | id.0,
+                        ),
                         LiveMedia::ImageFrame(_)
                         | LiveMedia::CompositedContext(_)
                         | LiveMedia::Caret
@@ -637,6 +654,19 @@ impl ContextPresenting {
                     return;
                 }
                 if let LayerContent::OwnSurface(_) = layer.content {
+                    if let Some(frame) = painted.native_child_frames.get(&layer_index)
+                        && let Some(Ok(placement)) = painted.window_server_placements_of_media.of_layer(layer_index)
+                    {
+                        sublayers.push(PlannedSublayer {
+                            identity: EMBEDDED_FRAME_SUBLAYER_IDENTITY_TAG | u64::from(frame.context.get()),
+                            group_index,
+                            content: SublayerContent::Placed {
+                                content: PlannedContent::EmbeddedFrame(*frame),
+                                placement: placement.clone(),
+                            },
+                        });
+                        return;
+                    }
                     let draws = self
                         .layers
                         .tiles

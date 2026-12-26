@@ -1,0 +1,7 @@
+Harness status: OK
+
+Found 2 tests
+
+2 Pass
+Pass	MSE org.w3.clearkey, successful playback, temporary, mp4, waitingforkey event, 1 key
+Pass	Direct MP4 resumes from the blocked position after a temporary Clear Key update

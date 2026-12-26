@@ -39,6 +39,8 @@ Optional<ProcessType> process_type_from_name(StringView name)
         return ProcessType::ScreenCaptureServer;
     if (name == "ladybird-video"sv)
         return ProcessType::VideoDecoderServer;
+    if (name == "ladybird-cdm"sv)
+        return ProcessType::ContentDecryptionModule;
     if (name == "ladybird-webrtc"sv)
         return ProcessType::WebRTCClient;
 
@@ -74,6 +76,8 @@ StringView process_name_from_type(ProcessType type)
         return "ladybird-screen"sv;
     case ProcessType::VideoDecoderServer:
         return "ladybird-video"sv;
+    case ProcessType::ContentDecryptionModule:
+        return "ladybird-cdm"sv;
     case ProcessType::WebRTCClient:
         return "ladybird-webrtc"sv;
     }

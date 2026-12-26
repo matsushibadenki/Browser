@@ -36,6 +36,10 @@
 #    include <UI/Qt/MacWindow.h>
 #endif
 
+#if defined(LADYBIRD_HAS_CDM_PROBE)
+#    include <ContentDecryptionModule/ProbeClient.h>
+#endif
+
 #if defined(AK_OS_LINUX) || defined(AK_OS_FREEBSD)
 #    include <LibWebView/GeolocationProviderPortal.h>
 #endif
@@ -123,6 +127,13 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     // Headless mode has no use for a UI, so the Hub takes over this process.
     auto browser_arguments = arguments.strings.slice(1);
+#if defined(LADYBIRD_HAS_CDM_PROBE)
+    if (browser_arguments.size() == 1 && browser_arguments[0] == "--probe-widevine"sv) {
+        auto status = TRY(ContentDecryptionModule::probe_widevine());
+        outln(R"({{"widevine_probe":"{}"}})", ContentDecryptionModule::probe_status_name(status));
+        return status == ContentDecryptionModule::ProbeStatus::Initialized ? 0 : 1;
+    }
+#endif
     auto launch = Hub::LaunchArguments::inspect(browser_arguments);
     if (launch.headless) {
         auto hub_path = TRY(Ladybird::Application::hub_executable_path());

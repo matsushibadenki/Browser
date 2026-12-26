@@ -1,0 +1,11 @@
+#include <LibIPC/TransportHandle.h>
+#include <LibGfx/Rect.h>
+
+endpoint CdmSessionServer
+{
+    generate_request(u32 request, u8 init_data_type, ByteBuffer init_data) =|
+    update(u32 request, ByteBuffer response) =|
+    attach_media(IPC::TransportHandle handle) =|
+    set_video_rect(Gfx::IntRect image, Gfx::IntRect clip, Gfx::IntRect controls, u64 root_namespace, u64 root_id, u64 sink, ByteBuffer mask) =|
+    close_session(u32 request) =|
+}

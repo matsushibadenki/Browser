@@ -14,6 +14,7 @@ endpoint CompositorControlServer
 
     connect_web_content() => (IPC::TransportHandle handle, i32 web_content_connection_id)
     connect_render_clock(i32 web_content_connection_id, IPC::TransportHandle handle) =|
+    set_fixture_protected_video(i32 web_content_connection_id, u64 sink, u32 context, Gfx::IntSize size) =|
     connect_video_presentation(i32 web_content_connection_id, IPC::TransportHandle handle) =|
     create_presentation_connection(bool synthesizes_scroll_momentum, bool scrolls_elastically) => (IPC::TransportHandle handle, u64 presentation_id)
     [RustReceiver] bind_presentation(Web::CompositorContextId context_id, u64 presentation_id) => ()

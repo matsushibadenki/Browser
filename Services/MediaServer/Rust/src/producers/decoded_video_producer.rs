@@ -6,6 +6,7 @@
  */
 
 use crate::decoders::registry::create_video_decoder;
+use crate::protected_media::{PlaybackDecryption, SampleAccess, SampleDelivery};
 use ak::time::{Duration, MonotonicTime};
 use libcore_rust::event_loop_handle::EventLoopHandle;
 use libmedia_rust::codec_id::CodecID;
@@ -45,11 +46,36 @@ pub struct DecodedVideoProducer {
 impl DecodedVideoProducer {
     pub const DEFAULT_AUTO_SUSPEND_IDLE_TIMEOUT: Duration = Duration::from_milliseconds(5_000);
 
+    pub(crate) fn decryption_changed(&self) {
+        // The decoder checks the key set while holding this lock before atomically entering its wait.
+        let state = self.thread_data.take_lock();
+        if state.current_halting_status == PipelineStatus::Blocked {
+            self.thread_data.wake();
+        }
+    }
+
+    #[cfg(test)]
     pub fn try_create(
         main_thread_event_loop: EventLoopHandle,
         demuxer: &Arc<dyn Demuxer>,
         track: &Track,
         auto_suspend_idle_timeout: Duration,
+    ) -> DecoderErrorOr<Arc<DecodedVideoProducer>> {
+        Self::try_create_with_keys(
+            main_thread_event_loop,
+            demuxer,
+            track,
+            auto_suspend_idle_timeout,
+            Arc::default(),
+        )
+    }
+
+    pub(crate) fn try_create_with_keys(
+        main_thread_event_loop: EventLoopHandle,
+        demuxer: &Arc<dyn Demuxer>,
+        track: &Track,
+        auto_suspend_idle_timeout: Duration,
+        decryption: Arc<PlaybackDecryption>,
     ) -> DecoderErrorOr<Arc<DecodedVideoProducer>> {
         let reader = demuxer.create_context_for_track(track)?;
         let thread_data = Arc::new(ThreadData::new(
@@ -58,6 +84,7 @@ impl DecodedVideoProducer {
             reader.control(),
             track,
             auto_suspend_idle_timeout,
+            decryption,
         ));
         thread_data.set_read_unblocked_handler(None);
         let producer = Arc::new(DecodedVideoProducer::new(&thread_data));
@@ -327,6 +354,7 @@ impl DecodeThreadState {
 }
 
 struct ThreadData {
+    decryption: Arc<PlaybackDecryption>,
     main_thread_event_loop: EventLoopHandle,
 
     wait_state: Arc<WaitState>,
@@ -368,7 +396,8 @@ impl ThreadData {
     }
 
     fn read_is_blocked_while_locked(&self, state: &State) -> bool {
-        self.demuxer_read_is_blocked.load(Ordering::SeqCst) && !state.decoder_has_decode_in_progress
+        state.current_halting_status == PipelineStatus::Blocked
+            || (self.demuxer_read_is_blocked.load(Ordering::SeqCst) && !state.decoder_has_decode_in_progress)
     }
 
     fn peek_while_locked(&self, state: &State) -> VideoProducerOutput {
@@ -443,18 +472,7 @@ impl ThreadData {
                 .is_none_or(|error| !is_stream_control_flow(error.category()))
         );
 
-        let status = if error
-            .as_ref()
-            .is_some_and(|error| error.category() == DecoderErrorCategory::WaitingForKey)
-        {
-            PipelineStatus::Blocked
-        } else {
-            status
-        };
-        assert!(matches!(
-            status,
-            PipelineStatus::EndOfStream | PipelineStatus::Error | PipelineStatus::Blocked
-        ));
+        assert!(matches!(status, PipelineStatus::EndOfStream | PipelineStatus::Error));
         state.current_halting_status = status;
         if status == PipelineStatus::Error {
             decode_thread.replacement_decoder = None;
@@ -491,8 +509,10 @@ impl ThreadData {
         demuxer_track_control: Arc<dyn DemuxerTrackControl>,
         track: &Track,
         auto_suspend_idle_timeout: Duration,
+        decryption: Arc<PlaybackDecryption>,
     ) -> Self {
         Self {
+            decryption,
             main_thread_event_loop,
             wait_state: Arc::new(WaitState {
                 mutex: Mutex::new(State {
@@ -785,18 +805,65 @@ impl ThreadData {
             .is_some_and(|decoder| decoder.has_any_decode_in_progress());
     }
 
+    fn wait_for_key(self: &Arc<Self>, id: &[u8; 16], seek_id: u32, wait_after: Option<u64>) -> Option<SampleAccess> {
+        let mut state = self.take_lock();
+        let mut waiting = false;
+        let key = loop {
+            if self.seek_id.load(Ordering::SeqCst) != seek_id || Self::should_break_out_of_loop_while_locked(&state) {
+                break None;
+            }
+            if let Some(key) = self.decryption.access(id, wait_after) {
+                break Some(key);
+            }
+            if !waiting {
+                waiting = true;
+                state.current_halting_status = PipelineStatus::Blocked;
+                self.invoke_on_main_thread_while_locked(&state, |this| {
+                    if this.take_lock().current_halting_status == PipelineStatus::Blocked {
+                        this.dispatch_error(DecoderError::with_description(
+                            DecoderErrorCategory::WaitingForKey,
+                            "Encrypted media is waiting for a usable key",
+                        ));
+                    }
+                });
+                self.dispatch_wake_if_needed_while_locked(&mut state);
+            }
+            state = self.wait_state.condition.wait(state).unwrap();
+        };
+        if waiting {
+            state.current_halting_status = PipelineStatus::Pending;
+        }
+        key
+    }
+
     fn receive_coded_frame(
-        &self,
+        self: &Arc<Self>,
         decode_thread: &mut DecodeThreadState,
-        frame: &CodedFrame,
+        frame: CodedFrame,
+        seek_id: u32,
         intent: DecodeIntent,
     ) -> DecoderErrorOr<()> {
-        if frame.encrypted_sample().is_some() {
-            return Err(DecoderError::with_description(
-                DecoderErrorCategory::WaitingForKey,
-                "Encrypted video is waiting for a usable key",
-            ));
-        }
+        let frame = if let Some(sample) = frame.encrypted_sample() {
+            let key_id = sample.encryption.key_id;
+            let mut wait_after = None;
+            loop {
+                let Some(access) = self.wait_for_key(&key_id, seek_id, wait_after) else {
+                    decode_thread.decoder_needs_keyframe_next_seek = true;
+                    return Ok(());
+                };
+                match access.deliver(&self.track, frame.clone(), seek_id)? {
+                    SampleDelivery::Clear(clear) => break clear,
+                    SampleDelivery::Protected => return Ok(()),
+                    SampleDelivery::WaitForKey(revision) => wait_after = Some(revision),
+                }
+            }
+        } else if self.decryption.is_protected() {
+            // Protected playback never submits a sample to the ordinary audio or video outputs.
+            return Ok(());
+        } else {
+            frame
+        };
+        let frame = &frame;
         assert!(decode_thread.frame_awaiting_decoder_replacement.is_none());
         // The frames after one that was skipped for lacking an SPS start the decode sequence in its place.
         let frame_with_configuration;
@@ -1483,7 +1550,7 @@ impl ThreadData {
                 if decoding_for_output {
                     intent = DecodeIntent::Output;
                 }
-                let decode_result = self.receive_coded_frame(decode_thread, &coded_frame, intent);
+                let decode_result = self.receive_coded_frame(decode_thread, coded_frame, seek_id, intent);
                 if let Err(error) = decode_result {
                     if self.seek_to_resubmit_if_decoder_lost_its_state(&error) {
                         new_seek_id = self.seek_id.load(Ordering::SeqCst);
@@ -1685,7 +1752,7 @@ impl ThreadData {
             }
         };
 
-        let decode_result = self.receive_coded_frame(decode_thread, &coded_frame, DecodeIntent::Output);
+        let decode_result = self.receive_coded_frame(decode_thread, coded_frame, pass_seek_id, DecodeIntent::Output);
         if let Err(error) = decode_result {
             if self.seek_to_resubmit_if_decoder_lost_its_state(&error) {
                 return;

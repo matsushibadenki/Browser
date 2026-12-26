@@ -16,6 +16,7 @@
 #include <CameraServer/SandboxPolicy.h>
 #include <Compositor/SandboxPolicy.h>
 #include <ImageDecoder/SandboxPolicy.h>
+#include <LibCore/Environment.h>
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/File.h>
 #include <LibCore/Process.h>
@@ -46,6 +47,17 @@
 #include <WebRTCClient/SandboxPolicy.h>
 
 #if defined(AK_OS_MACOS)
+#    include <ContentDecryptionModule/OutputRoute.h>
+#    include <LibCore/InheritedHandles.h>
+#    include <LibWebView/CdmOutputRouteMonitorMac.h>
+#    if defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+#        include <LibCore/Timer.h>
+#        include <LibGfx/Rect.h>
+#        include <LibWebView/CanonicalTraversable.h>
+#        include <LibWebView/ViewImplementation.h>
+#        include <LibWebView/WebContentClient.h>
+#        include <LibWebView/WebContentPage.h>
+#    endif
 #    include <notify.h>
 #    include <signal.h>
 #    include <sys/wait.h>
@@ -59,6 +71,15 @@
 #endif
 
 namespace WebView {
+
+bool cdm_compositor_fixture_enabled()
+{
+#if defined(AK_OS_MACOS) && defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+    return Core::Environment::get("LADYBIRD_TEST_CDM_COMPOSITOR"sv).value_or({}) == "1"sv;
+#else
+    return false;
+#endif
+}
 
 struct CPUProfiler {
     Core::Process process;
@@ -469,6 +490,181 @@ ErrorOr<NonnullRefPtr<ImageDecoderControlClient>> launch_image_decoder_process(u
 {
     return launch_server_process_for<ImageDecoderControlClient>(owner_child_id, is_private, "ladybird-image"sv, {}, ImageDecoder::sandbox_policy(), site);
 }
+
+#if defined(AK_OS_MACOS) && defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+static void forward_cdm_window(u64 child, u64 renderer, u64 owner, Core::Handle reader, Core::Handle writer)
+{
+    using ContentDecryptionModule::FixtureWindowRect;
+    using ContentDecryptionModule::FixtureWindowUpdate;
+    static NeverDestroyed<HashMap<u64, NonnullRefPtr<Core::Timer>>> bridges;
+    auto timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(32),
+        [=, reader = move(reader), writer = move(writer), last = Optional<FixtureWindowUpdate> {}, sent = Optional<FixtureWindowUpdate> {}]() mutable {
+            [[maybe_unused]] RefPtr<Core::Timer> keep_alive = bridges->get(child).value();
+            auto set_native_sink = [&](u64 sink, u32 context, Gfx::IntSize size = {}) {
+                WebContentClient::for_each_client([&](WebContentClient& client) {
+                    if (client.child_id() != renderer)
+                        return IterationDecision::Continue;
+                    Application::the().set_fixture_protected_video(client, sink, context, size);
+                    return IterationDecision::Break;
+                });
+            };
+            auto stop = [&] {
+                if (sent.has_value() && sent->sink)
+                    set_native_sink(sent->sink, 0);
+                if (auto bridge = bridges->take(child); bridge.has_value())
+                    (*bridge)->stop();
+            };
+            FixtureWindowUpdate incoming {};
+            for (;;) {
+                auto count = ::read(reader.fd(), &incoming, sizeof(incoming));
+                if (count < 0 && errno == EINTR)
+                    continue;
+                if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+                    break;
+                if (count != sizeof(incoming))
+                    return stop();
+                last = incoming;
+            }
+            if (!last.has_value())
+                return;
+            auto update = *last;
+            bool remote = false;
+            bool hosted = false;
+            if (update.root_id) {
+                WebContentClient::for_each_client([&](WebContentClient& client) {
+                    if (client.child_id() != renderer)
+                        return IterationDecision::Continue;
+                    client.for_each_page([&](WebContentPage& page) {
+                        if (!page.has_traversable() || page.view().view_id() != owner)
+                            return IterationDecision::Continue;
+                        auto root = page.hosted_navigable({ update.root_namespace, update.root_id });
+                        if (!root.has_value() || (!root->is_top_level_traversable() && !root->has_remote_host()))
+                            return IterationDecision::Continue;
+                        hosted = true;
+                        remote = !root->is_top_level_traversable();
+                        if (update.sink || !remote)
+                            return IterationDecision::Break;
+                        // A child renderer cannot position its layer outside the viewport known to the Hub.
+                        auto const dpr = page.view().device_pixel_ratio();
+                        auto to_points = [dpr](auto coordinate) { return static_cast<int>(round(coordinate.value() / dpr)); };
+                        auto offset = page.traversable().local_root_offset(*root);
+                        Gfx::IntPoint origin { to_points(offset.x()), to_points(offset.y()) };
+                        auto translated = [&](FixtureWindowRect const& rect) {
+                            return Gfx::IntRect { rect.x, rect.y, rect.width, rect.height }.translated(origin);
+                        };
+                        auto record = [](Gfx::IntRect const& rect) -> FixtureWindowRect {
+                            return { rect.x(), rect.y(), rect.width(), rect.height() };
+                        };
+                        auto intersection = root->viewport_intersection();
+                        Gfx::IntRect frame_clip { to_points(intersection.x()), to_points(intersection.y()), to_points(intersection.width()), to_points(intersection.height()) };
+                        update.image = record(translated(update.image));
+                        update.clip = record(translated(update.clip).intersected(frame_clip.translated(origin)));
+                        update.controls = record(translated(update.controls));
+                        return IterationDecision::Break;
+                    });
+                    return IterationDecision::Break;
+                });
+                if (!hosted)
+                    update.clip = {};
+            }
+            if (sent.has_value() && (!update.sink || hosted) && memcmp(&*sent, &update, sizeof(update)) == 0)
+                return;
+            if (sent.has_value() && sent->sink && (!hosted || update.sink != sent->sink))
+                set_native_sink(sent->sink, 0);
+            if (update.sink) {
+                if (hosted) {
+                    set_native_sink(update.sink, update.context, { update.image.width, update.image.height });
+                    if (remote && (!sent.has_value() || sent->sink != update.sink))
+                        dbgln("CDM fixture: registered compositor video for isolated iframe");
+                    sent = update;
+                } else {
+                    sent.clear();
+                }
+                return;
+            }
+            auto count = ::write(writer.fd(), &update, sizeof(update));
+            if (count == sizeof(update)) {
+                if (remote && !sent.has_value())
+                    dbgln("CDM fixture: mapped isolated iframe to owning view");
+                sent = update;
+            } else if (count >= 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
+                stop();
+        });
+    bridges->set(child, timer);
+    timer->start();
+}
+#endif
+
+#if defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+ErrorOr<IPC::TransportHandle> launch_cdm_session_process(WebContentClient& client)
+{
+    // Each connection belongs to exactly one temporary session. Limit the cost even if a renderer sends
+    // requests without going through the DOM.
+    size_t total_sessions = 0;
+    size_t renderer_sessions = 0;
+    Application::process_manager().for_each_process([&](Process& process) {
+        if (process.type() != ProcessType::ContentDecryptionModule)
+            return;
+        ++total_sessions;
+        if (process.owner_child_id() == client.child_id())
+            ++renderer_sessions;
+    });
+    if (renderer_sessions >= 8 || total_sessions >= 32)
+        return Error::from_string_literal("CDM helper process limit reached");
+
+    OwnPtr<IPC::Transport> transport;
+    Sandbox::Policy policy { .name = "cdm"sv };
+#    if defined(AK_OS_MACOS)
+    policy.system_services = ContentDecryptionModule::session_output_services;
+    auto pipe = TRY(create_cdm_output_route_pipe());
+    auto window = Core::take_inherited_handle(ContentDecryptionModule::fixture_window_handle_name);
+    Optional<u64> owner;
+    Optional<Array<Core::Handle, 2>> fixture_pipe;
+    if (!window.is_error()) {
+        // Never let a renderer pick a UI destination. Refuse ambiguous shared processes.
+        TRY(Core::System::fcntl(window.value().fd(), F_SETNOSIGPIPE, 1));
+        client.for_each_page([&](WebContentPage& page) {
+            auto id = page.view().view_id();
+            if (owner.has_value() && *owner != id) {
+                owner.clear();
+                return IterationDecision::Break;
+            }
+            owner = id;
+            return IterationDecision::Continue;
+        });
+        if (!owner.has_value() || client.is_private() == IsPrivate::Yes
+            || TRY(Core::System::write(window.value().fd(), ReadonlyBytes { &owner.value(), sizeof(u64) })) != sizeof(u64))
+            return Error::from_string_literal("No unique view for the CDM window");
+        fixture_pipe = TRY(Core::System::pipe2(O_CLOEXEC | O_NONBLOCK, Core::System::PipeReadEnd::ReadExternally));
+        TRY(Core::System::fcntl(fixture_pipe.value()[1].fd(), F_SETNOSIGPIPE, 1));
+    }
+#    endif
+    auto identity = TRY(launch_helper_process("ladybird-cdm"sv, { "--serve-session"sv }, policy, client.is_private(), [&](Core::ProcessSpawnOptions const& options, bool) -> ErrorOr<WebView::Process> {
+        auto spawn_options = options;
+#    if defined(AK_OS_MACOS)
+        spawn_options.inherited_handles.append({ ContentDecryptionModule::output_route_handle_name, pipe[0] });
+        if (fixture_pipe.has_value())
+            spawn_options.inherited_handles.append({ ContentDecryptionModule::fixture_window_handle_name, (*fixture_pipe)[1] });
+#    endif
+        auto [process, new_transport] = TRY(WebView::Process::spawn_with_transport(ProcessType::ContentDecryptionModule, spawn_options, false));
+        process.set_owner_child_id(client.child_id());
+        transport = move(new_transport);
+        return move(process);
+    }));
+#    if defined(AK_OS_MACOS)
+    auto handle = TRY(transport->release_for_transfer());
+    watch_cdm_output_route(identity.child_id, client.child_id(), move(pipe[1]));
+    if (fixture_pipe.has_value() && owner.has_value()) {
+        (*fixture_pipe)[1].close();
+        forward_cdm_window(identity.child_id, client.child_id(), *owner, move((*fixture_pipe)[0]), window.release_value());
+    }
+    return handle;
+#    else
+    (void)identity;
+    return transport->release_for_transfer();
+#    endif
+}
+#endif
 
 ErrorOr<IPC::TransportHandle> launch_webrtc_client_process(WebContentClient& client)
 {

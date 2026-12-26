@@ -12,7 +12,7 @@ use libmedia_rust::coded_frame::CodedFrame;
 use libmedia_rust::container_id::ContainerID;
 use libmedia_rust::containers::isobmff::box_types::*;
 use libmedia_rust::containers::isobmff::boxes::{
-    BoxHeader, HandlerType, Movie, TrackEntries, TrackEntry, TrackFragmentContext, TrackFragmentContexts,
+    BoxHeader, HandlerType, Movie, TrackEntries, TrackEntry, TrackFragmentContext, TrackFragmentContexts, TrackRun,
     track_from_track_entry,
 };
 use libmedia_rust::containers::isobmff::fragment_sample_iterator::FragmentSampleIterator;
@@ -20,6 +20,7 @@ use libmedia_rust::containers::isobmff::pssh::PsshBoxes;
 use libmedia_rust::containers::isobmff::reader::Reader;
 use libmedia_rust::containers::isobmff::streamer::Streamer;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr, try_copy_bytes};
+use libmedia_rust::decoder_try_alloc;
 use libmedia_rust::frame_flags::FrameFlags;
 use libmedia_rust::media_stream::MediaStreamCursor;
 use libmedia_rust::track::Track;
@@ -63,9 +64,67 @@ struct MediaSegment {
     media_data_start: usize,
     media_data_end: usize,
     has_media_data_box: bool,
+    auxiliary_media_data_end: usize,
     // How far into the segment the cursor has reached. The input buffer is rebased as it is consumed,
     // so the segment is only ever moved through by relative distances.
     position: usize,
+}
+
+fn read_fragment_auxiliary(
+    streamer: &mut Streamer<'_>,
+    moof: &BoxHeader,
+    runs: &mut [TrackRun],
+) -> DecoderErrorOr<usize> {
+    let moof_end = moof.end_position().unwrap();
+    let mut auxiliary_runs = Vec::new();
+    for (index, run) in runs.iter().enumerate() {
+        if let Some(auxiliary) = &run.auxiliary_encryption {
+            decoder_try_alloc!(auxiliary_runs.try_reserve(1));
+            auxiliary_runs.push((auxiliary.start, auxiliary.end, index));
+        }
+    }
+    if auxiliary_runs.is_empty() {
+        return Ok(moof_end);
+    }
+    auxiliary_runs.sort_unstable();
+    let mut payload_start = moof_end;
+    let mut mdat_end = moof_end;
+    let mut last_auxiliary_end = moof_end;
+    for &(start, end, _) in &auxiliary_runs {
+        if start < moof_end {
+            if start < moof.content_position || end > moof_end {
+                return Err(DecoderError::corrupted(
+                    "CENC auxiliary data crosses the Movie Fragment box boundary",
+                ));
+            }
+            continue;
+        }
+        while start >= mdat_end {
+            streamer.seek_to_position(mdat_end)?;
+            let mdat = read_top_level_box_header(streamer)?;
+            if mdat.r#type != MEDIA_DATA_BOX {
+                return Err(DecoderError::corrupted(
+                    "CENC auxiliary data extends outside the media segment",
+                ));
+            }
+            payload_start = mdat.content_position;
+            mdat_end = mdat.end_position().unwrap();
+        }
+        if start < payload_start || end > mdat_end {
+            return Err(DecoderError::corrupted(
+                "CENC auxiliary data is not contained by a Media Data box",
+            ));
+        }
+        last_auxiliary_end = last_auxiliary_end.max(end);
+    }
+    // Resolve forward and backward offsets while the input still contains the whole referenced region.
+    // Check availability before caching any records so a split append can retry without duplicating work.
+    wait_until_buffered_to(streamer.cursor(), last_auxiliary_end)?;
+    for (_, _, index) in auxiliary_runs {
+        runs[index].read_auxiliary_encryption(streamer)?;
+    }
+    streamer.seek_to_position(moof_end)?;
+    Ok(mdat_end)
 }
 
 // Holds a strong reference to the track entry to ensure that addresses are not reused to break comparison.
@@ -191,6 +250,12 @@ fn read_sample(
     );
     if let Some(encryption) = sample.encryption {
         coded_frame.set_encryption(encryption)?;
+    } else if let Some(encryption) = sample.protection {
+        // Whole-sample CBCS can take its IV from tenc without a per-sample record in the fragment.
+        let encryption = encryption
+            .implicit_sample()
+            .ok_or_else(|| DecoderError::corrupted("Protected sample has no CENC encryption information"))?;
+        coded_frame.set_encryption(Arc::new(encryption))?;
     }
     result.coded_frames.push(DemuxedCodedFrame {
         track_number: u64::from(sample.track_id),
@@ -327,6 +392,7 @@ impl ISOBMFFByteStreamParser {
             previous_run_end = Some(run.data_end());
         }
 
+        let auxiliary_media_data_end = read_fragment_auxiliary(streamer, &header, &mut movie_fragment.track_runs)?;
         let mut init_data = top_level_pssh.into_groups();
         init_data.extend(std::mem::take(&mut movie_fragment.pssh).into_groups());
         Ok(MediaSegment {
@@ -336,6 +402,7 @@ impl ISOBMFFByteStreamParser {
             media_data_start: movie_fragment_end,
             media_data_end: movie_fragment_end,
             has_media_data_box: false,
+            auxiliary_media_data_end,
             position: movie_fragment_end,
         })
     }
@@ -639,7 +706,7 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
         //     that has been appended too.
         let cursor_position = streamer.position();
         let segment_position = segment.position;
-        let media_data_end = segment.media_data_end;
+        let media_data_end = segment.media_data_end.max(segment.auxiliary_media_data_end);
         let skip_result = skip_to(&mut streamer, segment, media_data_end);
         if let Err(error) = skip_result {
             if error.category() != DecoderErrorCategory::EndOfStream {

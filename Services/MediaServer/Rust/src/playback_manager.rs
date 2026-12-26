@@ -12,6 +12,7 @@ use crate::processors::audio_mixer::AudioMixer;
 use crate::processors::audio_time_stretch_processor::AudioTimeStretchProcessor;
 use crate::producers::decoded_audio_producer::{self, DecodedAudioProducer};
 use crate::producers::decoded_video_producer::DecodedVideoProducer;
+use crate::protected_media::{PlaybackDecryption, output_restricted};
 use crate::sinks::audio_output_factory::AudioOutputFactory;
 use crate::sinks::audio_playback_sink::AudioPlaybackSink;
 use crate::sinks::live_audio_sink::LiveAudioSink;
@@ -20,6 +21,7 @@ use crate::video_presentation::video_presentation_server_connection::{PlaybackMa
 use ak::error::{Error, ErrorOr};
 use ak::time::{Duration, UnixDateTime};
 use libcore_rust::event_loop_handle::{EventLoopHandle, LoopBoundWeak, Timer};
+use libipc_rust::TransportHandle;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr};
 use libmedia_rust::demuxer::Demuxer;
 use libmedia_rust::demuxer_registry::create_demuxer;
@@ -206,6 +208,7 @@ pub(crate) struct PlaybackManagerInner {
 }
 
 pub(crate) struct PlaybackManagerCore {
+    pub(crate) decryption: Arc<PlaybackDecryption>,
     weak_link: WeakPlaybackManager,
     pub(crate) event_loop: EventLoopHandle,
 
@@ -285,6 +288,7 @@ impl PlaybackManager {
                     clock,
                     time_reader,
                     host_hooks: HostHooks::default(),
+                    decryption: Arc::default(),
                     playback_rate: 1.0,
                     volume: 1.0,
                     mode,
@@ -418,6 +422,42 @@ impl PlaybackManager {
 
     pub fn seek(&self, timestamp: Duration, mode: SeekMode) {
         self.inner().seek(timestamp, mode);
+    }
+
+    pub fn set_clear_keys(&self, entries: &[u8]) {
+        let manager = self.inner.borrow();
+        manager.core.decryption.set_clear_keys(entries);
+        self.wake_encrypted_tracks(&manager.core);
+    }
+
+    pub fn set_cdm_media_channel(&self, protected: bool, handle: Option<TransportHandle>) {
+        let manager = self.inner.borrow();
+        let weak = manager.core.weak();
+        let event_loop = manager.core.event_loop.clone();
+        manager.core.decryption.set_cdm(protected, handle, move || {
+            let weak = weak.clone();
+            event_loop.deferred_invoke(move || {
+                if let Some(manager) = weak.upgrade() {
+                    manager.borrow_mut().stop_for_output_revocation();
+                }
+            });
+        });
+        self.wake_encrypted_tracks(&manager.core);
+    }
+
+    pub fn cdm_media_keys_changed(&self) {
+        let manager = self.inner.borrow();
+        manager.core.decryption.keys_changed();
+        self.wake_encrypted_tracks(&manager.core);
+    }
+
+    fn wake_encrypted_tracks(&self, core: &PlaybackManagerCore) {
+        for track in &core.video_track_datas {
+            track.producer.decryption_changed();
+        }
+        for track in &core.audio_track_datas {
+            track.producer.decryption_changed();
+        }
     }
 
     pub fn is_playing(&self) -> bool {
@@ -1043,7 +1083,35 @@ impl PlaybackManagerInner {
         self.apply_transition(transition);
     }
 
+    fn stop_for_output_revocation(&mut self) {
+        // An old connection's notification may be queued while the element changes MediaKeys.
+        if !self.core.decryption.is_revoked() {
+            return;
+        }
+        self.pause();
+        self.core.pause_clock();
+        let timestamp = self.handler.current_time(&self.core);
+
+        if let Some(audio_sink) = &self.core.audio_sink {
+            audio_sink.clock_seeked(timestamp);
+        }
+        for track in &self.core.audio_track_datas {
+            track.producer.seek(timestamp);
+        }
+        for track in &self.core.video_track_datas {
+            track.producer.seek(timestamp, InvalidateHeldData::Yes);
+            if let Some(sink) = &track.video_sink {
+                sink.set_ticking(false);
+                sink.seek(timestamp, InvalidateHeldData::Yes);
+            }
+        }
+        self.core.dispatch_error(output_restricted());
+    }
+
     fn play(&mut self) {
+        if self.core.decryption.is_revoked() {
+            return;
+        }
         let transition = self.handler.play(&mut self.core);
         self.apply_transition(transition);
     }
@@ -1081,6 +1149,7 @@ impl PlaybackManagerInner {
                 self.handler.state()
             );
         }
+        self.core.decryption.seek(timestamp);
         let transition = self.handler.seek(&mut self.core, timestamp, mode);
         self.apply_transition(transition);
         self.core.is_in_error_state = false;
@@ -1292,6 +1361,7 @@ impl PlaybackManagerCore {
         demuxer: &Arc<dyn Demuxer>,
         main_thread_event_loop: &EventLoopHandle,
         promise_id: u64,
+        decryption: &Arc<PlaybackDecryption>,
     ) -> DecoderErrorOr<()> {
         // Create the video tracks and their producers.
         let all_video_tracks = demuxer.get_tracks_for_type(TrackType::Video)?;
@@ -1299,11 +1369,12 @@ impl PlaybackManagerCore {
         let mut supported_video_tracks = Vec::with_capacity(all_video_tracks.len());
         let mut supported_video_track_datas = Vec::with_capacity(all_video_tracks.len());
         for track in &all_video_tracks {
-            let video_producer_result = DecodedVideoProducer::try_create(
+            let video_producer_result = DecodedVideoProducer::try_create_with_keys(
                 main_thread_event_loop.clone(),
                 demuxer,
                 track,
                 DecodedVideoProducer::DEFAULT_AUTO_SUSPEND_IDLE_TIMEOUT,
+                decryption.clone(),
             );
             let Ok(producer) = video_producer_result else {
                 continue;
@@ -1323,11 +1394,12 @@ impl PlaybackManagerCore {
         let mut supported_audio_tracks = Vec::with_capacity(all_audio_tracks.len());
         let mut supported_audio_track_datas = Vec::with_capacity(all_audio_tracks.len());
         for track in &all_audio_tracks {
-            let audio_producer_result = DecodedAudioProducer::try_create(
+            let audio_producer_result = DecodedAudioProducer::try_create_with_keys(
                 main_thread_event_loop.clone(),
                 demuxer,
                 track,
                 decoded_audio_producer::DEFAULT_AUTO_SUSPEND_IDLE_TIMEOUT,
+                decryption.clone(),
             );
             let Ok(audio_producer) = audio_producer_result else {
                 continue;
@@ -1570,6 +1642,7 @@ impl PlaybackManagerCore {
     fn add_media_source_from_stream(&mut self, stream: &Arc<dyn MediaStream>, promise: AddMediaSourcePromise) {
         let manager = self.weak();
         let main_thread_event_loop = self.event_loop.clone();
+        let decryption = self.decryption.clone();
         let promise_id = self.begin_media_source_addition(promise, None);
 
         let stream = stream.clone();
@@ -1585,8 +1658,13 @@ impl PlaybackManagerCore {
                     }
                 };
 
-                let maybe_error =
-                    Self::prepare_playback_from_demuxer(&manager, &demuxer, &main_thread_event_loop, promise_id);
+                let maybe_error = Self::prepare_playback_from_demuxer(
+                    &manager,
+                    &demuxer,
+                    &main_thread_event_loop,
+                    promise_id,
+                    &decryption,
+                );
                 if let Err(error) = maybe_error {
                     Self::reject_media_source(manager, promise_id, &main_thread_event_loop, error);
                 }
@@ -1597,14 +1675,20 @@ impl PlaybackManagerCore {
     fn add_media_source_from_demuxer(&mut self, demuxer: &Arc<dyn Demuxer>, promise: AddMediaSourcePromise) {
         let manager = self.weak();
         let main_thread_event_loop = self.event_loop.clone();
+        let decryption = self.decryption.clone();
         let promise_id = self.begin_media_source_addition(promise, Some(demuxer.clone()));
 
         let demuxer = demuxer.clone();
         std::thread::Builder::new()
             .name("InitMediaSource".into())
             .spawn(move || {
-                let maybe_error =
-                    Self::prepare_playback_from_demuxer(&manager, &demuxer, &main_thread_event_loop, promise_id);
+                let maybe_error = Self::prepare_playback_from_demuxer(
+                    &manager,
+                    &demuxer,
+                    &main_thread_event_loop,
+                    promise_id,
+                    &decryption,
+                );
                 if let Err(error) = maybe_error {
                     Self::reject_media_source(manager, promise_id, &main_thread_event_loop, error);
                 }
@@ -1755,6 +1839,16 @@ impl PlaybackManagerCore {
                 }
             }
             status = select_combined_pipeline_status(status, track_status);
+        }
+
+        if status == PipelineStatus::EndOfStream
+            && has_enabled_tracks
+            && self
+                .decryption
+                .protected_end_time()
+                .is_some_and(|end| end > current_time(self))
+        {
+            return PipelineStatus::HaveData;
         }
 
         // Live media has nothing to wait for: what hasn't arrived plays as silence or as the frame before it. Its clock
@@ -2061,6 +2155,7 @@ impl PlaybackManagerCore {
     }
 
     pub(crate) fn resume_clock_and_notify_video_sinks(&self) {
+        self.decryption.set_playing(true);
         self.clock.resume();
         if let Some(audio_sink) = &self.audio_sink {
             audio_sink.clock_resumed();
@@ -2085,6 +2180,7 @@ impl PlaybackManagerCore {
     }
 
     pub(crate) fn pause_clock(&self) {
+        self.decryption.set_playing(false);
         self.clock.pause();
         if let Some(audio_sink) = &self.audio_sink {
             audio_sink.clock_paused();

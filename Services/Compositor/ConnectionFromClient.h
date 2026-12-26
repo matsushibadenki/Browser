@@ -32,6 +32,7 @@ private:
     virtual void set_font_service(IPC::TransportHandle, IPC::File catalog, u64 catalog_size, u64 generation) override;
     virtual Messages::CompositorControlServer::ConnectWebContentResponse connect_web_content() override;
     virtual void connect_render_clock(i32 web_content_connection_id, IPC::TransportHandle) override;
+    virtual void set_fixture_protected_video(i32 web_content_connection_id, u64 sink, u32 context, Gfx::IntSize size) override;
     virtual void connect_video_presentation(i32 web_content_connection_id, IPC::TransportHandle) override;
     virtual Messages::CompositorControlServer::CreatePresentationConnectionResponse create_presentation_connection(bool synthesizes_scroll_momentum, bool scrolls_elastically) override;
     virtual ErrorOr<OwnPtr<IPC::MessageBuffer>> handle_raw(IPC::RawMessage&) override;

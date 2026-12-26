@@ -38,6 +38,7 @@
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/CSS/StyleScope.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/EncryptedMediaExtensions/CdmSession.h>
 #include <LibWeb/Fetch/Fetching/Fetching.h>
 #include <LibWeb/HTML/EventLoop/EventLoop.h>
 #include <LibWeb/HTML/Scripting/Agent.h>
@@ -393,6 +394,12 @@ NEVER_INLINE NO_STACK_PROTECTOR static ErrorOr<ProcessState> initialize_process(
         return webcontent_client->request_screen_capture_server_transport_handle();
     });
     // The sandbox keeps this process from spawning the WebRTC helper, so the Browser launches one for it.
+    if (enable_test_mode) {
+        Web::EncryptedMediaExtensions::set_cdm_session_test_transport_factory([webcontent_client] {
+            return webcontent_client->request_cdm_session_transport();
+        });
+    }
+
     Web::WebRTC::WebRTCAgent::set_transport_factory([webcontent_client] {
         return webcontent_client->request_webrtc_client_transport();
     });

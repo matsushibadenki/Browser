@@ -7,13 +7,13 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use libmedia_rust::containers::isobmff::pssh::{PsshError, common_system_key_ids};
+use libmedia_rust::sample_encryption::MAX_CLEAR_KEYS_PER_SESSION;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
 use super::media_key_session::{InitDataType, LicenseRequestError, TemporaryLicenseSession};
 use super::media_key_status_map::KeyId;
 
-const MAX_KEYS: usize = 128;
 const MAX_KEY_ID_BYTES: usize = 512;
 
 // https://www.w3.org/TR/encrypted-media/#clear-key
@@ -58,7 +58,7 @@ impl TemporaryLicenseSession for ClearKeySession {
             InitDataType::KeyIds => {
                 let decoded: InitializationData<'_> =
                     serde_json::from_slice(data).map_err(|_| LicenseRequestError::Invalid)?;
-                if decoded.kids.is_empty() || decoded.kids.len() > MAX_KEYS {
+                if decoded.kids.is_empty() || decoded.kids.len() > MAX_CLEAR_KEYS_PER_SESSION {
                     return Err(LicenseRequestError::Invalid);
                 }
                 let mut ids = Vec::new();
@@ -75,7 +75,7 @@ impl TemporaryLicenseSession for ClearKeySession {
                     PsshError::Invalid => LicenseRequestError::Invalid,
                     PsshError::Unsupported => LicenseRequestError::Unsupported,
                 })?;
-                if keys.len() > MAX_KEYS {
+                if keys.len() > MAX_CLEAR_KEYS_PER_SESSION {
                     return Err(LicenseRequestError::Invalid);
                 }
                 let mut ids = Vec::new();
@@ -95,7 +95,7 @@ impl TemporaryLicenseSession for ClearKeySession {
     fn update_license(&mut self, response: &[u8]) -> Result<Vec<KeyId>, ()> {
         let license: License<'_> = serde_json::from_slice(response).map_err(|_| ())?;
         if license.keys.is_empty()
-            || license.keys.len() > MAX_KEYS
+            || license.keys.len() > MAX_CLEAR_KEYS_PER_SESSION
             || license.session_type.is_some_and(|kind| kind != "temporary")
         {
             return Err(());
@@ -122,7 +122,7 @@ impl TemporaryLicenseSession for ClearKeySession {
             .iter()
             .filter(|(id, _)| !self.keys.iter().any(|(old_id, _)| old_id == id))
             .count();
-        if self.keys.len() + additional_keys > MAX_KEYS {
+        if self.keys.len() + additional_keys > MAX_CLEAR_KEYS_PER_SESSION {
             return Err(());
         }
         for (id, key) in updates {
@@ -133,6 +133,14 @@ impl TemporaryLicenseSession for ClearKeySession {
             }
         }
         Ok(self.keys.iter().map(|(id, _)| id.clone()).collect())
+    }
+
+    fn for_each_cenc_key(&self, visit: &mut dyn FnMut([u8; 16], &[u8])) {
+        for (id, key) in &self.keys {
+            if let Ok(id) = id.0.as_slice().try_into() {
+                visit(id, key);
+            }
+        }
     }
 
     fn clear_license(&mut self) {

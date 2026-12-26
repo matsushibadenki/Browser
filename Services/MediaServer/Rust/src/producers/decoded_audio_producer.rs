@@ -8,6 +8,7 @@
 use crate::audio::audio_converter::AudioConverter;
 use crate::decoders::ffi::FFmpegAudioConverter;
 use crate::decoders::registry::create_audio_decoder;
+use crate::protected_media::{PlaybackDecryption, SampleAccess, SampleDelivery};
 use ak::error::ErrorOr;
 use ak::time::{Duration, MonotonicTime};
 use libaudio_rust::sample_specification::SampleSpecification;
@@ -98,6 +99,7 @@ struct DecodeThreadState {
 }
 
 struct ThreadData {
+    decryption: Arc<PlaybackDecryption>,
     main_thread_event_loop: EventLoopHandle,
 
     mutex: Mutex<State>,
@@ -131,28 +133,73 @@ pub struct DecodedAudioProducer {
 }
 
 impl DecodedAudioProducer {
+    pub(crate) fn decryption_changed(&self) {
+        // The decoder checks the key set while holding this lock before atomically entering its wait.
+        let state = self.thread_data.take_lock();
+        if state.current_halting_status == PipelineStatus::Blocked {
+            self.thread_data.wake();
+        }
+    }
+
+    #[cfg(test)]
     pub fn try_create(
         main_thread_event_loop: EventLoopHandle,
         demuxer: &Arc<dyn Demuxer>,
         track: &Track,
         auto_suspend_idle_timeout: Duration,
     ) -> DecoderErrorOr<Arc<DecodedAudioProducer>> {
+        Self::try_create_with_keys(
+            main_thread_event_loop,
+            demuxer,
+            track,
+            auto_suspend_idle_timeout,
+            Arc::default(),
+        )
+    }
+
+    pub(crate) fn try_create_with_keys(
+        main_thread_event_loop: EventLoopHandle,
+        demuxer: &Arc<dyn Demuxer>,
+        track: &Track,
+        auto_suspend_idle_timeout: Duration,
+        decryption: Arc<PlaybackDecryption>,
+    ) -> DecoderErrorOr<Arc<DecodedAudioProducer>> {
         let converter = libmedia_rust::decoder_try_alloc!(FFmpegAudioConverter::try_create());
-        Self::try_create_with_converter(
+        Self::try_create_with_converter_and_keys(
             main_thread_event_loop,
             demuxer,
             track,
             Box::new(converter),
             auto_suspend_idle_timeout,
+            decryption,
         )
     }
 
+    #[cfg(test)]
     pub fn try_create_with_converter(
         main_thread_event_loop: EventLoopHandle,
         demuxer: &Arc<dyn Demuxer>,
         track: &Track,
         converter: Box<dyn AudioConverter>,
         auto_suspend_idle_timeout: Duration,
+    ) -> DecoderErrorOr<Arc<DecodedAudioProducer>> {
+        Self::try_create_with_converter_and_keys(
+            main_thread_event_loop,
+            demuxer,
+            track,
+            converter,
+            auto_suspend_idle_timeout,
+            Arc::default(),
+        )
+    }
+
+    fn try_create_with_converter_and_keys(
+        main_thread_event_loop: EventLoopHandle,
+        demuxer: &Arc<dyn Demuxer>,
+        track: &Track,
+        converter: Box<dyn AudioConverter>,
+        auto_suspend_idle_timeout: Duration,
+        decryption: Arc<PlaybackDecryption>,
     ) -> DecoderErrorOr<Arc<DecodedAudioProducer>> {
         let demuxer_track_reader = demuxer.create_context_for_track(track)?;
         let thread_data = ThreadData::new(
@@ -162,6 +209,7 @@ impl DecodedAudioProducer {
             track,
             auto_suspend_idle_timeout,
             converter,
+            decryption,
         );
         let producer = Arc::new(DecodedAudioProducer {
             thread_data: thread_data.clone(),
@@ -295,8 +343,10 @@ impl ThreadData {
         track: &Track,
         auto_suspend_idle_timeout: Duration,
         converter: Box<dyn AudioConverter>,
+        decryption: Arc<PlaybackDecryption>,
     ) -> Arc<ThreadData> {
         let thread_data = Arc::new(ThreadData {
+            decryption,
             main_thread_event_loop,
             mutex: Mutex::new(State {
                 requested_state: RequestedState::None,
@@ -551,13 +601,63 @@ impl ThreadData {
         }
     }
 
-    fn receive_coded_frame(&self, decode_thread: &mut DecodeThreadState, frame: &CodedFrame) -> DecoderErrorOr<()> {
-        if frame.encrypted_sample().is_some() {
-            return Err(DecoderError::with_description(
-                DecoderErrorCategory::WaitingForKey,
-                "Encrypted audio is waiting for a usable key",
-            ));
+    fn wait_for_key(self: &Arc<Self>, id: &[u8; 16], seek_id: u32, wait_after: Option<u64>) -> Option<SampleAccess> {
+        let mut state = self.take_lock();
+        let mut waiting = false;
+        let key = loop {
+            if self.seek_id.load(Ordering::SeqCst) != seek_id || Self::should_thread_exit_while_locked(&state) {
+                break None;
+            }
+            if let Some(key) = self.decryption.access(id, wait_after) {
+                break Some(key);
+            }
+            if !waiting {
+                waiting = true;
+                state.current_halting_status = PipelineStatus::Blocked;
+                self.invoke_on_main_thread_while_locked(&state, |this| {
+                    if this.take_lock().current_halting_status == PipelineStatus::Blocked {
+                        this.dispatch_error(DecoderError::with_description(
+                            DecoderErrorCategory::WaitingForKey,
+                            "Encrypted media is waiting for a usable key",
+                        ));
+                    }
+                });
+                self.dispatch_wake_if_needed_while_locked(&mut state);
+            }
+            state = self.wait_condition.wait(state).unwrap();
+        };
+        if waiting {
+            state.current_halting_status = PipelineStatus::Pending;
         }
+        key
+    }
+
+    fn receive_coded_frame(
+        self: &Arc<Self>,
+        decode_thread: &mut DecodeThreadState,
+        frame: CodedFrame,
+        seek_id: u32,
+    ) -> DecoderErrorOr<()> {
+        let frame = if let Some(sample) = frame.encrypted_sample() {
+            let key_id = sample.encryption.key_id;
+            let mut wait_after = None;
+            loop {
+                let Some(access) = self.wait_for_key(&key_id, seek_id, wait_after) else {
+                    return Ok(());
+                };
+                match access.deliver(&self.track, frame.clone(), seek_id)? {
+                    SampleDelivery::Clear(clear) => break clear,
+                    SampleDelivery::Protected => return Ok(()),
+                    SampleDelivery::WaitForKey(revision) => wait_after = Some(revision),
+                }
+            }
+        } else if self.decryption.is_protected() {
+            // Protected playback never submits a sample to the ordinary audio or video outputs.
+            return Ok(());
+        } else {
+            frame
+        };
+        let frame = &frame;
         assert!(decode_thread.frame_awaiting_decoder_replacement.is_none());
         if frame.new_codec_configuration().is_some() {
             decode_thread.codec = parsed_codec_for_coded_frame(frame, self.track.parsed_codec());
@@ -663,7 +763,8 @@ impl ThreadData {
         // A read stops being reported as blocked before its unblocked handler sets a checkpoint, so the checkpoint is
         // read first.
         let checkpoint = self.checkpoint.load(Ordering::SeqCst);
-        let read_is_blocked = self.demuxer_read_is_blocked.load(Ordering::SeqCst);
+        let read_is_blocked = state.current_halting_status == PipelineStatus::Blocked
+            || self.demuxer_read_is_blocked.load(Ordering::SeqCst);
         if self.last_processed_seek_id.load(Ordering::Relaxed) != self.seek_id.load(Ordering::SeqCst) {
             let mut status = PipelineStatus::Pending;
             if read_is_blocked {
@@ -722,18 +823,7 @@ impl ThreadData {
                 .is_none_or(|error| !is_stream_control_flow(error.category()))
         );
 
-        let status = if error
-            .as_ref()
-            .is_some_and(|error| error.category() == DecoderErrorCategory::WaitingForKey)
-        {
-            PipelineStatus::Blocked
-        } else {
-            status
-        };
-        assert!(matches!(
-            status,
-            PipelineStatus::EndOfStream | PipelineStatus::Error | PipelineStatus::Blocked
-        ));
+        assert!(matches!(status, PipelineStatus::EndOfStream | PipelineStatus::Error));
         state.current_halting_status = status;
         if status == PipelineStatus::Error {
             decode_thread.replacement_decoder = None;
@@ -1120,7 +1210,7 @@ impl ThreadData {
                     }
                 };
 
-                let decode_result = self.receive_coded_frame(decode_thread, &coded_frame);
+                let decode_result = self.receive_coded_frame(decode_thread, coded_frame, seek_id);
                 if let Err(error) = decode_result {
                     if self.seek_to_resubmit_if_decoder_lost_its_state(decode_thread, &error) {
                         new_seek_id = self.seek_id.load(Ordering::SeqCst);
@@ -1282,7 +1372,11 @@ impl ThreadData {
             }
         };
 
-        let decode_result = self.receive_coded_frame(decode_thread, &coded_frame);
+        let decode_result = self.receive_coded_frame(
+            decode_thread,
+            coded_frame,
+            self.last_processed_seek_id.load(Ordering::Relaxed),
+        );
         if let Err(error) = decode_result {
             if self.seek_to_resubmit_if_decoder_lost_its_state(decode_thread, &error) {
                 return;

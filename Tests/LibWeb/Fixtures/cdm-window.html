@@ -1,0 +1,216 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CDM window test</title>
+<style>
+body { margin: 0; height: 2400px }
+video { position: absolute; left: 48px; top: 92px; width: 320px; height: 180px; padding: 4px; border: 2px solid; }
+video:fullscreen { inset: 0 !important; width: 100% !important; height: 100% !important; padding: 0; border: none }
+</style>
+<div id="clipper"><video muted playsinline></video></div>
+<script>
+const video = document.querySelector("video");
+const nested = window !== top;
+const composited = location.search === "?composited";
+const isolated = composited || location.search === "?isolated";
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const once = (element, type) => new Promise(resolve => element.addEventListener(type, resolve, { once: true }));
+const report = message => fetch("/event", {method: "POST", body: message});
+video.onerror = () => report("Error: " + video.error.message);
+
+// Give the renderer and the native layer host time to commit each state.
+async function sample(name) {
+    await wait(300);
+    const r = video.getBoundingClientRect();
+    const inset = document.fullscreenElement ? 0 : 6;
+    await report([name, Math.round(r.x + inset), Math.round(r.y + inset),
+        Math.round(r.width - 2 * inset), Math.round(r.height - 2 * inset)].join(","));
+}
+
+async function checkPresentation() {
+    scrollTo(0, 510);
+    await sample("outside");
+    scrollTo(0, 0);
+    await sample("return");
+
+    const hidden = once(document, "visibilitychange");
+    await report("tab");
+    await hidden;
+    if (!document.hidden) throw Error("owner tab stayed visible");
+    await once(document, "visibilitychange");
+    if (document.hidden) throw Error("owner tab did not return");
+    await sample("active");
+
+    const entered = Promise.withResolvers();
+    video.addEventListener("click", () => video.requestFullscreen().then(entered.resolve, entered.reject), {once: true});
+    await report("click");
+    await entered.promise;
+    if (document.fullscreenElement !== video) throw Error("wrong fullscreen element");
+    await wait(850);
+    await sample("fullscreen");
+    await document.exitFullscreen();
+    await wait(850);
+    await sample("restored");
+    video.style.visibility = "hidden";
+    await sample("invisible");
+    video.style.visibility = "visible";
+    await sample("visible");
+}
+
+async function checkNestedPresentation() {
+    video.style.cssText = "left: 20px; top: 25px; width: 220px; height: 135px";
+    scrollTo(0, 0);
+    await sample("nested-visible");
+    document.querySelector("#clipper").style = "position:absolute; inset:0 auto auto 0; width:165px; height:133px; overflow:clip";
+    await sample("ancestor-clip");
+    document.querySelector("#clipper").removeAttribute("style");
+    parent.document.querySelector("iframe").style.left = "220px";
+    await sample("iframe-clip");
+    parent.document.querySelector("iframe").style.left = "450px";
+    await sample("iframe-outside");
+    parent.document.querySelector("iframe").style.left = "25px";
+    scrollTo(0, 28);
+    await sample("nested-scroll");
+    scrollTo(0, 0);
+    video.controls = true;
+    await sample("controls-shown");
+    const playing = once(video, "playing");
+    await report("play-control");
+    await playing;
+    video.pause();
+    await report("control-played");
+    video.controls = false;
+    await sample("controls-hidden");
+}
+
+async function checkIsolatedPresentation() {
+    let differentOrigin = false;
+    try { void parent.document; } catch { differentOrigin = true; }
+    if (!differentOrigin) throw Error("cross-site frame shares its parent's origin");
+    scrollTo(0, 0);
+    video.style.cssText = "left:20px;top:25px;width:220px;height:135px";
+    const clipper = document.querySelector("#clipper");
+    clipper.style = "position:relative;width:300px;height:200px;clip-path:circle(65px at 136px 98px)";
+    const button = document.createElement("button");
+    button.textContent = "Play";
+    button.style = "position:absolute;z-index:1;left:110px;top:83px;width:52px;height:30px;background:#271865;color:white";
+    button.addEventListener("click", () => video.play(), {once: true});
+    if (composited) {
+        // The video and its control overlap in the iframe's own stacking context.
+        clipper.style.clipPath = "none";
+        video.style.clipPath = "circle(65px at 50% 50%)";
+        button.style.opacity = ".5";
+    }
+    clipper.append(button);
+    if (composited) button.animate([{opacity: .5}, {opacity: .525}], {duration: 60000, iterations: Infinity});
+    parent.postMessage("move", "*");
+    await sample("remote-parent-move");
+    const parentCheck = new Promise(resolve => {
+        if (!composited) return resolve();
+        addEventListener("message", event => {
+            if (event.source === parent && event.data === "parent-clip-tested") resolve();
+        });
+    });
+    parent.postMessage("restore", "*");
+    await sample("shaped-control");
+    const playing = once(video, "playing");
+    if (composited) {
+        await parentCheck;
+        if (!(Number(getComputedStyle(button).opacity) >= .5 && Number(getComputedStyle(button).opacity) < .55) ||
+            document.elementFromPoint(130, 97) !== button ||
+            document.elementFromPoint(25, 30) === video)
+            throw Error("unexpected child clip or control hit-testing");
+        await report("parent-clip-tested");
+        button.click();
+    } else {
+        await report("site-play-control");
+    }
+    await playing;
+    video.pause();
+    await wait(200);
+    await report("control-played");
+}
+
+async function run() {
+    const videoType = 'video/mp4; codecs="avc1.42c00a"';
+    const audioType = 'audio/mp4; codecs="mp4a.40.2"';
+    const access = await navigator.requestMediaKeySystemAccess("org.ladybird.test-cdm", [{
+        initDataTypes: ["cenc"],
+        videoCapabilities: [{contentType: videoType, encryptionScheme: "cenc"}],
+        audioCapabilities: [{contentType: audioType, encryptionScheme: "cenc"}],
+    }]);
+    const keys = await access.createMediaKeys();
+    await video.setMediaKeys(keys);
+    const session = keys.createSession();
+    const audio = Promise.withResolvers();
+    const picture = Promise.withResolvers();
+    const license = Promise.withResolvers();
+    session.onmessage = event => {
+        if (event.messageType === "license-request")
+            return license.resolve(event.message);
+        const message = new TextDecoder().decode(event.message);
+        if (message === "local-video") picture.resolve();
+        if (message === "local-audio") audio.resolve();
+    };
+    const pssh = new Uint8Array([0,0,0,33,112,115,115,104,0,0,0,0,0xed,0xef,0x8b,0xa9,0x79,0xd6,0x4a,0xce,0xa3,0xc8,0x27,0xdc,0xd5,0x1d,0x21,0xed,0,0,0,1,119]);
+    await session.generateRequest("cenc", pssh);
+    await session.update(await license.promise);
+    await report("licensed");
+    let ordinaryFrames = 0;
+    video.requestVideoFrameCallback(() => ++ordinaryFrames);
+    const source = new MediaSource();
+    const opened = once(source, "sourceopen");
+    video.src = URL.createObjectURL(source);
+    await opened;
+    for (const [type, track] of [[videoType, "video"], [audioType, "audio"]]) {
+        const data = await (await fetch("/" + track)).arrayBuffer();
+        const buffer = source.addSourceBuffer(type);
+        const appended = once(buffer, "updateend");
+        buffer.appendBuffer(data);
+        await appended;
+    }
+    source.endOfStream();
+    await video.play();
+    await Promise.all([picture.promise, audio.promise]);
+    await report("queued");
+    await sample("initial");
+    video.style.cssText = "left: 86px; top: 130px; width: 384px; height: 216px";
+    await sample("resize");
+    await wait(150);
+    if (video.paused || video.ended) throw Error("playback stopped early");
+    video.pause();
+    await report("pause");
+    await wait(700);
+    const pausedAt = video.currentTime;
+    if (!video.paused || pausedAt < 0.4 || pausedAt > 1.1) throw Error("bad pause time " + pausedAt);
+    const seeked = once(video, "seeked");
+    video.currentTime = 1.25;
+    await seeked;
+    if (!video.paused || Math.abs(video.currentTime - 1.25) > 0.01) throw Error("bad seek time " + video.currentTime);
+    await report("seek");
+    await wait(700);
+    await video.play();
+    await report("resume");
+    scrollTo(0, 80);
+    await sample("scroll");
+    scrollTo(0, 200);
+    await sample("clip");
+    await wait(150);
+    if (video.paused || video.ended) throw Error("playback stopped early");
+    video.pause();
+    if (video.currentTime < 1.65 || video.currentTime > 2.4) throw Error("bad resume time " + video.currentTime);
+    await wait(250);
+    if (isolated)
+        await checkIsolatedPresentation();
+    else if (nested)
+        await checkNestedPresentation();
+    else
+        await checkPresentation();
+    if (ordinaryFrames) throw Error("protected frame reached ordinary output");
+    URL.revokeObjectURL(video.src);
+    video.removeAttribute("src");
+    video.load();
+    await session.close();
+    await report("closed");
+}
+run().catch(error => report("Error: " + error));
+</script>

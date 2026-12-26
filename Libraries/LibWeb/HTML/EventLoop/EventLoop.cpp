@@ -21,6 +21,7 @@
 #include <LibWeb/CSS/StyleScope.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Element.h>
+#include <LibWeb/EncryptedMediaExtensions/CdmSession.h>
 #include <LibWeb/EventTiming/EventTiming.h>
 #include <LibWeb/HTML/BrowsingContext.h>
 #include <LibWeb/HTML/EventLoop/ClockPlan.h>
@@ -1487,6 +1488,11 @@ void EventLoop::update_the_rendering_after_style_and_layout(Vector<GC::Root<DOM:
         // AD-HOC: The hover and the cursor follow a style the update applied to what the pointer is over.
         document->navigable()->event_handler().update_hover_after_rendering_update();
     }
+
+#if defined(AK_OS_MACOS)
+    for (auto const& document : docs)
+        EncryptedMediaExtensions::sync_video_rect(*document);
+#endif
 
     // AD-HOC: Whether a video sink is ticked depends on whether the element would be painted, which is only known once
     //         layout is settled, so it is decided here rather than at the points that invalidate it. A page's media

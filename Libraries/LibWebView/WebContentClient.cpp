@@ -1651,6 +1651,18 @@ Messages::WebContentClient::DidLoseRequestServerConnectionResponse WebContentCli
     return move(connection.value().handle);
 }
 
+Messages::WebContentClient::RequestCdmSessionConnectionResponse WebContentClient::request_cdm_session_connection()
+{
+#if defined(LADYBIRD_ENABLE_CDM_SESSION_TESTS)
+    if (Application::web_content_options().is_test_mode == IsTestMode::Yes) {
+        auto handle = launch_cdm_session_process(*this);
+        if (!handle.is_error())
+            return handle.release_value();
+    }
+#endif
+    return OptionalNone {};
+}
+
 void WebContentClient::request_media_server_connection()
 {
     // A MediaServer cannot take in new platform features once it is running, so it is not launched without them.

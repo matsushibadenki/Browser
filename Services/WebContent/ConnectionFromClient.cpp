@@ -712,6 +712,14 @@ ErrorOr<IPC::TransportHandle> ConnectionFromClient::request_screen_capture_serve
     return response->take_handle().release_value();
 }
 
+ErrorOr<NonnullOwnPtr<IPC::Transport>> ConnectionFromClient::request_cdm_session_transport()
+{
+    auto response = send_sync_but_allow_failure<Messages::WebContentClient::RequestCdmSessionConnection>();
+    if (!response || !response->handle().has_value())
+        return Error::from_string_literal("The Browser did not connect a CDM session");
+    return response->take_handle()->create_transport();
+}
+
 ErrorOr<NonnullOwnPtr<IPC::Transport>> ConnectionFromClient::request_webrtc_client_transport()
 {
     auto response = send_sync_but_allow_failure<Messages::WebContentClient::RequestWebrtcClientConnection>();

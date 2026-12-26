@@ -1,0 +1,9 @@
+endpoint CdmSessionClient
+{
+    operation_complete(u32 request, u8 error, ByteBuffer session_id) =|
+    license_message(u8 type, ByteBuffer message) =|
+    keys_changed(Vector<ByteBuffer> ids, Vector<u8> statuses) =|
+    expiration_changed(double seconds_since_epoch) =|
+    request_video_rect(bool sample_visibility) =|
+    session_closed() =|
+}

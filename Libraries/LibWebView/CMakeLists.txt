@@ -246,6 +246,9 @@ add_custom_command(
 add_custom_target(generate_build_information DEPENDS ${build_information_stamp})
 
 ladybird_lib(LibWebView webview EXPLICIT_SYMBOL_EXPORT)
+if (LADYBIRD_ENABLE_CDM_SESSION_TESTS AND (APPLE OR (LINUX AND NOT ANDROID)))
+    set_property(SOURCE HelperProcess.cpp WebContentClient.cpp APPEND PROPERTY COMPILE_DEFINITIONS LADYBIRD_ENABLE_CDM_SESSION_TESTS=1)
+endif()
 add_dependencies(LibWebView generate_build_information)
 if (LADYBIRD_ENABLE_UPDATE_CHECK)
     target_compile_definitions(LibWebView PUBLIC LADYBIRD_HAS_UPDATE_CHECK)
@@ -285,6 +288,8 @@ if (LINUX)
 endif()
 
 if (APPLE)
+    target_sources(LibWebView PRIVATE CdmOutputRouteMonitorMac.cpp)
+    target_link_libraries(LibWebView PRIVATE "-framework CoreGraphics")
     target_link_libraries(LibWebView PRIVATE "-framework AppKit" "-framework CoreAudio" "-framework CoreBluetooth" "-framework CoreServices" "-framework Foundation" "-framework IOKit" "-framework LocalAuthentication" "-framework MediaPlayer" "-framework Security" "-framework UserNotifications")
 endif()
 

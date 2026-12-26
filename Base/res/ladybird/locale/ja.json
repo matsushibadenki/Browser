@@ -1027,5 +1027,20 @@
   "{0} selected": "{0} 件を選択中",
   "{0} times": "{0} 回",
   "{0} times · last {1}": "{0} 回（直近は {1}）",
-  "{0} {1} (driver ID {2})": "{0} {1}（ドライバー ID {2}）"
+  "{0} {1} (driver ID {2})": "{0} {1}（ドライバー ID {2}）",
+  "Accept a transfer from %1?": "%1 からの転送を受け取りますか？",
+  "Receive in This Session": "このセッションで受信する",
+  "Choose Folder…": "フォルダを選択…",
+  "File…": "ファイル…",
+  "LocalSend Settings": "LocalSend の設定",
+  "LocalSend could not start.": "LocalSend を開始できませんでした。",
+  "LocalSend…": "LocalSend…",
+  "Nearby Users": "近くのユーザー",
+  "Received %1": "%1 を受信しました",
+  "Save Files To": "ファイルの保存先",
+  "Text…": "テキスト…",
+  "Transfer completed.": "転送が完了しました。",
+  "Transfer failed or was declined.": "転送に失敗したか、相手が受信を辞退しました。",
+  "Visible Name": "公開する名前",
+  "What would you like to send?": "何を送信しますか？"
 }

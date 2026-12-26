@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clear Key CENC playback resumes after waitingforkey</title>
+<link rel="help" href="https://www.w3.org/TR/encrypted-media-2/#wait-for-key">
+<script src="../resources/testharness.js"></script>
+<script src="../resources/testharnessreport.js"></script>
+<script src="util/utils.js"></script>
+<script src="util/testmediasource.js"></script>
+<script src="scripts/playback-temporary-waitingforkey.js"></script>
+<video id="mse" muted playsinline></video>
+<script>
+    // The fixtures contain a generated blue frame sequence and silence. Only the fixtures and configuration are
+    // replaced for the upstream MSE test. Both tracks use the same synthetic Clear Key.
+    const keyId = "QkJCQkJCQkJCQkJCQkJCQg";
+    const testKey = "AAAAAAAAAAAAAAAAAAAAAA";
+    const assets = "../../../../Assets/";
+    const videoType = 'video/mp4; codecs="avc1.42c00a"';
+    const license = new TextEncoder().encode(JSON.stringify({
+        keys: [{ kty: "oct", kid: keyId, k: testKey }],
+        type: "temporary",
+    }));
+
+    const mse = document.querySelector("#mse");
+    mse.muted = true;
+    runTest({
+        video: mse,
+        keysystem: "org.w3.clearkey",
+        initDataType: "keyids",
+        initData: [new TextEncoder().encode(JSON.stringify({ kids: [keyId] }))],
+        audioPath: assets + "eme-cenc-synthetic-audio.mp4",
+        videoPath: assets + "eme-cenc-synthetic-video.mp4",
+        audioType: 'audio/mp4; codecs="mp4a.40.2"',
+        videoType,
+        messagehandler: async (type, message) => {
+            assert_equals(type, "license-request");
+            assert_array_equals(JSON.parse(new TextDecoder().decode(message)).kids, [keyId]);
+            return license;
+        },
+    }, "MSE ");
+
+    promise_test(async t => {
+        const access = await navigator.requestMediaKeySystemAccess("org.w3.clearkey", [{
+            initDataTypes: ["cenc"],
+            videoCapabilities: [{ contentType: videoType }],
+            sessionTypes: ["temporary"],
+        }]);
+        const keys = await access.createMediaKeys();
+        const video = document.createElement("video");
+        video.muted = true;
+        document.body.append(video);
+        t.add_cleanup(() => {
+            video.removeAttribute("src");
+            video.load();
+            video.remove();
+        });
+        await video.setMediaKeys(keys);
+        const once = (target, event) => new Promise(resolve =>
+            target.addEventListener(event, t.step_func(resolve), { once: true }));
+        const encrypted = once(video, "encrypted");
+        const waiting = once(video, "waitingforkey");
+        video.src = assets + "eme-cenc-synthetic-video.mp4";
+        const initialization = await encrypted;
+        assert_equals(initialization.initDataType, "cenc");
+        let playResolved = false;
+        const resumed = video.play().then(() => { playResolved = true; });
+        await Promise.race([
+            waiting,
+            resumed.then(() => { throw new Error("The element must wait until it has a key"); }),
+        ]);
+        assert_false(playResolved);
+        assert_equals(video.currentTime, 0);
+        assert_equals(video.error, null);
+
+        const session = keys.createSession("temporary");
+        const request = once(session, "message");
+        await session.generateRequest(initialization.initDataType, initialization.initData);
+        assert_array_equals(JSON.parse(new TextDecoder().decode((await request).message)).kids, [keyId]);
+        const advanced = new Promise(resolve => video.addEventListener("timeupdate", t.step_func(() => {
+            if (video.currentTime > 0.25)
+                resolve();
+        })));
+        await session.update(license);
+        await resumed;
+        await advanced;
+        assert_equals(video.error, null);
+        assert_equals(video.videoWidth, 32);
+        video.pause();
+        await session.close();
+    }, "Direct MP4 resumes from the blocked position after a temporary Clear Key update");
+</script>

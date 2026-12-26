@@ -56,14 +56,19 @@ impl MediaKeyMessageEvent {
         })
     }
 
-    pub(crate) fn license_request(vm: &Vm, realm: Gc<Realm>, message: Gc<ArrayBuffer>) -> Ref<Self> {
+    pub(super) fn trusted_message(
+        vm: &Vm,
+        realm: Gc<Realm>,
+        message_type: MediaKeyMessageType,
+        message: Gc<ArrayBuffer>,
+    ) -> Ref<Self> {
         let event = Self::create(
             vm,
             realm,
             &Utf16String::from_ascii(b"message"),
             MediaKeyMessageEventInit {
                 parent: EventInit::default(),
-                message_type: MediaKeyMessageType::LicenseRequest,
+                message_type,
                 message,
             },
         );
